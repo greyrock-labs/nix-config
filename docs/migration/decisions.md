@@ -31,6 +31,10 @@ confirmed it; change it here when the owner decides otherwise.
 - **Secrets on the machines.** Age keys and tokens must come from the owner's OpenBao (or an
   encrypted file in the repository, for example sops-nix) at install time. Not chosen. Nothing
   secret may be committed in plaintext.
+- **SSH-agent approval for sudo.** The dotfiles approve sudo with a key from the 1Password agent
+  (`pam_ssh_agent_auth`). The module exists (`mySystem.security.sshAgentAuth.authorizedKeys`) but the
+  public key is not in this public repository; until a key is set, sudo takes the fingerprint or the
+  password. Where the key should come from is not chosen.
 - **Kernel.** The stock kernel is the low-risk default; a CachyOS-style kernel is possible from a
   community flake. Not chosen.
 - **`stateVersion`.** The skeleton carries a placeholder (`26.05`) in the desktop host and in the

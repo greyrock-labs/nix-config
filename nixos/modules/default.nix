@@ -7,5 +7,9 @@
     ./plasma.nix
     ./nvidia.nix
     ./home.nix
+    ./security.nix
+    ./time.nix
+    ./coolercontrol.nix
+    ./openrgb.nix
   ];
 }

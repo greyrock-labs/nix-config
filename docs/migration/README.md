@@ -61,7 +61,13 @@ A box is ticked only when it was verified; the line says how.
   configuration evaluates with no warnings and no failed assertions. The host's hardware file is a
   placeholder to be replaced at install.
 - [ ] Desktop host: disk layout, systemd-boot, NVIDIA open driver, Plasma 6, networking, the
-  system tweaks listed in the inventory.
+  system tweaks listed in the inventory. Done and evaluated (2026-12-19; rendered PAM stacks, kernel
+  modules, units and dispatcher checked, not yet run on hardware): fingerprint for sudo and polkit
+  (`nixos/modules/security.nix`), NTP from the DHCP lease (`time.nix`), `it87` with its modprobe
+  option and CoolerControl seeded from the repository (`coolercontrol.nix`), `i2c-dev` and the
+  OpenRGB restart after resume (`openrgb.nix`). Still open: disk layout and the real hardware file,
+  SSH-agent approval for sudo (needs a public key, see decisions), the Plasma colour scheme and
+  weather widget (plasma-manager), and the gaming stack.
 - [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped. All 324
   names are resolved: 159 exist in nixpkgs under the same name and 165 are mapped by hand
   ([packages.md](packages.md)); each target attribute and option was checked to exist in the flake
@@ -70,7 +76,8 @@ A box is ticked only when it was verified; the line says how.
   and `xivlauncher-rb` have no nixpkgs attribute.
 - [ ] home-manager: all dotfiles ported; parity check clean (below).
 - [ ] FFXIV: launcher, runtime libraries, scripts.
-- [ ] OpenRGB and CoolerControl.
+- [ ] OpenRGB and CoolerControl: the system side is in (see Desktop host); the user `openrgb`
+  service comes with the home-manager port.
 - [ ] Secrets mechanism chosen and implemented ([decisions](decisions.md#open)).
 - [ ] Plasma settings that the dotfiles do not hold (see inventory) declared or restored.
 
