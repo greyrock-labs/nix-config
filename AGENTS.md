@@ -122,6 +122,8 @@ with `git add` first: a flake only sees tracked files. The repository is copied 
 the working tree is never changed; update `flake.lock` (`nix flake update`) as a separate run. The same
 scripts are the `Flake check` and `Flake build` CI jobs, which need the `docker` runner label (it has a
 Docker daemon). `Flake build` runs only on changes to `flake.nix`, `flake.lock`, `nixos/` or its own scripts.
+It also pushes the result to the binary cache (`docs/cache.md`); the push credential is a Forgejo OIDC token,
+never a stored secret.
 
 Report which checks ran and any gap; never claim an evaluation or build passed that did not run.
 A machine configuration that evaluates is not proof that it boots: only the owner's first boot is.

@@ -45,7 +45,7 @@ A box is ticked only when it was verified; the line says how.
 - [x] Home archive copied to the NAS: rsync reported 173,977,582,661 bytes, the archive plus its
   121-byte checksum file.
 - [x] SHA-256 of both archives on the NAS compared with the local checksum files: the owner ran the
-  comparison and reported the backup done (2026-12-19). The output was not shown to the agent.
+  comparison (2026-12-19) and showed the output to the agent: `home MATCH`, `extras MATCH`.
 - [x] Documents and Downloads are not archived: the owner confirmed Nextcloud holds them fully
   (2026-12-19).
 - [ ] Two commits in the old dotfiles repository (local checkout) were never pushed: push them or

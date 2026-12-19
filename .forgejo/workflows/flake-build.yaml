@@ -1,6 +1,9 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 name: Flake build
 
+# Lets the job request a Forgejo ID token, which scripts/niks3-oidc-token.sh uses to push to the cache.
+enable-openid-connect: true
+
 on:
   pull_request:
     branches:
@@ -11,6 +14,9 @@ on:
       - nixos/**
       - scripts/nix-in-container.sh
       - scripts/flake-build.sh
+      - scripts/niks3-oidc-token.sh
+      - scripts/niks3-push.sh
+      - scripts/cache.env
       - .forgejo/workflows/flake-build.yaml
 
 concurrency:
@@ -29,7 +35,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build the desktop system
+      - name: Build the desktop system and push it to the cache
         env:
           CONTAINER_ENGINE: docker
+          # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
+          NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
         run: scripts/flake-build.sh desktop

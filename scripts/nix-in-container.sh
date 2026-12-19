@@ -16,7 +16,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 engine="${CONTAINER_ENGINE:-podman}"
 
 # The arguments reach the container as "$@" of the inner shell, so nothing is re-parsed.
-cid="$("$engine" create -v nix-store:/nix -w /src "$NIX_IMAGE" sh -c '
+# Forgejo Actions OIDC variables (set only in a job with `enable-openid-connect: true`) reach the container
+# so scripts/niks3-oidc-token.sh can mint the cache push token; `-e NAME` forwards a variable only if set.
+cid="$("$engine" create -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e NIKS3_SERVER_URL \
+  -v nix-store:/nix -w /src "$NIX_IMAGE" sh -c '
   git config --global --add safe.directory /src
   exec nix --extra-experimental-features "nix-command flakes" "$@"' sh "$@")"
 trap '"$engine" rm -f "$cid" >/dev/null' EXIT

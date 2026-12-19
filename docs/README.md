@@ -16,3 +16,4 @@ flake. Start at [migration/README.md](migration/README.md).
 ## Maintenance
 
 - [Dependency updates](dependencies.md): what Renovate manages here and the automerge policy.
+- [Binary cache](cache.md): where builds are pushed and read, and how CI authenticates to it.

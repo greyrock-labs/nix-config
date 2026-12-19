@@ -1,0 +1,48 @@
+# Binary cache
+
+Builds of the hosts' system closures are pushed to a Nix binary cache, and the hosts and CI read
+from it before building anything themselves.
+
+## What it is
+
+- Server: niks3 in the home cluster, `https://niks3.greyrock.io` (internal network only). Objects
+  live in an S3 bucket on the NAS; the server signs them with the key `nix-cache-1`.
+- Public key (not secret): `nix-cache-1:m/5YtOVRteRxabEaud00zjL6Te1XC3NoQI1Gl0Ke1iI=`.
+- Reading needs no credentials. Pushing needs a token with the `write` scope.
+- Deployment, credentials and garbage collection are documented with the cluster configuration, not
+  here.
+
+## Where it is used
+
+- Hosts: `nixos/global.nix` adds the server as an extra substituter with the public key, and sets
+  `fallback = true`. If the server is unreachable Nix gives up on it after the connect timeout
+  (observed: 15 s, then the cache is skipped for a minute) and uses its other caches; `fallback` makes a download that fails midway build locally
+  instead of failing the build.
+- CI: the `Flake build` job (`.forgejo/workflows/flake-build.yaml`) builds the desktop's system
+  closure with the cache as an extra substituter, then pushes the result.
+  `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token.
+
+CI jobs cannot reach the internal gateway behind `niks3.greyrock.io`, so the workflow points
+`NIKS3_SERVER_URL` at the in-cluster Service (`http://niks3.dev.svc.cluster.local`); the token audience stays the
+public URL. The runner's network policy allows this (the niks3 pods and the NAS S3 endpoint that
+receives uploads); a job that cannot reach them prints a timeout and builds without the cache.
+
+The URL and public key are written in two places, `scripts/cache.env` and `nixos/global.nix`.
+Change them together.
+
+## How CI authenticates
+
+The workflow sets `enable-openid-connect: true`, so the job can request a short-lived Forgejo ID
+token. `scripts/niks3-oidc-token.sh` requests one with the cache URL as audience and hands it to
+`niks3 push`. The server accepts tokens from the issuer `https://git.greyrock.io/api/actions` whose
+`repository` claim is `greyrock-labs/nix-config`, and grants only the `write` scope (no garbage
+collection, no deleting). No credential is stored in this repository or in Forgejo.
+
+The script logs the token's non-secret claims (`iss`, `aud`, `sub`, `repository`,
+`repository_owner`) to the job log. If a push is rejected, compare those with the provider's
+`bound_claims` on the server.
+
+## Running it locally
+
+`scripts/flake-build.sh [host]` builds without pushing (a local shell has no OIDC token). The
+`nix-store` volume used by `scripts/nix-in-container.sh` keeps downloads between runs.
