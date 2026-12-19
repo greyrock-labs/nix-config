@@ -78,7 +78,8 @@ the work up where the last one stopped. [docs/README.md](docs/README.md) indexes
 ### Changes and pull requests
 
 - All changes reach `main` through a Forgejo PR; squash merge, branch deleted. Only the very
-  first commit of the repository went straight to `main`.
+  first commit of the repository went straight to `main`. `main` is protected: no direct pushes, and the
+  `Flake check` job must pass before a merge.
 - When the owner approved the change, merge once CI passes and report it. Ask first only when the
   PR goes beyond what was approved, CI flags a problem, or it risks data loss.
 - Never force-merge past a failing or pending check, even as admin: only the owner overrides, per

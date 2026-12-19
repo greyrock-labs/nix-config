@@ -12,6 +12,7 @@ flake. Start at [migration/README.md](migration/README.md).
 - [Decisions](migration/decisions.md)
 - [Backup and restore](migration/backup-and-restore.md)
 - [FFXIV](migration/ffxiv.md)
+- [Package mapping](migration/packages.md): every package on the old install and where it goes here.
 
 ## Maintenance
 

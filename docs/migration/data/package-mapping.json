@@ -1,0 +1,662 @@
+{
+  "1password": {
+    "kind": "opt",
+    "target": "programs._1password.enable"
+  },
+  "FanaticPythoner.better-todo-tree": {
+    "kind": "vsc-marketplace",
+    "target": "FanaticPythoner.better-todo-tree"
+  },
+  "amd-ucode": {
+    "kind": "opt",
+    "target": "hardware.cpu.amd.updateMicrocode"
+  },
+  "archon-lite-bin": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "awesome-terminal-fonts": {
+    "kind": "pkg",
+    "target": "font-awesome"
+  },
+  "bambustudio-bin": {
+    "kind": "pkg",
+    "target": "bambu-studio"
+  },
+  "base": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "base-devel": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "bluedevil": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "bluez-hid2hci": {
+    "kind": "opt",
+    "target": "hardware.bluetooth.enable"
+  },
+  "bluez-libs": {
+    "kind": "opt",
+    "target": "hardware.bluetooth.enable"
+  },
+  "bluez-obex": {
+    "kind": "opt",
+    "target": "hardware.bluetooth.enable"
+  },
+  "bluez-utils": {
+    "kind": "opt",
+    "target": "hardware.bluetooth.enable"
+  },
+  "breeze-gtk": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "cachy-update": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-drm-awaiter": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-emerald-kde-theme-git": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-fish-config": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-gaming-applications": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-gaming-meta": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-hello": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-hooks": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-kde-settings": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-kernel-manager": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-keyring": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-micro-settings": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-mirrorlist": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-nord-kde-theme-git": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-packageinstaller": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-plymouth-bootanimation": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-plymouth-theme": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-rate-mirrors": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-settings": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-snapper-support": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-v3-mirrorlist": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-v4-mirrorlist": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-wallpapers": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "cachyos-zsh-config": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "catppuccin-cursors-mocha": {
+    "kind": "pkg",
+    "target": "catppuccin-cursors.mochaDark"
+  },
+  "catppuccin-gtk-theme-mocha": {
+    "kind": "pkg",
+    "target": "catppuccin-gtk"
+  },
+  "catppuccin-plasma-colorscheme-mocha": {
+    "kind": "pkg",
+    "target": "catppuccin-kde"
+  },
+  "catppuccin.catppuccin-vsc": {
+    "kind": "vsc-nixpkgs",
+    "target": "catppuccin.catppuccin-vsc"
+  },
+  "catppuccin.catppuccin-vsc-icons": {
+    "kind": "vsc-nixpkgs",
+    "target": "catppuccin.catppuccin-vsc-icons"
+  },
+  "char-white": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "chwd": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "claude-desktop": {
+    "kind": "custom",
+    "target": "not in nixpkgs under a known name; check community packaging or leave to Anthropic's own installer"
+  },
+  "coolercontrold": {
+    "kind": "opt",
+    "target": "programs.coolercontrol.enable"
+  },
+  "cpupower": {
+    "kind": "drop",
+    "target": "replaced by the NixOS kernel and boot options"
+  },
+  "device-mapper": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "dolphin": {
+    "kind": "pkg",
+    "target": "kdePackages.dolphin"
+  },
+  "editorconfig.editorconfig": {
+    "kind": "vsc-nixpkgs",
+    "target": "editorconfig.editorconfig"
+  },
+  "ffmpegthumbs": {
+    "kind": "pkg",
+    "target": "kdePackages.ffmpegthumbs"
+  },
+  "filelight": {
+    "kind": "pkg",
+    "target": "kdePackages.filelight"
+  },
+  "fluxer": {
+    "kind": "custom",
+    "target": "no nixpkgs attribute found; needs a derivation or stays a manual install"
+  },
+  "fnando.linter": {
+    "kind": "vsc-marketplace",
+    "target": "fnando.linter"
+  },
+  "geoclue": {
+    "kind": "opt",
+    "target": "services.geoclue2.enable"
+  },
+  "go-yq": {
+    "kind": "pkg",
+    "target": "yq-go"
+  },
+  "golang.go": {
+    "kind": "vsc-nixpkgs",
+    "target": "golang.go"
+  },
+  "google-cloud-cli": {
+    "kind": "pkg",
+    "target": "google-cloud-sdk"
+  },
+  "gst-libav": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-libav"
+  },
+  "gst-plugin-dav1d": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-plugins-rs"
+  },
+  "gst-plugin-pipewire": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-plugins-rs"
+  },
+  "gst-plugin-va": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-vaapi"
+  },
+  "gst-plugins-bad": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-plugins-bad"
+  },
+  "gst-plugins-base": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-plugins-base"
+  },
+  "gst-plugins-good": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-plugins-good"
+  },
+  "gst-plugins-ugly": {
+    "kind": "pkg",
+    "target": "gst_all_1.gst-plugins-ugly"
+  },
+  "gwenview": {
+    "kind": "pkg",
+    "target": "kdePackages.gwenview"
+  },
+  "helm-ls.helm-ls": {
+    "kind": "vsc-marketplace",
+    "target": "helm-ls.helm-ls"
+  },
+  "hverlin.mise-vscode": {
+    "kind": "vsc-marketplace",
+    "target": "hverlin.mise-vscode"
+  },
+  "hwdetect": {
+    "kind": "drop",
+    "target": "CachyOS distribution tooling, replaced by NixOS itself"
+  },
+  "ionutvmi.path-autocomplete": {
+    "kind": "vsc-marketplace",
+    "target": "ionutvmi.path-autocomplete"
+  },
+  "it87-dkms-git": {
+    "kind": "pkg",
+    "target": "linuxPackages.it87"
+  },
+  "jinliming2.vscode-go-template": {
+    "kind": "vsc-marketplace",
+    "target": "jinliming2.vscode-go-template"
+  },
+  "kate": {
+    "kind": "pkg",
+    "target": "kdePackages.kate"
+  },
+  "kcalc": {
+    "kind": "pkg",
+    "target": "kdePackages.kcalc"
+  },
+  "kde-gtk-config": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "kdeconnect": {
+    "kind": "opt",
+    "target": "programs.kdeconnect.enable"
+  },
+  "kdeplasma-addons": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "kdialog": {
+    "kind": "pkg",
+    "target": "kdePackages.kdialog"
+  },
+  "kinfocenter": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "konsole": {
+    "kind": "pkg",
+    "target": "kdePackages.konsole"
+  },
+  "kscreen": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "kvantum-theme-catppuccin-git": {
+    "kind": "pkg",
+    "target": "catppuccin-kvantum"
+  },
+  "kwallet-pam": {
+    "kind": "opt",
+    "target": "security.pam.services.<name>.kwallet.enable"
+  },
+  "kwalletmanager": {
+    "kind": "pkg",
+    "target": "kdePackages.kwalletmanager"
+  },
+  "lib32-nvidia-utils": {
+    "kind": "opt",
+    "target": "hardware.nvidia.open"
+  },
+  "lib32-opencl-nvidia": {
+    "kind": "opt",
+    "target": "hardware.nvidia.open"
+  },
+  "lib32-vulkan-icd-loader": {
+    "kind": "opt",
+    "target": "hardware.graphics.enable32Bit"
+  },
+  "lib32-vulkan-radeon": {
+    "kind": "opt",
+    "target": "hardware.graphics.enable32Bit"
+  },
+  "libva-nvidia-driver": {
+    "kind": "pkg",
+    "target": "nvidia-vaapi-driver"
+  },
+  "limine-mkinitcpio-hook": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "limine-snapper-sync": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "linux-cachyos": {
+    "kind": "drop",
+    "target": "replaced by the NixOS kernel and boot options"
+  },
+  "linux-cachyos-headers": {
+    "kind": "drop",
+    "target": "replaced by the NixOS kernel and boot options"
+  },
+  "linux-cachyos-lts": {
+    "kind": "drop",
+    "target": "replaced by the NixOS kernel and boot options"
+  },
+  "linux-cachyos-lts-headers": {
+    "kind": "drop",
+    "target": "replaced by the NixOS kernel and boot options"
+  },
+  "linux-cachyos-lts-nvidia-open": {
+    "kind": "drop",
+    "target": "replaced by the NixOS kernel and boot options"
+  },
+  "linux-cachyos-nvidia-open": {
+    "kind": "drop",
+    "target": "replaced by the NixOS kernel and boot options"
+  },
+  "lmstudio-bin": {
+    "kind": "pkg",
+    "target": "lmstudio"
+  },
+  "luisfontes19.vscode-swissknife": {
+    "kind": "vsc-marketplace",
+    "target": "luisfontes19.vscode-swissknife"
+  },
+  "mesa-utils": {
+    "kind": "pkg",
+    "target": "mesa-demos"
+  },
+  "mkinitcpio": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "ms-azuretools.vscode-docker": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-azuretools.vscode-docker"
+  },
+  "ms-kubernetes-tools.vscode-kubernetes-tools": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-kubernetes-tools.vscode-kubernetes-tools"
+  },
+  "ms-python.debugpy": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-python.debugpy"
+  },
+  "ms-python.python": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-python.python"
+  },
+  "ms-python.vscode-pylance": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-python.vscode-pylance"
+  },
+  "ms-vscode-remote.remote-containers": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-vscode-remote.remote-containers"
+  },
+  "ms-vscode-remote.remote-ssh": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-vscode-remote.remote-ssh"
+  },
+  "ms-vscode.remote-explorer": {
+    "kind": "vsc-nixpkgs",
+    "target": "ms-vscode.remote-explorer"
+  },
+  "ndonfris.fish-lsp": {
+    "kind": "vsc-nixpkgs",
+    "target": "ndonfris.fish-lsp"
+  },
+  "nefrob.vscode-just-syntax": {
+    "kind": "vsc-nixpkgs",
+    "target": "nefrob.vscode-just-syntax"
+  },
+  "netctl": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "noto-fonts-cjk": {
+    "kind": "pkg",
+    "target": "noto-fonts-cjk-sans"
+  },
+  "nss-mdns": {
+    "kind": "opt",
+    "target": "services.avahi.nssmdns4"
+  },
+  "nvidia-settings": {
+    "kind": "opt",
+    "target": "hardware.nvidia.open"
+  },
+  "nvidia-utils": {
+    "kind": "opt",
+    "target": "hardware.nvidia.open"
+  },
+  "opencl-nvidia": {
+    "kind": "opt",
+    "target": "hardware.nvidia.open"
+  },
+  "orta.vscode-jest": {
+    "kind": "vsc-marketplace",
+    "target": "orta.vscode-jest"
+  },
+  "otf-monaspace-nerd": {
+    "kind": "pkg",
+    "target": "monaspace"
+  },
+  "otf-monaspace-nerdfonts": {
+    "kind": "pkg",
+    "target": "monaspace"
+  },
+  "oxc.oxc-vscode": {
+    "kind": "vsc-nixpkgs",
+    "target": "oxc.oxc-vscode"
+  },
+  "pacman-contrib": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "papirus-folders-catppuccin-git": {
+    "kind": "pkg",
+    "target": "papirus-folders"
+  },
+  "phonon-qt6-vlc": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "pipewire-alsa": {
+    "kind": "opt",
+    "target": "services.pipewire.alsa.enable"
+  },
+  "pipewire-pulse": {
+    "kind": "opt",
+    "target": "services.pipewire.pulse.enable"
+  },
+  "pkgfile": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "plasma-browser-integration": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "plasma-desktop": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "plasma-login-manager": {
+    "kind": "opt",
+    "target": "services.displayManager.plasma-login-manager.enable"
+  },
+  "plasma-nm": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "plasma-pa": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "plasma-systemmonitor": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "plasma-thunderbolt": {
+    "kind": "opt",
+    "target": "services.hardware.bolt.enable"
+  },
+  "podman-docker": {
+    "kind": "opt",
+    "target": "virtualisation.podman.dockerCompat"
+  },
+  "poppler-glib": {
+    "kind": "pkg",
+    "target": "poppler"
+  },
+  "powerdevil": {
+    "kind": "opt",
+    "target": "services.desktopManager.plasma6.enable"
+  },
+  "python-defusedxml": {
+    "kind": "pkg",
+    "target": "python3Packages.defusedxml"
+  },
+  "python-packaging": {
+    "kind": "pkg",
+    "target": "python3Packages.packaging"
+  },
+  "python-pyqt6": {
+    "kind": "pkg",
+    "target": "python3Packages.pyqt6"
+  },
+  "realtime-privileges": {
+    "kind": "opt",
+    "target": "security.rtkit.enable"
+  },
+  "rebuild-detector": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "redhat.vscode-yaml": {
+    "kind": "vsc-nixpkgs",
+    "target": "redhat.vscode-yaml"
+  },
+  "reflector": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "s-nail": {
+    "kind": "pkg",
+    "target": "mailutils"
+  },
+  "samuelcolvin.jinjahtml": {
+    "kind": "vsc-nixpkgs",
+    "target": "samuelcolvin.jinjahtml"
+  },
+  "savh.json5-kit": {
+    "kind": "vsc-marketplace",
+    "target": "savh.json5-kit"
+  },
+  "shelly": {
+    "kind": "drop",
+    "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
+  },
+  "spectacle": {
+    "kind": "pkg",
+    "target": "kdePackages.spectacle"
+  },
+  "tamasfe.even-better-toml": {
+    "kind": "vsc-nixpkgs",
+    "target": "tamasfe.even-better-toml"
+  },
+  "tesseract-data-eng": {
+    "kind": "pkg",
+    "target": "tesseract"
+  },
+  "ttf-dejavu": {
+    "kind": "pkg",
+    "target": "dejavu_fonts"
+  },
+  "ttf-liberation": {
+    "kind": "pkg",
+    "target": "liberation_ttf"
+  },
+  "ttf-meslo-nerd": {
+    "kind": "pkg",
+    "target": "nerd-fonts.meslo-lg"
+  },
+  "ttf-opensans": {
+    "kind": "pkg",
+    "target": "open-sans"
+  },
+  "ufw": {
+    "kind": "opt",
+    "target": "networking.firewall.enable"
+  },
+  "ufw-extras": {
+    "kind": "opt",
+    "target": "networking.firewall.enable"
+  },
+  "usb_modeswitch": {
+    "kind": "pkg",
+    "target": "usb-modeswitch"
+  },
+  "visual-studio-code-bin": {
+    "kind": "pkg",
+    "target": "vscode"
+  },
+  "vlc-plugins-all": {
+    "kind": "pkg",
+    "target": "vlc"
+  },
+  "vulkan-icd-loader": {
+    "kind": "opt",
+    "target": "hardware.graphics.enable32Bit"
+  },
+  "vulkan-radeon": {
+    "kind": "opt",
+    "target": "hardware.graphics.enable32Bit"
+  },
+  "xivlauncher-rb": {
+    "kind": "custom",
+    "target": "AUR only; needs a derivation (docs/migration/ffxiv.md)"
+  }
+}

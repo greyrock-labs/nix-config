@@ -48,8 +48,9 @@ A box is ticked only when it was verified; the line says how.
   comparison (2026-12-19) and showed the output to the agent: `home MATCH`, `extras MATCH`.
 - [x] Documents and Downloads are not archived: the owner confirmed Nextcloud holds them fully
   (2026-12-19).
-- [ ] Two commits in the old dotfiles repository (local checkout) were never pushed: push them or
-  confirm they are inside the archive before the disk is wiped. They are inside the archive.
+- [x] Two commits in the old dotfiles repository (local checkout) were never pushed: they are on the
+  remote after all. The remote `main` head and the local HEAD are both `e7dd146`, the working tree is
+  clean, and the two commits (#33, #34) are in the remote's history (read from Forgejo, 2026-12-19).
 
 ### Repository
 
@@ -61,8 +62,12 @@ A box is ticked only when it was verified; the line says how.
   placeholder to be replaced at install.
 - [ ] Desktop host: disk layout, systemd-boot, NVIDIA open driver, Plasma 6, networking, the
   system tweaks listed in the inventory.
-- [ ] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped
-  (AUR list first).
+- [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped. All 324
+  names are resolved: 159 exist in nixpkgs under the same name and 165 are mapped by hand
+  ([packages.md](packages.md)); each target attribute and option was checked to exist in the flake
+  (2026-12-19). Not yet declared in the host configuration, which is the next item. Open: the 9
+  VS Code extensions nixpkgs lacks need pinned marketplace packaging; `claude-desktop`, `fluxer`
+  and `xivlauncher-rb` have no nixpkgs attribute.
 - [ ] home-manager: all dotfiles ported; parity check clean (below).
 - [ ] FFXIV: launcher, runtime libraries, scripts.
 - [ ] OpenRGB and CoolerControl.
