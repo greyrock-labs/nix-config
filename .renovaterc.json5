@@ -1,0 +1,26 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "local>greyrock-labs/renovate-config",
+    "local>greyrock-labs/nix-config//.renovate/autoMerge.json5",
+    "local>greyrock-labs/nix-config//.renovate/groups.json5",
+  ],
+  // The Nix manager is off by default. It updates the inputs in flake.lock and, with lock file
+  // maintenance, refreshes the whole lock file.
+  nix: {
+    enabled: true,
+  },
+  lockFileMaintenance: {
+    enabled: true,
+  },
+  customManagers: [
+    {
+      description: "Container image pinned in scripts/*.sh after a `# renovate:` comment",
+      customType: "regex",
+      managerFilePatterns: ["/^scripts/.+\\.sh$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+=\"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"",
+      ],
+    },
+  ],
+}

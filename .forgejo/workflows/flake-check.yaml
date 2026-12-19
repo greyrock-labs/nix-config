@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Flake check
+
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ forgejo.ref }}-${{ forgejo.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  flake-check:
+    name: Flake evaluates
+    # The `docker` runner label has a Docker daemon; `ubuntu-latest` does not.
+    runs-on: docker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Evaluate the flake
+        env:
+          CONTAINER_ENGINE: docker
+        run: scripts/flake-check.sh

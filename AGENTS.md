@@ -98,20 +98,27 @@ the work up where the last one stopped. [docs/README.md](docs/README.md) indexes
   without saying what you wait on.
 - Show savings or sizes as itemized measured values, not rounded nets.
 
+### Renovate
+
+- Renovate manages this repository (`.renovaterc.json5`, shared preset `greyrock-labs/renovate-config`):
+  the flake inputs and `flake.lock` (Nix manager, plus lock file maintenance), the pinned container
+  image in `scripts/flake-check.sh` and the actions in `.forgejo/workflows/`. See
+  [docs/dependencies.md](docs/dependencies.md).
+- Flake input and lock file updates never automerge and arrive as one grouped pull request. Agents do
+  not merge, relabel or push to an open Renovate PR unless the owner says so for that PR.
+- Never name a branch `renovate-*`: the docs check and its hook treat that prefix as a Renovate branch and skip it.
+- Write things Renovate can maintain: pin a container image or action with its tag and digest in a file
+  Renovate reads (add a `# renovate:` comment and a pattern in `.renovaterc.json5` for a new kind of
+  file), never an unpinned `latest`, and never copy a version into prose.
+
 ## Validation
 
-`nix` is not assumed on the machine an agent runs on. Evaluate and check the flake with a
-throwaway container, which installs nothing on the host:
-
-```sh
-podman run --rm -v nix-store:/nix -v "$PWD:/src:ro" -w /src docker.io/nixos/nix sh -c \
-  'git config --global --add safe.directory /src
-   nix --extra-experimental-features "nix-command flakes" flake check --no-build'
-```
-
-The `nix-store` volume keeps downloads between runs. Stage new files with `git add` first: a flake
-only sees tracked files. `flake.lock` is committed, so the read-only mount is enough; updating it
-(`nix flake update`) needs a writable mount.
+`nix` is not assumed on the machine an agent runs on. Evaluate and check the flake with
+`scripts/flake-check.sh`: it runs `nix flake check --no-build` in a throwaway container (podman by
+default, `CONTAINER_ENGINE=docker` for docker), which installs nothing on the host. Stage new files
+with `git add` first: a flake only sees tracked files. The repository is copied into the container, so
+the working tree is never changed; update `flake.lock` (`nix flake update`) as a separate run. The same
+script is the `Flake check` CI job, which needs the `docker` runner label (it has a Docker daemon).
 
 Report which checks ran and any gap; never claim an evaluation or build passed that did not run.
 A machine configuration that evaluates is not proof that it boots: only the owner's first boot is.

@@ -12,3 +12,7 @@ flake. Start at [migration/README.md](migration/README.md).
 - [Decisions](migration/decisions.md)
 - [Backup and restore](migration/backup-and-restore.md)
 - [FFXIV](migration/ffxiv.md)
+
+## Maintenance
+
+- [Dependency updates](dependencies.md): what Renovate manages here and the automerge policy.

@@ -1,0 +1,12 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // Every flake input updates flake.lock, so separate pull requests would conflict with each other.
+  packageRules: [
+    {
+      description: "Flake inputs in one pull request",
+      matchManagers: ["nix"],
+      groupName: "flake inputs",
+      groupSlug: "flake-inputs",
+    },
+  ],
+}

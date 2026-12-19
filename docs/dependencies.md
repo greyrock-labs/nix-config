@@ -1,0 +1,29 @@
+# Dependency updates
+
+Renovate keeps the repository's dependencies current. Its configuration is `.renovaterc.json5` and
+the files in `.renovate/`; it builds on the shared preset `greyrock-labs/renovate-config`, which sets
+the branch prefix `renovate-`, labels and the timezone.
+
+## What it updates
+
+| Dependency | Where | How |
+| --- | --- | --- |
+| Flake inputs (nixpkgs, home-manager, plasma-manager) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
+| The whole lock file | `flake.lock` | lock file maintenance |
+| The Nix container image used for checks | `scripts/flake-check.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
+| Actions used by CI | `.forgejo/workflows/` | the actions manager |
+
+## Policy
+
+- All flake inputs go into one pull request (`.renovate/groups.json5`): each one rewrites
+  `flake.lock`, so separate pull requests would conflict.
+- Flake input and lock file updates never automerge (`.renovate/autoMerge.json5`). The `Flake check` CI
+  job only evaluates the configuration; it does not build or boot it, so the owner reviews these and
+  decides. Other updates follow the shared preset (automerge once CI passes).
+- The `Docs check` job skips Renovate branches: a version bump documents nothing.
+
+## Checking an update locally
+
+Run `scripts/flake-check.sh` on the Renovate branch (see [AGENTS.md](../AGENTS.md#validation)). To see
+what an input update changes in the built system, build the configuration on a machine with Nix and
+compare it with `nvd diff`.
