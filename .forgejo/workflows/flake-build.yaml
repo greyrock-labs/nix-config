@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Flake build
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - flake.nix
+      - flake.lock
+      - nixos/**
+      - scripts/nix-in-container.sh
+      - scripts/flake-build.sh
+      - .forgejo/workflows/flake-build.yaml
+
+concurrency:
+  group: ${{ forgejo.ref }}-${{ forgejo.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  flake-build:
+    name: Desktop builds
+    # The `docker` runner label has a Docker daemon; `ubuntu-latest` does not.
+    runs-on: docker
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the desktop system
+        env:
+          CONTAINER_ENGINE: docker
+        run: scripts/flake-build.sh desktop

@@ -114,11 +114,14 @@ the work up where the last one stopped. [docs/README.md](docs/README.md) indexes
 ## Validation
 
 `nix` is not assumed on the machine an agent runs on. Evaluate and check the flake with
-`scripts/flake-check.sh`: it runs `nix flake check --no-build` in a throwaway container (podman by
-default, `CONTAINER_ENGINE=docker` for docker), which installs nothing on the host. Stage new files
+`scripts/flake-check.sh` (evaluates every configuration, `nix flake check --no-build`) and
+`scripts/flake-build.sh [host]` (builds the host's system closure; heavier). Both run `nix` through
+`scripts/nix-in-container.sh` in a throwaway container (podman by default, `CONTAINER_ENGINE=docker`
+for docker), which installs nothing on the host. Stage new files
 with `git add` first: a flake only sees tracked files. The repository is copied into the container, so
 the working tree is never changed; update `flake.lock` (`nix flake update`) as a separate run. The same
-script is the `Flake check` CI job, which needs the `docker` runner label (it has a Docker daemon).
+scripts are the `Flake check` and `Flake build` CI jobs, which need the `docker` runner label (it has a
+Docker daemon). `Flake build` runs only on changes to `flake.nix`, `flake.lock`, `nixos/` or its own scripts.
 
 Report which checks ran and any gap; never claim an evaluation or build passed that did not run.
 A machine configuration that evaluates is not proof that it boots: only the owner's first boot is.

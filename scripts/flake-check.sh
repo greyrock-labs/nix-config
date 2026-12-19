@@ -1,23 +1,3 @@
 #!/usr/bin/env bash
-# Evaluate the flake in a throwaway container; nothing is installed on the host.
-# Stage new files first (`git add`): a flake only sees tracked files. The repository is copied into
-# the container (no bind mount, so it also works against a remote daemon such as the CI sidecar),
-# which leaves the working tree untouched: update flake.lock with `nix flake update` separately.
-#
-# CONTAINER_ENGINE selects podman (default) or docker. Renovate keeps the image below current.
-set -euo pipefail
-
-# renovate: datasource=docker depName=docker.io/nixos/nix
-NIX_IMAGE="docker.io/nixos/nix:2.36.1@sha256:0d27df6117ca4a3d8cf24ff931746dcaa0f3a3f1da7daab07e5599df34b30a6a"
-
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-
-engine="${CONTAINER_ENGINE:-podman}"
-
-cid="$("$engine" create -v nix-store:/nix -w /src "$NIX_IMAGE" sh -c '
-  git config --global --add safe.directory /src
-  nix --extra-experimental-features "nix-command flakes" flake check --no-build')"
-trap '"$engine" rm -f "$cid" >/dev/null' EXIT
-
-"$engine" cp . "$cid:/src"
-"$engine" start -a "$cid"
+# Evaluate every configuration in the flake without building it.
+exec "$(dirname "${BASH_SOURCE[0]}")/nix-in-container.sh" flake check --no-build

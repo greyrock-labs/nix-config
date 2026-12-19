@@ -10,7 +10,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | --- | --- | --- |
 | Flake inputs (nixpkgs, home-manager, plasma-manager) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
 | The whole lock file | `flake.lock` | lock file maintenance |
-| The Nix container image used for checks | `scripts/flake-check.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
+| The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
 
 ## Policy
