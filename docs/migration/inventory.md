@@ -1,0 +1,111 @@
+# Inventory of the current install
+
+What the desktop runs today (CachyOS, gathered 2026-12-19), where each part is defined, and what
+it becomes in this flake. Machine-readable parts are in [data/](data/).
+
+## Hardware
+
+| Part | Detail | Consequence |
+| --- | --- | --- |
+| GPU | NVIDIA RTX 5090 plus the AMD integrated GPU | NVIDIA open kernel module, 32-bit graphics for the game |
+| Fan/sensor chip | ITE IT8689 Super I/O | out-of-tree `it87` driver with `ignore_resource_conflict=1`, kernel parameter `acpi_enforce_resources=lax` |
+| Fingerprint reader | Digital Persona U.are.u 4500 | `fprintd`; prints are enrolled per user and are not tracked anywhere |
+| System disk | NVMe, btrfs with `@` subvolumes, 4 GB vfat `/boot` | wiped and reinstalled |
+| Second disk | NVMe with a Windows NTFS install | left alone |
+
+## Boot and kernel
+
+- Today: Limine with `limine-snapper-sync`, Secure Boot enabled with user keys, `linux-cachyos`
+  and an LTS kernel with the open NVIDIA module.
+- Kernel command line: `quiet nowatchdog splash` and `acpi_enforce_resources=lax`.
+- Target: systemd-boot, Secure Boot off (see [decisions](decisions.md)). Snapshot boot entries
+  and the CachyOS-specific tuning are dropped.
+
+## Desktop
+
+- KDE Plasma 6 with Plasma Login Manager; colour scheme Catppuccin Mocha Mauve.
+- Enabled services, besides the Plasma and network basics: NetworkManager, systemd-resolved,
+  systemd-timesyncd, avahi, bluetooth, ufw, systemd-oomd, `ananicy-cpp`, `coolercontrold`,
+  `openrgb-resume`, snapper cleanup, fstrim. Full list: [data/enabled-units.txt](data/enabled-units.txt).
+- Plasma settings: the dotfiles repository holds only the FFXIV window rules (`kwinrulesrc`), the
+  colour scheme command and a weather widget. The rest (`kdeglobals`, `kwinrc`,
+  `kglobalshortcutsrc`, the panel layout, power management, input settings) is not in any
+  repository; it is in the home archive and has to be declared (plasma-manager) or restored.
+- Application profiles (browsers, Signal, Discord, 1Password, VS Code, OnlyOffice, Nextcloud) are
+  not in any repository; they are in the home archive and restored from it.
+
+## Where the current setup is defined
+
+The dotfiles repository (a chezmoi source tree, owner's repository, to be retired) is the source
+for most of the system, not only for files in the home directory:
+
+- `.chezmoidata/packages.yaml`: the declared package lists in groups (`common`, and per-host
+  groups `coolercontrol`, `fingerprint`, `openrgb`) for pacman, the AUR and VS Code. A copy is in
+  [data/packages.yaml](data/packages.yaml). The pacman `common` group is about 60 packages; the
+  other roughly 230 of the 287 explicitly installed packages are the CachyOS and KDE base, and the
+  gaming stack, which is installed by hand and declared nowhere
+  ([data/pacman-explicit.txt](data/pacman-explicit.txt),
+  [data/pacman-foreign-aur.txt](data/pacman-foreign-aur.txt)).
+- `.chezmoi.toml.tmpl`: the host traits (below) and where secrets come from.
+- `.chezmoiscripts/`: `run_onchange` scripts that install packages (pacman, mise, fisher, krew,
+  VS Code extensions) and configure the system (next section).
+- `.chezmoiexternal.toml`: one downloaded Plasma widget.
+- `dot_config`, `dot_local`, `private_dot_*`: the files themselves (fish, neovim, git, gh, ghostty,
+  starship, atuin, bat, k9s, mise, VS Code settings, user systemd units, the SSH client config,
+  Claude Code settings and hooks, key files).
+- Some tracked files are keys (age keys for sops and for a sync tool). They never go into this
+  repository; the machine gets them from the owner's OpenBao at install time.
+
+### System tweaks the scripts apply
+
+| What | How it is done today | NixOS direction |
+| --- | --- | --- |
+| sudo approved by the SSH agent | `pam_ssh_agent_auth`, a root-owned `authorized_keys`, `SSH_AUTH_SOCK` kept by sudoers | `security.pam.sshAgentAuth`, sudo `env_keep` |
+| Fingerprint for sudo and polkit | `pam_fprintd` first in `sudo`, a full `polkit-1` PAM file | `services.fprintd`, `security.pam.services.<name>.fprintAuth` |
+| NTP servers from DHCP | NetworkManager dispatcher writes a runtime drop-in for timesyncd | `networking.networkmanager.dispatcherScripts` |
+| Fan control | `it87` module (`ignore_resource_conflict=1`, loaded at boot), CoolerControl daemon with `config.toml` and `config-ui.json` in `/etc/coolercontrol` | `boot.extraModulePackages`, `programs.coolercontrol`, the two files |
+| RGB lighting | `i2c-dev` module, user service `openrgb.service`, system unit that restarts it 3 s after resume | `services.hardware.openrgb`, the unit below |
+| Plasma colour scheme | `plasma-apply-colorscheme CatppuccinMochaMauve` | plasma-manager |
+| 1Password | desktop app, its SSH agent signs commits and approves sudo | package plus `programs._1password-gui` |
+
+The resume unit, copied from the running system:
+
+```ini
+[Unit]
+Description=Restart OpenRGB after resume
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 3
+ExecStart=/usr/bin/systemctl --machine=<user>@.host --user try-restart openrgb.service
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+```
+
+The CoolerControl and OpenRGB settings that are not in the dotfiles repository (profiles, plugin
+settings) are in the home archive; the daemon's `/etc/coolercontrol` files are in the extras
+archive. The device and profile identifiers inside them are hashes of this machine's hardware.
+
+## Host traits
+
+Machines differ only by traits, set once per host. Today they are lists of hostnames in the
+dotfiles repository; templates and scripts test the trait, never the hostname.
+
+| Trait | Desktop | Workstation | Effect |
+| --- | --- | --- | --- |
+| workstation (runs the 1Password app) | yes | yes | 1Password config and agent |
+| gaming | yes | no | FFXIV window rules, game stack |
+| fingerprint | yes | yes | `fprintd`, PAM changes |
+| coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
+| openrgb | yes | no | OpenRGB, user service, resume unit |
+
+## Packages
+
+- Declared: [data/packages.yaml](data/packages.yaml).
+- Installed by hand and not declared: the gaming stack (Steam, Heroic, Lutris, Wine and Proton
+  builds, gamescope, MangoHud, winetricks, protontricks) and the FFXIV launcher.
+- AUR packages that need a nixpkgs equivalent or a derivation:
+  [data/pacman-foreign-aur.txt](data/pacman-foreign-aur.txt). Their nixpkgs status has not been
+  checked yet.

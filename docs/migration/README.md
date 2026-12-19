@@ -1,0 +1,91 @@
+# Migration: CachyOS desktop to NixOS
+
+The plan and the current status of replacing the desktop's CachyOS install with NixOS from this
+flake, and of folding the user's dotfiles into it. Read this file first, then the pages it links.
+It is written so that any agent can continue the work: keep the status below true.
+
+Last updated: 2026-12-19.
+
+## Goal
+
+- Reinstall the desktop from scratch on its dedicated system disk as NixOS, built from this
+  flake, with Secure Boot off and the NixOS default boot manager (systemd-boot).
+- Everything that is "custom" on the current install ends up declared here: the system, the
+  desktop and the user environment. The separate dotfiles repository is retired once the flake
+  reproduces it (parity check below).
+- A second machine, the workstation, is almost identical to the desktop; differences are host
+  traits (see [inventory](inventory.md#host-traits)). There are no servers in this repository.
+- The FFXIV install must keep working ([ffxiv](ffxiv.md)).
+
+## Pages
+
+- [Inventory](inventory.md): what the current install is, where each part is defined today, and
+  what it becomes.
+- [Decisions](decisions.md): what was decided, by whom, and what is still open.
+- [Backup and restore](backup-and-restore.md): what is backed up, where, how it was verified and
+  how to restore it.
+- [FFXIV](ffxiv.md): how the game is installed today and what NixOS must provide.
+- [data/](data/): machine-readable inventory (declared package data, installed package lists,
+  enabled units).
+
+## Status
+
+A box is ticked only when it was verified; the line says how.
+
+### Backup (before anything is wiped)
+
+- [x] Current install inventoried (packages, enabled units, boot setup, kernel parameter, system
+  tweaks); 2026-12-19, data in [data/](data/).
+- [x] Where the current setup is defined found and read: the dotfiles repository's package data
+  and its `run_onchange` scripts (see [inventory](inventory.md#where-the-current-setup-is-defined)).
+- [x] Home archive built: 174 GB compressed (221 GB uncompressed), `zstd -t` passed. `tar` exited
+  1, which means a file changed while it was read (live application files).
+- [x] Extras archive built (326 MB) and copied to the NAS: the bytes rsync reported (325,699,111)
+  equal the archive plus its checksum file (325,698,988 + 123).
+- [ ] Home archive copied to the NAS (the owner is running the transfer).
+- [ ] SHA-256 of both archives on the NAS equals the local checksum files.
+- [x] Documents and Downloads are not archived: the owner confirmed Nextcloud holds them fully
+  (2026-12-19).
+- [ ] Two commits in the old dotfiles repository (local checkout) were never pushed: push them or
+  confirm they are inside the archive before the disk is wiped. They are inside the archive.
+
+### Repository
+
+- [x] Repository created; first commit on `main`.
+- [x] Agent policy, docs check hook and CI job, migration docs (the PR that added this page).
+- [ ] Flake skeleton: `flake.nix`, global module, desktop host, home-manager wiring; `nix flake
+  check` passes in the validation container.
+- [ ] Desktop host: disk layout, systemd-boot, NVIDIA open driver, Plasma 6, networking, the
+  system tweaks listed in the inventory.
+- [ ] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped
+  (AUR list first).
+- [ ] home-manager: all dotfiles ported; parity check clean (below).
+- [ ] FFXIV: launcher, runtime libraries, scripts.
+- [ ] OpenRGB and CoolerControl.
+- [ ] Secrets mechanism chosen and implemented ([decisions](decisions.md#open)).
+- [ ] Plasma settings that the dotfiles do not hold (see inventory) declared or restored.
+
+### Install (owner)
+
+- [ ] Install plan agreed (disk layout, media); Secure Boot disabled in firmware.
+- [ ] System disk wiped and NixOS installed from this flake.
+- [ ] Backup restored; first boot checked; FFXIV launches and logs in.
+- [ ] Workstation host added.
+- [ ] Old dotfiles repository archived after the parity check is clean.
+
+## Parity check
+
+Done before the dotfiles repository is retired, from its checkout. List every file it manages
+(`chezmoi managed --path-style=relative`; the list is not committed because it includes the
+names of key files), build the flake's home-manager output, and compare the file lists and the
+contents path by path. Every difference is either fixed or written down here with the reason.
+Files whose content is secret are compared by hash.
+
+## How to pick this up
+
+1. Read [AGENTS.md](../../AGENTS.md) (policy) and this page.
+2. Confirm the status against reality before relying on it: the backup state on the NAS, the
+   open pull requests, the machine's current state. Fix this page if it is wrong.
+3. Take the first unticked item that is not blocked on the owner, do it in its own PR, and
+   update this page and any other doc the change touches in the same PR.
+4. The owner runs everything that needs `sudo`, the NAS or a disk. Hand over exact commands.

@@ -1,0 +1,117 @@
+---
+# Package lists rendered into the run_onchange scripts in .chezmoiscripts. A group other than "common" is installed
+# only where its trait is set (see .chezmoi.toml.tmpl); the scripts name the trait for each group.
+packages:
+  pacman:
+    common:
+      - ansible
+      - arp-scan
+      - atuin
+      - bat
+      - chezmoi
+      - cilium-cli
+      - claude-code
+      - claude-desktop
+      - crun
+      - curl
+      - discord
+      - docker-compose
+      - doctl
+      - doggo
+      - eza
+      - ffmpeg
+      - fish
+      - fluxer
+      - fzf
+      - garage
+      - geoclue
+      - ghostty
+      - git
+      - go-yq
+      - google-cloud-cli
+      - gst-plugins-base
+      - gst-plugins-good
+      - gum
+      - helm
+      - inetutils
+      - jq
+      - just
+      - krew
+      - kubectl
+      - kustomize
+      - lazygit
+      - libde265
+      - libheif
+      - mise
+      - neovim
+      - nextcloud-client
+      - onlyoffice-bin
+      - otf-monaspace-nerd
+      - paru
+      - picocom
+      - podman
+      - podman-docker
+      - ripgrep
+      - sbctl
+      - shellcheck
+      - signal-desktop
+      - starship
+      - stern
+      - tmux
+      - usbutils
+      - wget
+      - wl-clipboard
+      - yamllint
+      - zoxide
+    coolercontrol:
+      - coolercontrol
+      - coolercontrold
+    fingerprint:
+      - fprintd
+      - libfprint
+    openrgb:
+      - openrgb
+  aur:
+    common:
+      - bambustudio-bin
+      - bcompare
+      - catppuccin-plasma-colorscheme-mocha
+      - google-chrome
+      - lmstudio-bin
+      - pam_ssh_agent_auth
+      - visual-studio-code-bin
+      - winbox
+    coolercontrol:
+      # DKMS driver for the ITE IT8689 fan controller (hwmon it8689); needs the kernel headers for the running kernel
+      - it87-dkms-git
+    openrgb:
+      - openrgb-plugin-effects
+  vscode:
+    common:
+      - catppuccin.catppuccin-vsc
+      - catppuccin.catppuccin-vsc-icons
+      - editorconfig.editorconfig
+      - fnando.linter
+      - golang.go
+      - FanaticPythoner.better-todo-tree
+      - helm-ls.helm-ls
+      - hverlin.mise-vscode
+      - ionutvmi.path-autocomplete
+      - jinliming2.vscode-go-template
+      - luisfontes19.vscode-swissknife
+      - ms-azuretools.vscode-docker
+      - ms-kubernetes-tools.vscode-kubernetes-tools
+      - ms-python.debugpy
+      - ms-python.python
+      - ms-python.vscode-pylance
+      - ms-vscode-remote.remote-containers
+      - ms-vscode-remote.remote-ssh
+      - ms-vscode.remote-explorer
+      - ndonfris.fish-lsp
+      - nefrob.vscode-just-syntax
+      - orta.vscode-jest
+      - oxc.oxc-vscode
+      - redhat.vscode-yaml
+      - samuelcolvin.jinjahtml
+      - savh.json5-kit
+      - tamasfe.even-better-toml

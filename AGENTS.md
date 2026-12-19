@@ -1,0 +1,112 @@
+# Repository instructions
+
+Canonical, agent-independent repository policy. `CLAUDE.md` is a symlink to this file. Shared
+policy lives here, conditional guidance in `.agents/instructions/`, review rules in
+`.agents/rules/`, task workflows in `.agents/skills/` (none yet); do not duplicate policy
+elsewhere. Personal preferences, credentials and permissions belong in user-level config, not in
+this repository.
+
+## Read first
+
+This repository is a NixOS flake for two personal machines (a desktop and a workstation) with the
+user environment (dotfiles) in home-manager. It is being built to replace an existing CachyOS
+install. Before doing any work read [docs/migration/README.md](docs/migration/README.md): it holds
+the plan, the current status, the decisions taken and the next steps, so that any agent can pick
+the work up where the last one stopped. [docs/README.md](docs/README.md) indexes everything else.
+
+## Project conventions
+
+- The repository is public. Never commit credentials, keys, tokens, resolved secrets, private
+  hostnames or addresses, or personal data. Secrets come from the owner's OpenBao; how a machine
+  fetches them is decided in [docs/migration/decisions.md](docs/migration/decisions.md).
+- Hosts are small: a host directory holds hardware and a list of enabled features, the features
+  live in modules. Per-machine differences are explicit host traits, never hostname checks inside
+  modules.
+- Editing Nix: keep formatting tool output (`nix fmt`) as the only formatter; do not reorder
+  unrelated code.
+- Dependency reviews need upstream evidence (release notes, changelogs, source diffs). Report
+  missing evidence as unverified; never invent tool results or compatibility claims.
+- Docs state a version only when it is part of the fact ("fails before 1.1.0"), never to record
+  what is deployed or reviewed.
+- Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same
+  PR, including the status checklist in `docs/migration/README.md`. A change to `nixos/`,
+  `flake.nix` or the `Justfile` with no Markdown is blocked unless a commit message or the PR
+  description has `Docs: none - <reason>`. `.forgejo/scripts/docs_check.py` enforces this as a
+  Claude Code and Codex hook on push and PR creation (`.claude/settings.json`,
+  `.codex/hooks.json`; Codex hooks need trust via `/hooks`) and as the `Docs check` CI job
+  (Renovate branches exempt). `.agents/rules/docs-current.md` describes what stale means.
+- Documentation is written for the next agent: state what is true, how it was verified and what
+  is not done yet. Tick a checklist item only with the command and result that verified it; keep
+  resolved open items, ticked, instead of deleting them.
+
+## Operational safety
+
+- Repository edits do not authorize live changes. Do not run `nixos-rebuild` (`switch`, `boot`,
+  `test`), `nixos-install`, `disko`, partitioning, `mkfs`, `wipefs`, `rsync --delete`, or delete
+  or overwrite a backup, unless the owner explicitly asked for that action.
+- The machines' disks are wiped only after the backup is complete and its checksum is verified on
+  the destination; record that verification in `docs/migration/README.md` first.
+- The owner runs anything that needs `sudo`, the NAS or a disk. Give the exact commands in one
+  code block (the owner's shell is fish), with no commentary around them.
+- Local template rendering and evaluation can resolve real credentials: keep resolved output out
+  of logs, responses and commits. Never dump environment or config wholesale; query only needed
+  fields.
+
+## How work is expected to happen
+
+### Scope and approval
+
+- Do what was asked and stop. A stated purpose is context, not extra tasks. A question ("can you
+  X?") gets an answer, not the action.
+- Before a risky live change (data loss, outage, irreversible), state the exact change and wait
+  for a go. Cheap, reviewable changes (a PR) do not wait: make them and report.
+- A named cause and fix, or a problem plus "fix it", authorizes the whole fix including values:
+  take them from a reference the owner names or from measurements, state the choice in one line
+  afterwards.
+- Never end a turn with an offer, menu or "do you want X or Y" for work that can be done now. Ask
+  only when the very next step is impossible without the answer.
+- When asked why something is slow or broken, measure it in the same turn.
+- Accept what the owner says is set or observed; disagree briefly, with evidence, when it matters.
+
+### Facts and verification
+
+- Never state what you have not checked: verify against the repository, the machine or the
+  upstream documentation before stating or asking.
+- Report what was verified and how. Omit caveats and follow-ups nobody would act on; check
+  leftovers yourself.
+
+### Changes and pull requests
+
+- All changes reach `main` through a Forgejo PR; squash merge, branch deleted. Only the very
+  first commit of the repository went straight to `main`.
+- When the owner approved the change, merge once CI passes and report it. Ask first only when the
+  PR goes beyond what was approved, CI flags a problem, or it risks data loss.
+- Never force-merge past a failing or pending check, even as admin: only the owner overrides, per
+  PR.
+- Separate substantive changes go in separate PRs. Amend and force-push your own unmerged branch
+  instead of adding fixups.
+- Before pushing, `git status` must be clean: evaluation reads the working tree and passes even
+  when a new file was never committed. Flakes only see files that are tracked by git, so
+  `git add` new files before evaluating.
+- On a rename or replacement, fix every reference to the old name in the same change.
+- Tooling built for a task (generators, check scripts) is committed beside the docs it supports,
+  never left in scratch space.
+
+### Communicating with the owner
+
+- Do not go quiet during long work: report progress in short steps; never block for minutes
+  without saying what you wait on.
+- Show savings or sizes as itemized measured values, not rounded nets.
+
+## Validation
+
+`nix` is not assumed on the machine an agent runs on. Evaluate and check the flake with a
+throwaway container, which installs nothing on the host:
+
+```sh
+podman run --rm -v "$PWD:/src:ro" -w /src docker.io/nixos/nix \
+  nix --extra-experimental-features 'nix-command flakes' flake check
+```
+
+Report which checks ran and any gap; never claim an evaluation or build passed that did not run.
+A machine configuration that evaluates is not proof that it boots: only the owner's first boot is.
