@@ -50,6 +50,18 @@
     {
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt-tree;
 
+      # Packages built in this repository (the unfree ones need allowUnfree, as on the hosts).
+      packages.${system} =
+        let
+          pkgs = import nixpkgs {
+            inherit system;
+            config.allowUnfree = true;
+          };
+        in
+        {
+          xivlauncher-rb = pkgs.callPackage ./pkgs/xivlauncher-rb/package.nix { };
+        };
+
       nixosConfigurations = {
         desktop = mkHost { hostname = "desktop"; };
       };

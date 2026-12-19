@@ -12,6 +12,7 @@ on:
       - flake.nix
       - flake.lock
       - nixos/**
+      - pkgs/**
       - scripts/nix-in-container.sh
       - scripts/flake-build.sh
       - scripts/niks3-oidc-token.sh

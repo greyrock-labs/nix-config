@@ -11,5 +11,6 @@
     ./time.nix
     ./coolercontrol.nix
     ./openrgb.nix
+    ./gaming.nix
   ];
 }

@@ -76,7 +76,10 @@ A box is ticked only when it was verified; the line says how.
   VS Code extensions nixpkgs lacks need pinned marketplace packaging; `claude-desktop`, `fluxer`
   and `xivlauncher-rb` have no nixpkgs attribute.
 - [ ] home-manager: all dotfiles ported; parity check clean (below).
-- [ ] FFXIV: launcher, runtime libraries, scripts.
+- [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
+  (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
+  gaming trait; evaluated and built by CI, not launched. Still open: the helper scripts and the KWin
+  window rules (home-manager port), and the launch test after install.
 - [ ] OpenRGB and CoolerControl: the system side is in (see Desktop host); the user `openrgb`
   service comes with the home-manager port.
 - [ ] Secrets mechanism chosen and implemented ([decisions](decisions.md#open)).

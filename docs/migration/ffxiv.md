@@ -18,14 +18,33 @@ The game is the one thing that must keep working through the migration.
 
 ## What NixOS must provide
 
-- The launcher itself. nixpkgs has `xivlauncher`; whether it has the patches the `-rb` build
-  carries has not been checked. The fallback is a derivation of the AUR package.
-- Compatibility for the binaries the launcher downloads: `programs.nix-ld` with the usual
-  graphics, audio and C++ libraries, and `programs.steam` for the container runtime umu uses.
-- 32-bit graphics, the NVIDIA open module, Vulkan; `gamescope`, `mangohud` and `gamemode` as the
-  owner uses them.
+- The launcher itself. nixpkgs' `xivlauncher` is upstream; the RB build is a fork 274 commits
+  ahead of it, so `pkgs/xivlauncher-rb/package.nix` is nixpkgs' derivation pointed at the fork
+  (branch `RB-patched`, release `rb-v1.4.0.13`, with its `deps.json`). It is exposed as
+  `packages.x86_64-linux.xivlauncher-rb` and installed by the gaming trait.
+- Compatibility for the binaries the launcher downloads: `programs.nix-ld` with graphics, audio and
+  C++ libraries, and `programs.steam` for the container runtime umu uses
+  (`nixos/modules/gaming.nix`).
+- 32-bit graphics, the NVIDIA open module, Vulkan (`nvidia.nix`); `gamescope` and `mangohud` as
+  the owner uses them. `gamemode` is not installed on the CachyOS system, so it is not added. There is no system Wine
+  either: nixpkgs' `wineWowPackages.stable` is not in the binary cache and CI ran out of disk building it, and
+  the launchers bring their own Wine or Proton.
 - The helper scripts as files, after a read for hard-coded `/usr/bin` paths.
 - The FFXIV KWin window rules (`kwinrulesrc`), a gaming-trait item in the dotfiles repository.
+
+## Updating the launcher
+
+Set `rev` and `version` in `pkgs/xivlauncher-rb/package.nix` to the new fork commit, then:
+
+```sh
+nix-prefetch-github rankynbass XIVLauncher.Core --rev <rev> --fetch-submodules   # new source hash
+scripts/nix-in-container.sh build --no-link --print-out-paths .#packages.x86_64-linux.xivlauncher-rb.passthru.fetch-deps
+```
+
+Run the printed script with `pkgs/xivlauncher-rb/deps.json` as its argument (it downloads the NuGet
+packages). Renovate cannot do this: the source hash and `deps.json` are derived from the commit.
+The .NET SDK pins in `package.nix` follow nixpkgs' `xivlauncher`; compare them when the fork's
+target framework changes.
 
 ## Rules
 
