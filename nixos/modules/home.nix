@@ -1,0 +1,18 @@
+{ config, inputs, ... }:
+{
+  # home-manager as a NixOS module: the user environment is built and activated with the system.
+  home-manager = {
+    useGlobalPkgs = true;
+    useUserPackages = true;
+    extraSpecialArgs = { inherit inputs; };
+    sharedModules = [ inputs.plasma-manager.homeModules.plasma-manager ];
+
+    users.${config.mySystem.user.name} =
+      { osConfig, ... }:
+      {
+        imports = [ ../home ];
+        # Home modules read the machine's traits from the system configuration.
+        _module.args.traits = osConfig.mySystem.traits;
+      };
+  };
+}

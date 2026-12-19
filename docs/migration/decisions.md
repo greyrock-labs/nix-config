@@ -33,6 +33,9 @@ confirmed it; change it here when the owner decides otherwise.
   secret may be committed in plaintext.
 - **Kernel.** The stock kernel is the low-risk default; a CachyOS-style kernel is possible from a
   community flake. Not chosen.
+- **`stateVersion`.** The skeleton carries a placeholder (`26.05`) in the desktop host and in the
+  home configuration. Set both to the release of the installer used for the first install, once,
+  and never change them afterwards.
 - **Disk layout.** btrfs subvolumes (to match today) or another layout, and whether snapshots
   matter now that the snapshot boot entries are gone.
 - **Where the repository's CI runs.** The docs check workflow needs a Forgejo runner on this

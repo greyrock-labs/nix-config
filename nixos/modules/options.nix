@@ -1,0 +1,19 @@
+{ lib, ... }:
+{
+  # Options shared by every module. Feature modules add their own `mySystem.<area>.enable`.
+  options.mySystem = {
+    user.name = lib.mkOption {
+      type = lib.types.str;
+      default = "todd";
+      description = "The primary user of the machine.";
+    };
+
+    # What differs between machines. Modules test a trait, never the hostname.
+    traits = {
+      gaming = lib.mkEnableOption "the gaming stack and the FFXIV window rules";
+      fingerprint = lib.mkEnableOption "fingerprint login for sudo and polkit";
+      coolercontrol = lib.mkEnableOption "fan control (it87 driver and CoolerControl)";
+      openrgb = lib.mkEnableOption "OpenRGB lighting control";
+    };
+  };
+}

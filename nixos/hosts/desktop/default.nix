@@ -1,0 +1,23 @@
+{ ... }:
+{
+  imports = [ ./hardware.nix ];
+
+  mySystem = {
+    boot.enable = true;
+    desktop.plasma.enable = true;
+    hardware.nvidia.enable = true;
+
+    traits = {
+      gaming = true;
+      fingerprint = true;
+      coolercontrol = true;
+      openrgb = true;
+    };
+  };
+
+  # The BIOS claims the ACPI resources of the ITE Super I/O chip; the it87 driver needs this.
+  boot.kernelParams = [ "acpi_enforce_resources=lax" ];
+
+  # Set once at the first install and never changed afterwards.
+  system.stateVersion = "26.05";
+}

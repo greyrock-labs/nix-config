@@ -104,9 +104,14 @@ the work up where the last one stopped. [docs/README.md](docs/README.md) indexes
 throwaway container, which installs nothing on the host:
 
 ```sh
-podman run --rm -v "$PWD:/src:ro" -w /src docker.io/nixos/nix \
-  nix --extra-experimental-features 'nix-command flakes' flake check
+podman run --rm -v nix-store:/nix -v "$PWD:/src:ro" -w /src docker.io/nixos/nix sh -c \
+  'git config --global --add safe.directory /src
+   nix --extra-experimental-features "nix-command flakes" flake check --no-build'
 ```
+
+The `nix-store` volume keeps downloads between runs. Stage new files with `git add` first: a flake
+only sees tracked files. `flake.lock` is committed, so the read-only mount is enough; updating it
+(`nix flake update`) needs a writable mount.
 
 Report which checks ran and any gap; never claim an evaluation or build passed that did not run.
 A machine configuration that evaluates is not proof that it boots: only the owner's first boot is.

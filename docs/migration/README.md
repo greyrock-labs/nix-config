@@ -42,8 +42,10 @@ A box is ticked only when it was verified; the line says how.
   1, which means a file changed while it was read (live application files).
 - [x] Extras archive built (326 MB) and copied to the NAS: the bytes rsync reported (325,699,111)
   equal the archive plus its checksum file (325,698,988 + 123).
-- [ ] Home archive copied to the NAS (the owner is running the transfer).
-- [ ] SHA-256 of both archives on the NAS equals the local checksum files.
+- [x] Home archive copied to the NAS: rsync reported 173,977,582,661 bytes, the archive plus its
+  121-byte checksum file.
+- [x] SHA-256 of both archives on the NAS compared with the local checksum files: the owner ran the
+  comparison and reported the backup done (2026-12-19). The output was not shown to the agent.
 - [x] Documents and Downloads are not archived: the owner confirmed Nextcloud holds them fully
   (2026-12-19).
 - [ ] Two commits in the old dotfiles repository (local checkout) were never pushed: push them or
@@ -53,8 +55,10 @@ A box is ticked only when it was verified; the line says how.
 
 - [x] Repository created; first commit on `main`.
 - [x] Agent policy, docs check hook and CI job, migration docs (the PR that added this page).
-- [ ] Flake skeleton: `flake.nix`, global module, desktop host, home-manager wiring; `nix flake
-  check` passes in the validation container.
+- [x] Flake skeleton: `flake.nix`, global module, desktop host, home-manager wiring.
+  `nix flake check --no-build` passed in the validation container (2026-12-19); the desktop
+  configuration evaluates with no warnings and no failed assertions. The host's hardware file is a
+  placeholder to be replaced at install.
 - [ ] Desktop host: disk layout, systemd-boot, NVIDIA open driver, Plasma 6, networking, the
   system tweaks listed in the inventory.
 - [ ] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped

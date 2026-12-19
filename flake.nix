@@ -1,0 +1,51 @@
+{
+  description = "NixOS configuration for a desktop and a workstation";
+
+  inputs = {
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+
+    home-manager = {
+      url = "github:nix-community/home-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    plasma-manager = {
+      url = "github:nix-community/plasma-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
+  };
+
+  outputs =
+    {
+      nixpkgs,
+      home-manager,
+      ...
+    }@inputs:
+    let
+      system = "x86_64-linux";
+
+      # One helper builds every machine from the same base modules; a host directory only adds
+      # hardware and the list of features it enables.
+      mkHost =
+        { hostname }:
+        nixpkgs.lib.nixosSystem {
+          inherit system;
+          specialArgs = { inherit inputs; };
+          modules = [
+            ./nixos/global.nix
+            ./nixos/modules
+            ./nixos/hosts/${hostname}
+            home-manager.nixosModules.home-manager
+            { networking.hostName = hostname; }
+          ];
+        };
+    in
+    {
+      formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt-tree;
+
+      nixosConfigurations = {
+        desktop = mkHost { hostname = "desktop"; };
+      };
+    };
+}
