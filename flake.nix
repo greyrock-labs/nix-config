@@ -9,6 +9,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     plasma-manager = {
       url = "github:nix-community/plasma-manager";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -37,6 +42,7 @@
             ./nixos/modules
             ./nixos/hosts/${hostname}
             home-manager.nixosModules.home-manager
+            inputs.disko.nixosModules.disko
             { networking.hostName = hostname; }
           ];
         };

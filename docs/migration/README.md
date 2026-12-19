@@ -65,8 +65,9 @@ A box is ticked only when it was verified; the line says how.
   modules, units and dispatcher checked, not yet run on hardware): fingerprint for sudo and polkit
   (`nixos/modules/security.nix`), NTP from the DHCP lease (`time.nix`), `it87` with its modprobe
   option and CoolerControl seeded from the repository (`coolercontrol.nix`), `i2c-dev` and the
-  OpenRGB restart after resume (`openrgb.nix`). Still open: disk layout and the real hardware file,
-  SSH-agent approval for sudo (needs a public key, see decisions), the Plasma colour scheme and
+  OpenRGB restart after resume (`openrgb.nix`). Disk layout (`disko.nix`, the 2 TB disk by its by-id
+  path), the hardware file and zram swap are in too; the disko script was built, not run, and
+  mentions only that disk ([install](install.md)). Still open: SSH-agent approval for sudo (needs a public key, see decisions), the Plasma colour scheme and
   weather widget (plasma-manager), and the gaming stack.
 - [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped. All 324
   names are resolved: 159 exist in nixpkgs under the same name and 165 are mapped by hand

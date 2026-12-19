@@ -1,6 +1,9 @@
 { ... }:
 {
-  imports = [ ./hardware.nix ];
+  imports = [
+    ./hardware.nix
+    ./disko.nix
+  ];
 
   mySystem = {
     boot.enable = true;

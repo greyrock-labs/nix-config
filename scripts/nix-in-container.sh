@@ -2,7 +2,7 @@
 # Run `nix <args>` on this repository in a throwaway container; nothing is installed on the host.
 # Stage new files first (`git add`): a flake only sees tracked files. The repository is copied into
 # the container (no bind mount, so it also works against a remote daemon such as the CI sidecar),
-# which leaves the working tree untouched: update flake.lock with `nix flake update` separately.
+# which leaves the working tree untouched unless COPY_BACK names a file to bring back (scripts/flake-lock.sh).
 #
 # CONTAINER_ENGINE selects podman (default) or docker. The `nix-store` volume keeps downloads
 # between runs. Renovate keeps the image below current.
@@ -26,3 +26,8 @@ trap '"$engine" rm -f "$cid" >/dev/null' EXIT
 
 "$engine" cp . "$cid:/src"
 "$engine" start -a "$cid"
+
+# COPY_BACK=<path> copies that file out of the container afterwards (used to write flake.lock).
+if [ -n "${COPY_BACK:-}" ]; then
+  "$engine" cp "$cid:/src/$COPY_BACK" "$COPY_BACK"
+fi

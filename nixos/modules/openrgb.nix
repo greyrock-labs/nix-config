@@ -7,6 +7,7 @@ in
   config = lib.mkIf cfg.traits.openrgb {
     # SMBus access for the RAM and motherboard controllers (loads i2c-dev)
     hardware.i2c.enable = true;
+    users.users.${user}.extraGroups = [ config.hardware.i2c.group ];
     environment.systemPackages = [ pkgs.openrgb-with-all-plugins ];
     services.udev.packages = [ pkgs.openrgb-with-all-plugins ];
 

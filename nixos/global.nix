@@ -26,4 +26,7 @@
   i18n.defaultLocale = "en_US.UTF-8";
 
   networking.networkmanager.enable = true;
+
+  # Compressed swap in RAM, as on the CachyOS install; no swap partition.
+  zramSwap.enable = true;
 }
