@@ -5,6 +5,7 @@
     ./private.nix
     ./desktop.nix
     ./vscode.nix
+    ./plasma.nix
   ];
 
   # The user environment shared by every machine. The dotfiles are ported here module by module;

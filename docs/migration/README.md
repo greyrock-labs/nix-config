@@ -67,18 +67,18 @@ A box is ticked only when it was verified; the line says how.
   option and CoolerControl seeded from the repository (`coolercontrol.nix`), `i2c-dev` and the
   OpenRGB restart after resume (`openrgb.nix`). Disk layout (`disko.nix`, the 2 TB disk by its by-id
   path), the hardware file and zram swap are in too; the disko script was built, not run, and
-  mentions only that disk ([install](install.md)). Still open: SSH-agent approval for sudo (needs a public key, see decisions), the Plasma colour scheme and
-  weather widget (plasma-manager), and the gaming stack.
+  mentions only that disk ([install](install.md)). Still open: SSH-agent approval for sudo (needs a public key, see decisions) and the Plasma
+  settings (colour scheme, the weather widget's place on a panel and its station), which are the last item below.
 - [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped. All 324
   names are resolved: 159 exist in nixpkgs under the same name and 165 are mapped by hand
   ([packages.md](packages.md)); each target attribute and option was checked to exist in the flake
-  (2026-12-19). Not yet declared in the host configuration, which is the next item. Open: the 9
-  VS Code extensions nixpkgs lacks need pinned marketplace packaging; `claude-desktop`, `fluxer`
-  and `xivlauncher-rb` have no nixpkgs attribute.
-- [ ] home-manager: all dotfiles ported; parity check clean (below). VS Code (settings identical, 30 extensions
-  build) is in too. First slice done (2026-12-19):
-  shell and terminal files, 42 files identical and 4 differing for stated reasons (`eza.fish`, `config.fish`, `git/config`, `openrgb.service`); the rest and the
-  per-slice state are in [home](home.md). Second slice (git, ssh, secrets through `home-secrets-sync`) 2026-12-19.
+  (2026-12-19). Declared in the host and home configurations; the nine VS Code extensions nixpkgs lacks
+  and `xivlauncher-rb` are pinned packages. Open: `claude-desktop` and `fluxer` have no nixpkgs attribute.
+- [x] home-manager: all dotfiles ported; parity check run on the desktop (2026-12-19): 119 files identical, 5 differing
+  for stated reasons (`eza.fish`, `config.fish`, `git/config`, `openrgb.service`, `claude-tank-setup`, see
+  [home](home.md#deliberate-differences)), 8 absent on purpose (six written by `home-secrets-sync`, `memini.fish`,
+  fisher's plugin list), 0 unexplained. The six synced files are compared by hash after the first sync, on the
+  installed machine. The workstation's parity is checked when its host exists.
 - [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
   gaming trait and the KWin window rules (`nixos/home/desktop.nix`); evaluated and built by CI, not launched.

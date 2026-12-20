@@ -42,7 +42,7 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 | git, gh, mise, ssh, sops, claude-sync, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from OpenBao (below) |
 | KWin window rules, OpenRGB user service (`nixos/home/desktop.nix`) | ported |
 | VS Code settings and extensions (`nixos/home/vscode.nix`) | ported |
-| The Plasma weather widget | not ported |
+| The Plasma weather widget (`nixos/home/plasma.nix`) | ported |
 
 ## Deliberate differences
 
@@ -61,7 +61,7 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where
   the template tested for the 1Password binary.
-- `fish/conf.d/memini.fish`: not ported, every line is a comment.
+- `fish/conf.d/memini.fish`: not ported; it was all comments and the service is no longer used.
 - `fish/fish_plugins` and fisher: replaced by nixpkgs plugins (`done`, `autopair`, `puffer`) and
   `programs.zoxide` (the zoxide.fish plugin wrapped `zoxide init`). `catppuccin/fish` only installed theme
   files; the chosen colours live in `fish_variables`, which the home archive restores.
@@ -78,3 +78,11 @@ pinned by hash in `nixos/home/vscode.nix`. To update one of those nine, take the
 with `curl --compressed`, hash it with `nix hash file --type sha256 --sri`, and replace both values. Renovate does
 not track them. The package is Microsoft's `vscode` (unfree), as before, because Remote SSH and Dev Containers
 need it.
+
+## Plasma weather widget
+
+The widget the dotfiles fetched as an archive is fetched by `nixos/home/plasma.nix` from the same release, pinned by
+version and hash, and linked as `~/.local/share/plasma/plasmoids/com.github.k-donn.plasmoid-wunderground` (all 117
+files identical). A new release means a new version and hash in that file; Renovate does not track it. Putting the
+widget on a panel and its station settings are Plasma settings, not files, and belong to the open Plasma settings
+item in the [status list](README.md#status).

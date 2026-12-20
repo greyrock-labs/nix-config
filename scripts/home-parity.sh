@@ -27,7 +27,18 @@ mine = set()
 for d, _, fs in os.walk(root):
     for f in fs:
         mine.add(os.path.relpath(os.path.join(d, f), root))
-same = diff = missing = skipped = 0
+# Files that are deliberately not in the flake's home-files, with the reason (docs/migration/home.md).
+EXPECTED = {
+    ".claude-sync/age-key.txt": "written by home-secrets-sync",
+    ".claude-sync/config.yaml": "written by home-secrets-sync",
+    ".config/mise/secrets.env.toml": "written by home-secrets-sync",
+    ".config/sops/age/keys.txt": "written by home-secrets-sync",
+    ".ssh/allowed_signers": "written by home-secrets-sync",
+    ".ssh/config": "written by home-secrets-sync",
+    ".config/fish/conf.d/memini.fish": "dropped, all comments and no longer used",
+    ".config/fish/fish_plugins": "fisher's list, replaced by nixpkgs plugins",
+}
+same = diff = missing = skipped = expected = 0
 seen = set()
 for m in sorted(managed):
     rel = os.path.relpath(m, home)
@@ -35,11 +46,16 @@ for m in sorted(managed):
     if rel.startswith(".chezmoiscripts") or rel == "":
         continue
     if rel not in mine:
-        missing += 1
-        print(f"NOT PORTED  {rel}")
+        if rel in EXPECTED:
+            expected += 1
+            print(f"EXPECTED    {rel}  ({EXPECTED[rel]})")
+        else:
+            missing += 1
+            print(f"NOT PORTED  {rel}")
         continue
     src = subprocess.run(["chezmoi", "source-path", m], capture_output=True, text=True).stdout.strip()
-    if src.endswith(".tmpl") and any(w in open(src, errors="replace").read() for w in ("secret", "bao", "onepassword", "op ")):
+    import re
+    if src.endswith(".tmpl") and re.search(r"\{\{[^}]*(secret|onepassword|op )", open(src, errors="replace").read()):
         # Rendering would call the secrets backend with the owner's login; never done from this script.
         skipped += 1
         print(f"SECRET TEMPLATE (not rendered) {rel}")
@@ -57,5 +73,5 @@ if ext:
 extra = sorted(r for r in mine if r not in seen and not r.startswith(".vscode/extensions/"))
 for r in extra:
     print(f"ONLY IN FLAKE {r}")
-print(f"identical {same}, differ {diff}, not ported {missing}, secret templates skipped {skipped}, only in flake {len(extra)}")
+print(f"identical {same}, differ {diff}, expected absent {expected}, not ported {missing}, secret templates skipped {skipped}, only in flake {len(extra)}")
 PY
