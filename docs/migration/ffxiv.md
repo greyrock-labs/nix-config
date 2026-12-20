@@ -24,7 +24,9 @@ The game is the one thing that must keep working through the migration.
   `packages.x86_64-linux.xivlauncher-rb` and installed by the gaming trait.
 - Compatibility for the binaries the launcher downloads: `programs.nix-ld` with graphics, audio and
   C++ libraries, and `programs.steam` for the container runtime umu uses
-  (`nixos/modules/gaming.nix`).
+  (`nixos/modules/gaming.nix`). The X libraries there are every one Wine's `winex11.so` loads (checked with
+  `grep -ao 'libX[A-Za-z0-9]*\.so[.0-9]*'` on it); with only four of them the game ran but ACT, whose windows are
+  layered, crashed at start with `Error creating window handle` (2026-12-20).
 - 32-bit graphics, the NVIDIA open module, Vulkan (`nvidia.nix`); `gamescope` and `mangohud` as
   the owner uses them. `gamemode` is not installed on the CachyOS system, so it is not added. There is no system Wine
   either: nixpkgs' `wineWowPackages.stable` is not in the binary cache and CI ran out of disk building it, and

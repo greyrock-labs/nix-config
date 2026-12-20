@@ -40,10 +40,18 @@ in
         stdenv.cc.cc.lib
         vulkan-loader
         zlib
-        xorg.libX11
-        xorg.libXcursor
-        xorg.libXi
-        xorg.libXrandr
+        # Every X library Wine's display driver (winex11.so) loads. libxrender is the one that bit: without it
+        # Wine cannot create layered (translucent, topmost) windows, and ACT died with "Error creating window handle".
+        libx11
+        libxcomposite
+        libxcursor
+        libxext
+        libxfixes
+        libxi
+        libxinerama
+        libxrandr
+        libxrender
+        libxxf86vm
       ];
     };
 
