@@ -5,7 +5,32 @@
   traits,
   ...
 }:
+let
+  # Autostart entries owned by this configuration, named nix-* so an application that writes its own entry (Discord
+  # writes its unwrapped binary's store path, which fails outside the wrapper) cannot replace them. Each of these
+  # allows one running instance, so an entry the application still writes itself only starts nothing.
+  autostart =
+    name: exec:
+    let
+      item = pkgs.makeDesktopItem {
+        name = "nix-${name}";
+        desktopName = name;
+        inherit exec;
+      };
+    in
+    "${item}/share/applications/nix-${name}.desktop";
+in
 {
+  xdg.autostart = {
+    enable = true;
+    entries = [
+      (autostart "nextcloud" "nextcloud --background")
+      (autostart "fluxer" "fluxer-bin --autostart")
+    ]
+    ++ lib.optional traits.gaming (autostart "discord" "discord")
+    ++ lib.optional traits.onePassword (autostart "1password" "1password --silent");
+  };
+
   # OpenRGB runs as a user service so it can talk to the session; the system side (i2c, udev rules, the restart after
   # resume) is nixos/modules/openrgb.nix.
   systemd.user.services.openrgb = lib.mkIf traits.openrgb {

@@ -40,7 +40,7 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 | --- | --- |
 | Shell and terminal: fish, starship, atuin, bat, ghostty, curl, nvim, k9s, krewfile, yamllint, rtk | ported (this page's first slice) |
 | git, gh, mise, ssh, sops, claude-sync, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from OpenBao (below) |
-| KWin window rules, OpenRGB user service (`nixos/home/desktop.nix`) | ported |
+| KWin window rules, OpenRGB user service, autostart entries (`nixos/home/desktop.nix`) | ported |
 | VS Code settings and extensions (`nixos/home/vscode.nix`) | ported |
 | The Plasma weather widget (`nixos/home/plasma.nix`) | ported |
 
@@ -56,6 +56,11 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
 - The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script lists them as
   not ported; compare them by hash after a sync.
+- `autostart/`: Nextcloud, Fluxer, Discord (gaming trait) and 1Password (1Password trait) start from entries this
+  configuration writes, named `nix-*.desktop`. The applications' own entries came over in the restore pointing at
+  CachyOS paths (`/usr/bin`, `/opt`), and Discord rewrites its own with its unwrapped binary's store path, which
+  fails outside the NixOS wrapper (`libglib-2.0.so.0` not found). Entries an application still writes only start a
+  second copy, which exits because each allows one instance.
 - `systemd/user/openrgb.service`: home-manager writes the unit (same settings, sections in another order) and
   `ExecStart` is the Nix store path of `openrgb-with-all-plugins`; the unit exists only with the `openrgb` trait.
 - `kwinrulesrc`: identical text; the two FFXIV rules and their order entries exist only with the `gaming` trait.
