@@ -11,7 +11,6 @@
       bambu-studio
       bcompare
       chatgpt
-      btrfs-assistant
       google-chrome
       ffmpegthumbnailer
       haruna

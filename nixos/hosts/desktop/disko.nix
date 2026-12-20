@@ -22,38 +22,17 @@
 
         root = {
           size = "100%";
+          # One ext4 volume. No snapshots: Nix generations cover the system, and a backup (not a snapshot on the same
+          # disk) is the plan for /home (decisions.md).
           content = {
-            type = "btrfs";
+            type = "filesystem";
+            format = "ext4";
             extraArgs = [
               "-L"
               "nixos"
             ];
-            # Same shape and options as the CachyOS install: one btrfs volume, zstd level 1.
-            subvolumes =
-              let
-                options = [
-                  "compress=zstd:1"
-                  "noatime"
-                ];
-              in
-              {
-                "@" = {
-                  mountpoint = "/";
-                  mountOptions = options;
-                };
-                "@home" = {
-                  mountpoint = "/home";
-                  mountOptions = options;
-                };
-                "@nix" = {
-                  mountpoint = "/nix";
-                  mountOptions = options;
-                };
-                "@log" = {
-                  mountpoint = "/var/log";
-                  mountOptions = options;
-                };
-              };
+            mountpoint = "/";
+            mountOptions = [ "noatime" ];
           };
         };
       };

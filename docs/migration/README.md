@@ -79,8 +79,9 @@ A box is ticked only when it was verified; the line says how.
   gaming trait and `pkgs/xivlauncher-rb`. `docs/migration/tools/check_packages.py` proves all 324 names are declared,
   dropped, mapped to an option or listed with a reason in `data/package-exceptions.txt`; the home, system and font
   lists evaluate (93, 358 and 21 packages). `claude-desktop` is dropped (the owner does not use it, 2026-12-20); `fluxer` is `fluxer-bin`, the stable
-  channel, which nixpkgs has; `chatgpt` (the ChatGPT desktop app, not on the old system) is added at the owner's request; the boot splash is Plymouth with the NixOS `nixos-bgrt` theme (`mySystem.boot.splash.enable`). Open: the
-  btrfs snapshot policy (snapper on CachyOS) is not carried over ([packages](packages.md)).
+  channel, which nixpkgs has; `chatgpt` (the ChatGPT desktop app, not on the old system) is added at the owner's request; the boot splash is Plymouth with the NixOS `nixos-bgrt` theme (`mySystem.boot.splash.enable`). The
+  btrfs snapshot policy (snapper on CachyOS) is dropped: the system disk is ext4 and `/home` gets a backup later
+  ([decisions](decisions.md#open)).
 - [x] home-manager: all dotfiles ported; parity check run on the desktop (2026-12-20): 118 files identical, 6 differing
   for stated reasons (`eza.fish`, `config.fish`, `bao-login.fish`, `git/config`, `openrgb.service`, `claude-tank-setup`, see
   [home](home.md#deliberate-differences)), 8 absent on purpose (six written by `home-secrets-sync`, `memini.fish`,
@@ -108,6 +109,7 @@ A box is ticked only when it was verified; the line says how.
 - [ ] System disk wiped and NixOS installed from this flake.
 - [ ] Backup restored; first boot checked; FFXIV launches and logs in.
 - [ ] Workstation host added.
+- [ ] Scheduled `/home` backup to the NAS, one job per machine (issue 32); not needed for the install.
 - [ ] Old dotfiles repository archived after the parity check is clean.
 
 ## Parity check

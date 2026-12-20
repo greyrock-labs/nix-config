@@ -1,10 +1,12 @@
-# Old packages that are not declared under their own name, with the reason. Read by tools/check_packages.py.
 # Format: <name on the old install>: <reason>. "open:" marks something still to decide or do.
+# Old packages that are not declared under their own name, with the reason. Read by tools/check_packages.py.
 accountsservice: services.accounts-daemon, enabled by the Plasma module
 alsa-firmware: hardware.enableRedistributableFirmware
 alsa-plugins: services.pipewire.alsa (nixos/modules/services.nix)
 bash-completion: programs.bash.completion, on by default
 bluez: hardware.bluetooth.enable
+btrfs-assistant: the system disk is ext4 and snapshots are not used (decisions.md)
+btrfs-progs: the system disk is ext4
 dmraid: BIOS fake-RAID tool from the CachyOS default install; no use on this machine
 dnsmasq: installed as a NetworkManager dependency; NetworkManager brings its own
 egl-wayland: part of the NVIDIA driver module (hardware.nvidia)
@@ -35,9 +37,9 @@ paru: AUR helper, nothing to install on NixOS
 python-defusedxml: Python dependency of another package, pulled in by it
 python-packaging: Python dependency of another package, pulled in by it
 python-pyqt6: Python dependency of another package, pulled in by it
+snapper: no snapshots; Nix generations cover the system and /home gets a backup later (decisions.md, issue 32)
 sof-firmware: hardware.enableRedistributableFirmware
 wireplumber: services.pipewire, which runs it
 wpa_supplicant: NetworkManager's backend, enabled by the NetworkManager module
 xdg-user-dirs: Plasma creates the default folders and the restored home has them
 xf86-video-amdgpu: obsolete X driver; the kernel amdgpu driver drives the integrated GPU
-open: snapper: the snapshot policy (snapper cleanup on CachyOS) is not carried over; decide the btrfs snapshot setup

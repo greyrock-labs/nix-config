@@ -9,7 +9,6 @@
     arp-scan
     bind
     btop
-    btrfs-progs
     cryptsetup
     curl
     diffutils

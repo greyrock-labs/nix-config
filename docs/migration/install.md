@@ -7,9 +7,8 @@ them; an agent never does** (`AGENTS.md`). The backup must be verified first (st
 ## What gets written
 
 [`nixos/hosts/desktop/disko.nix`](../../nixos/hosts/desktop/disko.nix) declares the 2 TB Samsung 990 PRO:
-a 4 GB EFI partition mounted at `/boot` and one btrfs volume labelled `nixos` with the subvolumes
-`@` (`/`), `@home`, `@nix` and `@log` (`/var/log`), mounted with `compress=zstd:1,noatime`. Swap is zram,
-no partition. The disk is named by its stable by-id path; the machine's other NVMe disk (the 4 TB Windows
+a 4 GB EFI partition mounted at `/boot` and one ext4 volume labelled `nixos` mounted at `/` with `noatime`
+(`/home` and `/nix` are directories on it). Swap is zram, no partition. The disk is named by its stable by-id path; the machine's other NVMe disk (the 4 TB Windows
 disk) is not mentioned anywhere in the layout, and the `nvme0n1`/`nvme1n1` names can swap between boots, so
 check the disk by serial number (below), never by that name.
 
@@ -52,7 +51,7 @@ ls -l /dev/disk/by-id/ | grep S7KHNJ0L109592Y
 ```
 
 The serial in the second command is the one in `disko.nix`. Both must name the 2 TB drive (`SIZE` 1.8T,
-`FSTYPE` of its partitions `vfat` and `btrfs`). Stop if the 4 TB drive, or a disk with `ntfs` partitions,
+`FSTYPE` of its partitions `vfat` and `btrfs` on the old system, `ext4` once reinstalled). Stop if the 4 TB drive, or a disk with `ntfs` partitions,
 shows that serial.
 
 ## 2. Partition, format and mount

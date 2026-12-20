@@ -44,7 +44,10 @@ confirmed it; change it here when the owner decides otherwise.
 - **`stateVersion`.** `26.11` in the desktop host and in the home configuration (2026-12-20: the latest stable
   release; a value older than the installer's release only keeps older defaults, so it is valid whichever netboot
   image is booted). Set once; never change it afterwards.
-- **Disk layout.** btrfs subvolumes (to match today) or another layout, and whether snapshots
-  matter now that the snapshot boot entries are gone.
+- **Disk layout.** One ext4 volume (2026-12-20), not btrfs: without snapshots btrfs only adds compression, which
+  gains little on game data, and copy-on-write is the wrong default for Wine prefixes and databases. xfs has no
+  advantage on one disk and cannot shrink. No snapshots: Nix generations roll back the system but not `/home`, and a
+  snapshot on the same disk does not survive its failure, so `/home` is protected by a scheduled backup to the NAS
+  per machine instead (issue 32, later).
 - **Where the repository's CI runs.** The docs check workflow needs a Forgejo runner on this
   repository; not verified.
