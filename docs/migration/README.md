@@ -78,8 +78,9 @@ A box is ticked only when it was verified; the line says how.
   `nixos/home/packages.nix` (applications, development tools, Plasma applications, the Catppuccin theme), the
   gaming trait and `pkgs/xivlauncher-rb`. `docs/migration/tools/check_packages.py` proves all 324 names are declared,
   dropped, mapped to an option or listed with a reason in `data/package-exceptions.txt`; the home, system and font
-  lists evaluate (93, 358 and 21 packages). Open: `claude-desktop` and `fluxer` have no nixpkgs attribute, the boot
-  splash (plymouth) and the btrfs snapshot policy (snapper) are not carried over ([packages](packages.md)).
+  lists evaluate (93, 358 and 21 packages). `claude-desktop` is dropped (the owner does not use it, 2026-12-20); `fluxer` is `fluxer-bin`, the stable
+  channel, which nixpkgs has; `chatgpt` (the ChatGPT desktop app, not on the old system) is added at the owner's request; the boot splash is Plymouth with the NixOS `nixos-bgrt` theme (`mySystem.boot.splash.enable`). Open: the
+  btrfs snapshot policy (snapper on CachyOS) is not carried over ([packages](packages.md)).
 - [x] home-manager: all dotfiles ported; parity check run on the desktop (2026-12-20): 118 files identical, 6 differing
   for stated reasons (`eza.fish`, `config.fish`, `bao-login.fish`, `git/config`, `openrgb.service`, `claude-tank-setup`, see
   [home](home.md#deliberate-differences)), 8 absent on purpose (six written by `home-secrets-sync`, `memini.fish`,

@@ -58,7 +58,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `vulkan-icd-loader` | `hardware.graphics.enable32Bit` |
 | `vulkan-radeon` | `hardware.graphics.enable32Bit` |
 
-### Nixpkgs package (47)
+### Nixpkgs package (48)
 
 | Arch / source name | Target |
 | --- | --- |
@@ -70,6 +70,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `dolphin` | `kdePackages.dolphin` |
 | `ffmpegthumbs` | `kdePackages.ffmpegthumbs` |
 | `filelight` | `kdePackages.filelight` |
+| `fluxer` | `fluxer-bin` |
 | `go-yq` | `yq-go` |
 | `google-cloud-cli` | `google-cloud-sdk` |
 | `gst-libav` | `gst_all_1.gst-libav` |
@@ -147,15 +148,13 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `orta.vscode-jest` | `orta.vscode-jest` |
 | `savh.json5-kit` | `savh.json5-kit` |
 
-### Needs a derivation or stays manual (3)
+### Needs a derivation or stays manual (1)
 
 | Arch / source name | Target |
 | --- | --- |
-| `claude-desktop` | not in nixpkgs under a known name; check community packaging or leave to Anthropic's own installer |
-| `fluxer` | no nixpkgs attribute found; needs a derivation or stays a manual install |
 | `xivlauncher-rb` | AUR only; needs a derivation (docs/migration/ffxiv.md) |
 
-### Dropped (47)
+### Dropped (48)
 
 | Arch / source name | Target |
 | --- | --- |
@@ -188,6 +187,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `cachyos-zsh-config` | CachyOS distribution tooling, replaced by NixOS itself |
 | `char-white` | CachyOS distribution tooling, replaced by NixOS itself |
 | `chwd` | CachyOS distribution tooling, replaced by NixOS itself |
+| `claude-desktop` | not carried over: the owner does not use it (2026-12-20) |
 | `cpupower` | replaced by the NixOS kernel and boot options |
 | `device-mapper` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `hwdetect` | CachyOS distribution tooling, replaced by NixOS itself |

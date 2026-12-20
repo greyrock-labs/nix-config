@@ -10,6 +10,7 @@
       alacritty
       bambu-studio
       bcompare
+      chatgpt
       btrfs-assistant
       google-chrome
       ffmpegthumbnailer
@@ -19,6 +20,7 @@
       nextcloud-client
       onlyoffice-desktopeditors
       pavucontrol
+      fluxer-bin
       signal-desktop
       winbox
       xsettingsd

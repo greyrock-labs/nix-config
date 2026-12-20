@@ -40,7 +40,4 @@ wireplumber: services.pipewire, which runs it
 wpa_supplicant: NetworkManager's backend, enabled by the NetworkManager module
 xdg-user-dirs: Plasma creates the default folders and the restored home has them
 xf86-video-amdgpu: obsolete X driver; the kernel amdgpu driver drives the integrated GPU
-open: claude-desktop: not in nixpkgs; stays Anthropic's own installer or a community package, to decide
-open: fluxer: no nixpkgs attribute; needs a derivation or stays a manual install
-open: plymouth: the boot splash is not carried over; add boot.plymouth.enable if wanted
 open: snapper: the snapshot policy (snapper cleanup on CachyOS) is not carried over; decide the btrfs snapshot setup

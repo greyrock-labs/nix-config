@@ -180,8 +180,8 @@
     "target": "CachyOS distribution tooling, replaced by NixOS itself"
   },
   "claude-desktop": {
-    "kind": "custom",
-    "target": "not in nixpkgs under a known name; check community packaging or leave to Anthropic's own installer"
+    "kind": "drop",
+    "target": "not carried over: the owner does not use it (2026-12-20)"
   },
   "coolercontrold": {
     "kind": "opt",
@@ -212,8 +212,8 @@
     "target": "kdePackages.filelight"
   },
   "fluxer": {
-    "kind": "custom",
-    "target": "no nixpkgs attribute found; needs a derivation or stays a manual install"
+    "kind": "pkg",
+    "target": "fluxer-bin"
   },
   "fnando.linter": {
     "kind": "vsc-marketplace",
