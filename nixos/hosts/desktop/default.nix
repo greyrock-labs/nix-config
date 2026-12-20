@@ -17,6 +17,7 @@
       coolercontrol = true;
       openrgb = true;
       onePassword = true;
+      autoUpgrade = true;
     };
   };
 

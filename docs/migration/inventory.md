@@ -100,6 +100,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | fingerprint | yes | yes | `fprintd`, PAM changes |
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
+| autoUpgrade | yes | not decided | applies `main` hourly (`nixos/modules/autoupgrade.nix`) |
 
 ## Packages
 

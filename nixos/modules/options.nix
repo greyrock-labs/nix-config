@@ -15,6 +15,7 @@
       coolercontrol = lib.mkEnableOption "fan control (it87 driver and CoolerControl)";
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
+      autoUpgrade = lib.mkEnableOption "applying main of the repository hourly (switch, never reboot)";
     };
   };
 }

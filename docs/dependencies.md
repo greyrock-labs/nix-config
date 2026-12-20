@@ -23,6 +23,15 @@ set to squash-merge once the Flake check has built it. It pushes and opens the p
 run. The package's patches stop the build when the app's code no longer matches them, so an upstream change fails in
 CI, not on a machine.
 
+## How changes reach a machine
+
+A host with the `autoUpgrade` trait (`nixos/modules/autoupgrade.nix`) runs `nixos-rebuild switch --refresh --flake
+git+https://git.greyrock.io/greyrock-labs/nix-config#<host>` hourly, so a merged pull request, including a Renovate one,
+is applied within the hour. It builds what `flake.lock` on `main` pins, mostly downloading it from the cache that CI
+fills, and never reboots: a new kernel or initrd takes effect at the next reboot. A failed run leaves the running system
+as it was. `systemctl start nixos-upgrade` applies at once; `journalctl -u nixos-upgrade` shows the last run.
+Branches and local checkouts are not applied; test those with `nixos-rebuild` by hand.
+
 ## Policy
 
 - All flake inputs go into one pull request (`.renovate/groups.json5`): each one rewrites

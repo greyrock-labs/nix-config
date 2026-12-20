@@ -15,5 +15,6 @@
     ./onepassword.nix
     ./packages.nix
     ./services.nix
+    ./autoupgrade.nix
   ];
 }
