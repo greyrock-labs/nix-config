@@ -30,8 +30,8 @@ the bucket's URL are not recorded here.
 | todds-desktop | `restic-todds-desktop` | `kv/workstation/backup-todds-desktop` |
 | todds-workstation | `restic-todds-workstation` | `kv/workstation/backup-todds-workstation` (when its host exists) |
 
-Not done: there is no off-site copy of these buckets (the cluster's buckets are mirrored to Cloudflare R2 by
-home-ops), and a failed run is only visible as a failed unit, with no alert.
+No off-site copy of these buckets, by the owner's decision (2026-12-20), unlike the cluster's buckets, which home-ops
+mirrors to Cloudflare R2. Not done: a failed run is only visible as a failed unit, with no alert.
 
 ## Setting up a machine
 
