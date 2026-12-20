@@ -9,17 +9,21 @@ on:
     branches:
       - main
 
+# One Nix job at a time across the repository: the `nix` runner label gives each job a large volume and a share of the
+# node's memory, and queued runs wait instead of piling up. Runs are queued, not cancelled, so a push that supersedes
+# an earlier one still runs the earlier one first.
 concurrency:
-  group: ${{ forgejo.ref }}-${{ forgejo.workflow }}
-  cancel-in-progress: true
+  group: nix-builds
+  cancel-in-progress: false
 
 jobs:
   flake-check:
     # This job name is the required status check on main. It always runs; it also builds the desktop and pushes it
     # to the cache when the pull request changes what the build reads (scripts/ci-flake.sh).
     name: Flake evaluates
-    # The `docker` runner label has a Docker daemon; `ubuntu-latest` does not.
-    runs-on: docker
+    # The `nix` runner label has a Docker daemon and the volume, memory and CPU a desktop build needs (80 GiB volume).
+    # The `docker` label has a daemon too but a 25 GiB volume; `ubuntu-latest` has no daemon.
+    runs-on: nix
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -34,4 +38,8 @@ jobs:
           CONTAINER_ENGINE: docker
           # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
           NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
+          # The pod's memory limit does not contain the nested build container, so the build's own parallelism is the
+          # only cap: 8 cores per build, 2 builds at once. Unset locally, where Nix uses every core.
+          NIX_BUILD_CORES: "8"
+          NIX_MAX_JOBS: "2"
         run: scripts/ci-flake.sh
