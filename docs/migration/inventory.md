@@ -101,6 +101,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | autoUpgrade | yes | not decided | applies `main` hourly (`nixos/modules/autoupgrade.nix`) |
+| homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
 
 ## Packages
 

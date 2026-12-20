@@ -4,7 +4,7 @@ The plan and the current status of replacing the desktop's CachyOS install with 
 flake, and of folding the user's dotfiles into it. Read this file first, then the pages it links.
 It is written so that any agent can continue the work: keep the status below true.
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-20.
 
 ## Goal
 
@@ -125,8 +125,11 @@ A box is ticked only when it was verified; the line says how.
 - [x] Secure Boot on the desktop ([secure boot](secure-boot.md)): lanzaboote signs the boot chain with the owner's
   keys, enrolled with Microsoft's; `bootctl status` shows `Secure Boot: enabled (user)` (2026-12-20).
 - [ ] Windows in the desktop's boot menu: copy its boot files to the NixOS ESP ([secure boot](secure-boot.md#windows-in-the-boot-menu)).
-- [ ] Workstation host added.
-- [ ] Scheduled `/home` backup to the NAS, one job per machine (issue 32); not needed for the install.
+- [ ] Workstation host added, with its own `/home` backup ([setting up a machine](../backup.md#setting-up-a-machine)).
+- [ ] Scheduled `/home` backup to the NAS, one job per machine (issue 32); not needed for the install. Declared for the
+  desktop ([backup](../backup.md): restic to its own S3 bucket, daily, trait `homeBackup`) and evaluated; not run yet.
+  Left: the owner creates the bucket, stores its credentials in OpenBao and writes `/etc/restic/home.env`, then the
+  first run and the restore test ([backup](../backup.md#setting-up-a-machine)).
 - [ ] Old dotfiles repository archived after the parity check is clean.
 
 ## Parity check

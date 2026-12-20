@@ -25,12 +25,14 @@ confirmed it; change it here when the owner decides otherwise.
 | plasma-manager for the Plasma settings the dotfiles do not hold | Makes the desktop declarative |
 | `nix-ld` and the Steam runtime for the downloaded game runtimes | See [ffxiv](ffxiv.md) |
 | A `nix flake check` run in a throwaway container as the validation step | Nix is not installed on the current machine |
+| `/home` backup (issue 32): restic, as root, daily, to one bucket per machine on the NAS's S3 service; 7 daily, 4 weekly, 6 monthly snapshots; 1% of the data read back after each run ([backup](../backup.md)) | NixOS has a restic module with timers, pruning and checks; S3 on the NAS is where the cluster's backups already go, with one bucket and key per consumer; restic deduplicates, so daily runs upload only changes |
 
 ## Open
 
 - **Secrets on the machines.** Chosen 2026-12-19 for the home environment: the owner's OpenBao, read by
   `home-secrets-sync` after `bao-login` ([home](home.md#personal-data-and-secrets)). Nothing secret or personal is
-  committed. System-level secrets, if any appear, are still undecided.
+  committed. System-level secrets (proposed 2026-12-20, first used by the `/home` backup): a root-only file written once on the
+  machine from its own OpenBao path, as `/etc/ssh/agent-auth-keys` is ([backup](../backup.md)).
 - **SSH-agent approval for sudo.** The dotfiles approve sudo with a key from the 1Password agent
   (`pam_ssh_agent_auth`). Decided (2026-12-20): the approval is on wherever the 1Password trait is
   (`mySystem.security.sshAgentAuth.enable`), the key is not in this public repository, and it lives in OpenBao
@@ -48,6 +50,6 @@ confirmed it; change it here when the owner decides otherwise.
   gains little on game data, and copy-on-write is the wrong default for Wine prefixes and databases. xfs has no
   advantage on one disk and cannot shrink. No snapshots: Nix generations roll back the system but not `/home`, and a
   snapshot on the same disk does not survive its failure, so `/home` is protected by a scheduled backup to the NAS
-  per machine instead (issue 32, later).
+  per machine instead (issue 32, [backup](../backup.md)).
 - **Where the repository's CI runs.** The docs check workflow needs a Forgejo runner on this
   repository; not verified.

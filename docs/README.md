@@ -21,3 +21,4 @@ flake. Start at [migration/README.md](migration/README.md).
 
 - [Dependency updates](dependencies.md): what Renovate manages here and the automerge policy.
 - [Binary cache](cache.md): where builds are pushed and read, and how CI authenticates to it.
+- [Scheduled /home backup](backup.md): the daily restic backup of each machine to the NAS, its setup and restore.

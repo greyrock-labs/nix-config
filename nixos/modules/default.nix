@@ -16,5 +16,6 @@
     ./packages.nix
     ./services.nix
     ./autoupgrade.nix
+    ./backup.nix
   ];
 }

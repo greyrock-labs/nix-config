@@ -19,6 +19,7 @@
       openrgb = true;
       onePassword = true;
       autoUpgrade = true;
+      homeBackup = true;
     };
   };
 
