@@ -75,7 +75,8 @@ A box is ticked only when it was verified; the line says how.
   (2026-12-19). Not yet declared in the host configuration, which is the next item. Open: the 9
   VS Code extensions nixpkgs lacks need pinned marketplace packaging; `claude-desktop`, `fluxer`
   and `xivlauncher-rb` have no nixpkgs attribute.
-- [ ] home-manager: all dotfiles ported; parity check clean (below). First slice done (2026-12-19):
+- [ ] home-manager: all dotfiles ported; parity check clean (below). VS Code (settings identical, 30 extensions
+  build) is in too. First slice done (2026-12-19):
   shell and terminal files, 42 files identical and 4 differing for stated reasons (`eza.fish`, `config.fish`, `git/config`, `openrgb.service`); the rest and the
   per-slice state are in [home](home.md). Second slice (git, ssh, secrets through `home-secrets-sync`) 2026-12-19.
 - [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation

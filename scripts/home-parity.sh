@@ -51,7 +51,10 @@ for m in sorted(managed):
     else:
         diff += 1
         print(f"DIFFERS     {rel}  (chezmoi sha256 {hashlib.sha256(want).hexdigest()[:12]}, flake {hashlib.sha256(got).hexdigest()[:12]})")
-extra = sorted(r for r in mine if r not in seen)
+ext = sorted(r for r in mine if r.startswith(".vscode/extensions/"))
+if ext:
+    print(f"EXTENSIONS    {len(os.listdir(os.path.join(root, '.vscode/extensions')))} VS Code extensions ({len(ext)} files), not compared with chezmoi")
+extra = sorted(r for r in mine if r not in seen and not r.startswith(".vscode/extensions/"))
 for r in extra:
     print(f"ONLY IN FLAKE {r}")
 print(f"identical {same}, differ {diff}, not ported {missing}, secret templates skipped {skipped}, only in flake {len(extra)}")

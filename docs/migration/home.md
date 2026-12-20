@@ -41,7 +41,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 | Shell and terminal: fish, starship, atuin, bat, ghostty, curl, nvim, k9s, krewfile, yamllint, rtk | ported (this page's first slice) |
 | git, gh, mise, ssh, sops, claude-sync, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from OpenBao (below) |
 | KWin window rules, OpenRGB user service (`nixos/home/desktop.nix`) | ported |
-| VS Code settings and extensions, the Plasma weather widget | not ported |
+| VS Code settings and extensions (`nixos/home/vscode.nix`) | ported |
+| The Plasma weather widget | not ported |
 
 ## Deliberate differences
 
@@ -66,3 +67,14 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   files; the chosen colours live in `fish_variables`, which the home archive restores.
 - The tools listed in `home.packages` come from nixpkgs. The mise-managed tools without a nixpkgs package
   (`kubectl-switch`, `fjo`, `rcp`, `claude-sync` and others) keep coming from mise once its config is ported.
+
+## VS Code extensions
+
+`settings.json` is the dotfiles' file, unchanged (VS Code reads it as JSON with comments). The 30 extensions are
+the declared ones plus the dependencies VS Code pulled in: 21 come from nixpkgs (their versions follow
+`flake.lock`) and 9 are not packaged there and are fetched from the marketplace at the version that was installed,
+pinned by hash in `nixos/home/vscode.nix`. To update one of those nine, take the new version, fetch
+`https://marketplace.visualstudio.com/_apis/public/gallery/publishers/<publisher>/vsextensions/<name>/<version>/vspackage`
+with `curl --compressed`, hash it with `nix hash file --type sha256 --sri`, and replace both values. Renovate does
+not track them. The package is Microsoft's `vscode` (unfree), as before, because Remote SSH and Dev Containers
+need it.
