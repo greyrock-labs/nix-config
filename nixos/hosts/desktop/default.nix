@@ -15,6 +15,7 @@
       fingerprint = true;
       coolercontrol = true;
       openrgb = true;
+      onePassword = true;
     };
   };
 

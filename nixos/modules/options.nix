@@ -14,6 +14,7 @@
       fingerprint = lib.mkEnableOption "fingerprint login for sudo and polkit";
       coolercontrol = lib.mkEnableOption "fan control (it87 driver and CoolerControl)";
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
+      onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
     };
   };
 }

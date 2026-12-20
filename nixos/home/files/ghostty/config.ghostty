@@ -1,0 +1,38 @@
+# Theme config
+theme = catppuccin-mocha.conf
+
+# Fonts
+# Arch packages the Nerd Fonts build of Krypton as MonaspiceKr (otf-monaspace-nerd);
+# fontconfig substitutes a missing family instead of failing, so a fallback line cannot work.
+# Ghostty finds the bold and italic faces in the family itself.
+font-family = MonaspiceKr Nerd Font
+font-size = 12
+font-thicken = true
+
+window-padding-balance = false
+window-padding-x = 10
+window-padding-y = 10,2
+
+# Application settings
+auto-update = download
+auto-update-channel = stable
+clipboard-trim-trailing-spaces = true
+# Highlighting text copies it to the system clipboard too (default is primary selection only)
+copy-on-select = clipboard
+shell-integration = detect
+quit-after-last-window-closed = true
+window-new-tab-position = end
+
+# Window settings
+window-height = 45
+window-width = 180
+confirm-close-surface = false
+
+# Cursor settings
+cursor-style = block
+cursor-style-blink = false
+shell-integration-features = no-cursor,ssh-env,ssh-terminfo
+
+# Keybindings
+# Ghostty's Linux default binds ctrl+enter to fullscreen; pass it through to Claude Code (send now)
+keybind = ctrl+enter=unbind

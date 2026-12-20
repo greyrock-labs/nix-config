@@ -12,6 +12,7 @@ flake. Start at [migration/README.md](migration/README.md).
 - [Decisions](migration/decisions.md)
 - [Backup and restore](migration/backup-and-restore.md)
 - [FFXIV](migration/ffxiv.md)
+- [Home environment](migration/home.md): how the dotfiles are ported and the parity check.
 - [Install](migration/install.md): the disk layout and the commands the owner runs to install the desktop.
 - [Package mapping](migration/packages.md): every package on the old install and where it goes here.
 

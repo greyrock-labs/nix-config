@@ -13,6 +13,7 @@
         imports = [ ../home ];
         # Home modules read the machine's traits from the system configuration.
         _module.args.traits = osConfig.mySystem.traits;
+        myHome.onePassword = osConfig.mySystem.traits.onePassword;
       };
   };
 }

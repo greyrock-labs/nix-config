@@ -1,0 +1,9 @@
+index default  https://github.com/kubernetes-sigs/krew-index.git
+index netshoot https://github.com/nilic/kubectl-netshoot.git
+
+browse-pvc
+klock
+kopiur
+neat
+netshoot/netshoot
+view-secret

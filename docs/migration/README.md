@@ -75,7 +75,9 @@ A box is ticked only when it was verified; the line says how.
   (2026-12-19). Not yet declared in the host configuration, which is the next item. Open: the 9
   VS Code extensions nixpkgs lacks need pinned marketplace packaging; `claude-desktop`, `fluxer`
   and `xivlauncher-rb` have no nixpkgs attribute.
-- [ ] home-manager: all dotfiles ported; parity check clean (below).
+- [ ] home-manager: all dotfiles ported; parity check clean (below). First slice done (2026-12-19):
+  shell and terminal files, 36 files identical and 2 differing for stated reasons (`eza.fish`, `config.fish`); the rest and the
+  per-slice state are in [home](home.md).
 - [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
   gaming trait; evaluated and built by CI, not launched. Still open: the helper scripts and the KWin
@@ -95,7 +97,8 @@ A box is ticked only when it was verified; the line says how.
 
 ## Parity check
 
-Done before the dotfiles repository is retired, from its checkout. List every file it manages
+Done before the dotfiles repository is retired, from its checkout (`scripts/home-parity.sh`, see
+[home](home.md#parity-check)). List every file it manages
 (`chezmoi managed --path-style=relative`; the list is not committed because it includes the
 names of key files), build the flake's home-manager output, and compare the file lists and the
 contents path by path. Every difference is either fixed or written down here with the reason.

@@ -12,5 +12,6 @@
     ./coolercontrol.nix
     ./openrgb.nix
     ./gaming.nix
+    ./onepassword.nix
   ];
 }

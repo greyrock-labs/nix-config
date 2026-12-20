@@ -1,0 +1,8 @@
+enter_accept = false
+search_mode = "daemon-fuzzy"
+sync_address = "https://atuin.greyrock.io"
+sync_frequency = "1m"
+
+[daemon]
+enabled = true
+autostart = true
