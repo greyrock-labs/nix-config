@@ -41,9 +41,9 @@ confirmed it; change it here when the owner decides otherwise.
   sudo takes the fingerprint or the password.
 - **Kernel.** The stock kernel is the low-risk default; a CachyOS-style kernel is possible from a
   community flake. Not chosen.
-- **`stateVersion`.** The skeleton carries a placeholder (`26.05`) in the desktop host and in the
-  home configuration. Set both to the release of the installer used for the first install, once,
-  and never change them afterwards.
+- **`stateVersion`.** `26.11` in the desktop host and in the home configuration (2026-12-20: the latest stable
+  release; a value older than the installer's release only keeps older defaults, so it is valid whichever netboot
+  image is booted). Set once; never change it afterwards.
 - **Disk layout.** btrfs subvolumes (to match today) or another layout, and whether snapshots
   matter now that the snapshot boot entries are gone.
 - **Where the repository's CI runs.** The docs check workflow needs a Forgejo runner on this

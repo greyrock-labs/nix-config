@@ -24,5 +24,5 @@
   boot.kernelParams = [ "acpi_enforce_resources=lax" ];
 
   # Set once at the first install and never changed afterwards.
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 }
