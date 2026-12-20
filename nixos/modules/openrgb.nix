@@ -13,7 +13,8 @@ in
 
     # The motherboard resets its own lighting on resume and the controllers are only detected at start, so the
     # user's openrgb service (home-manager) is restarted after every sleep. The delay gives the board time to
-    # finish its own wake-up routine.
+    # finish its own wake-up routine. `restart`, not `try-restart`: a service that was quit from its tray icon (a clean
+    # exit, so Restart=on-failure leaves it stopped) still comes back and reapplies the profile.
     systemd.services.openrgb-resume = {
       description = "Restart OpenRGB after resume";
       after = [
@@ -31,7 +32,7 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStartPre = "${pkgs.coreutils}/bin/sleep 3";
-        ExecStart = "${config.systemd.package}/bin/systemctl --machine=${user}@.host --user try-restart openrgb.service";
+        ExecStart = "${config.systemd.package}/bin/systemctl --machine=${user}@.host --user restart openrgb.service";
       };
     };
   };

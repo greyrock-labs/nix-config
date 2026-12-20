@@ -73,6 +73,10 @@ A box is ticked only when it was verified; the line says how.
   OpenRGB restart after resume (`openrgb.nix`). Disk layout (`disko.nix`, the 2 TB disk by its by-id
   path), the hardware file and zram swap are in too; the disko script was built, not run, and
   mentions only that disk ([install](install.md)). SSH-agent approval for sudo is in (`sshAgentAuth.enable` follows the 1Password trait; the key is installed once after the first boot, [decisions](decisions.md#open)).
+  Checked on the installed desktop (2026-12-20): `nvidia-smi` shows the RTX 5090 on 620.85.02; the session is Plasma
+  on Wayland (`loginctl show-session`, `Type=wayland`); the approval key is installed and `sudo true` after `sudo -k`
+  passed with `pam_ssh_agent_auth: matching key found` in the journal; polkit (`timedatectl set-ntp true`) took the
+  fingerprint; `it8689` reports six fan speeds and six temperatures with every PWM in manual mode under CoolerControl.
 - [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped, and declared (2026-12-19):
   `nixos/modules/packages.nix` and `services.nix` (system tools, fonts, the options that replaced packages),
   `nixos/home/packages.nix` (applications, development tools, Plasma applications, the Catppuccin theme), the
@@ -97,7 +101,10 @@ A box is ticked only when it was verified; the line says how.
   pointed at CachyOS's `/usr/lib64/nvidia/wine` and were repointed by hand to `/run/opengl-driver/lib/nvidia/wine`
   (a one-time restore fix).
 - [x] OpenRGB and CoolerControl: system side in the Desktop host item, the user `openrgb` service in
-  `nixos/home/desktop.nix`. Evaluated and built by CI; fan curves and lighting are checked after install.
+  `nixos/home/desktop.nix`. Evaluated and built by CI. Checked on the desktop (2026-12-20): after `systemctl suspend`
+  the board's own lighting shows for a few seconds, then `openrgb-resume` restarts the service and the Default profile
+  returns (owner observed). The first try did nothing because the service had been quit and `try-restart` skips a
+  stopped unit; the unit now uses `restart`.
 - [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
   Built and ShellCheck-clean; not yet run against OpenBao (the owner created `kv/workstation/dotfiles-private` on 2026-12-19;
   the first run is after install).
