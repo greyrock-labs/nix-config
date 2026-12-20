@@ -131,14 +131,17 @@ A box is ticked only when it was verified; the line says how.
   (`sudo nixos-rebuild switch --flake .#todds-desktop`); until then its hourly auto-apply fails, because it looks up
   `#desktop`, and leaves the running system as it was.
 - [ ] Workstation host added (`todds-workstation`), with its own `/home` backup ([setting up a machine](../backup.md#setting-up-a-machine)).
-- [ ] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
-  only the primary user, port 22 open in the firewall). Declared and evaluated; check after it is applied: a login
-  from another machine with the key works, and one with `-o PubkeyAuthentication=no` is refused.
+- [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
+  only the primary user, port 22 open in the firewall). Applied 2026-12-20, `sshd` active: the owner logged in to
+  `todd@localhost` with his key (`KEY LOGIN OK`); without a key, with a key that is not authorized, and as `root` the
+  server answered `Permission denied (publickey)` and offered no password method. A login from another machine is
+  not tested yet.
 - [ ] Wake-on-LAN on the desktop (trait `wakeOnLan`, `nixos/modules/wakeonlan.nix`: NetworkManager's global
   `ethernet.wake-on-lan = 64`, magic packet). Before (2026-12-20) the card's wakeup read `disabled` and the wired
-  profile's wake-on-lan was `default` with no global value. Declared and evaluated; the firmware's wake-on-LAN setting
-  is the owner's to check. After it is applied: `sudo ethtool <interface>` shows `Wake-on: g`, and a magic packet from
-  another machine wakes the desktop from suspend and from power-off.
+  profile's wake-on-lan was `default` with no global value. Applied 2026-12-20: after `nmcli device reapply`,
+  `ethtool enp8s0` shows `Wake-on: g` (it supports `pumbg`; it was `d` before). Not tested yet: a magic packet from
+  another machine waking the desktop from suspend and from power-off; the firmware's wake-on-LAN setting is the
+  owner's to check.
 - [x] Scheduled `/home` backup to the NAS, one job per machine (issue 32): the desktop backs up daily with restic to its
   own S3 bucket ([backup](../backup.md), trait `homeBackup`). First run on todds-desktop (2026-12-20): repository
   created, snapshot `2764d48f` of 349,154 files, 207.666 GiB (158.653 GiB stored) in 12:52, `restic check
