@@ -60,6 +60,10 @@ Record the result in [the status list](README.md#status) before any disk is wipe
 5. The archive holds config files that home-manager also manages (fish, git, VS Code and others). Extraction puts
    plain files where home-manager placed links to the store. Nothing breaks: the next rebuild renames the file in
    the way to `<name>.pre-nix` and links its own, so apply the flake once more after the restore and compare any
-   `.pre-nix` file with the managed one if a setting seems lost.
+   `.pre-nix` file with the managed one if a setting seems lost. Only regular files are renamed: a symlink in the
+   way that points outside the Nix store stops the activation (`Existing file '…' would be clobbered`, and
+   `home-manager-todd.service` fails). On the desktop (2026-12-20) the only one was the link
+   `~/.config/systemd/user/graphical-session.target.wants/openrgb.service` that `systemctl --user enable` made on
+   CachyOS; delete such a link (home-manager makes its own) and run `sudo systemctl restart home-manager-todd`.
 6. The extras archive holds reference copies. Do not copy `/etc/coolercontrol` files over a
    running daemon; declare them in the flake.
