@@ -1,6 +1,9 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 name: Flake check
 
+# Lets the job request a Forgejo ID token, which scripts/niks3-oidc-token.sh uses to push to the cache.
+enable-openid-connect: true
+
 on:
   pull_request:
     branches:
@@ -12,16 +15,23 @@ concurrency:
 
 jobs:
   flake-check:
+    # This job name is the required status check on main. It always runs; it also builds the desktop and pushes it
+    # to the cache when the pull request changes what the build reads (scripts/ci-flake.sh).
     name: Flake evaluates
     # The `docker` runner label has a Docker daemon; `ubuntu-latest` does not.
     runs-on: docker
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The job compares the pull request with main to decide whether to build
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Evaluate the flake
+      - name: Evaluate, and build when the build inputs changed
         env:
           CONTAINER_ENGINE: docker
-        run: scripts/flake-check.sh
+          # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
+          NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
+        run: scripts/ci-flake.sh

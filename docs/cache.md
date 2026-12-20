@@ -18,8 +18,8 @@ from it before building anything themselves.
   `fallback = true`. If the server is unreachable Nix gives up on it after the connect timeout
   (observed: 15 s, then the cache is skipped for a minute) and uses its other caches; `fallback` makes a download that fails midway build locally
   instead of failing the build.
-- CI: the `Flake build` job (`.forgejo/workflows/flake-build.yaml`) builds the desktop's system
-  closure with the cache as an extra substituter, then pushes the result.
+- CI: the `Flake check` job (`.forgejo/workflows/flake-check.yaml`, which runs `scripts/ci-flake.sh`) builds the desktop's system
+  closure with the cache as an extra substituter when a pull request changes what the build reads, then pushes the result.
   `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token.
 
 CI jobs cannot reach the internal gateway behind `niks3.greyrock.io`, so the workflow points

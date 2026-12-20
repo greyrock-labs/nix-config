@@ -121,9 +121,9 @@ the work up where the last one stopped. [docs/README.md](docs/README.md) indexes
 for docker), which installs nothing on the host. Stage new files
 with `git add` first: a flake only sees tracked files. The repository is copied into the container, so
 the working tree is never changed; update `flake.lock` (`nix flake update`) as a separate run. The same
-scripts are the `Flake check` and `Flake build` CI jobs, which need the `docker` runner label (it has a
-Docker daemon). `Flake build` runs only on changes to `flake.nix`, `flake.lock`, `nixos/` or its own scripts.
-It also pushes the result to the binary cache (`docs/cache.md`); the push credential is a Forgejo OIDC token,
+scripts are the one `Flake check` CI job (`scripts/ci-flake.sh`), which needs the `docker` runner label (it has a
+Docker daemon). It always evaluates; when the pull request changes `flake.nix`, `flake.lock`, `nixos/`, `pkgs/` or the
+build and cache scripts it then builds the desktop too. It pushes the result to the binary cache (`docs/cache.md`); the push credential is a Forgejo OIDC token,
 never a stored secret.
 
 Report which checks ran and any gap; never claim an evaluation or build passed that did not run.

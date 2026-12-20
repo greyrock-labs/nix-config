@@ -18,8 +18,8 @@ the branch prefix `renovate-`, labels and the timezone.
 - All flake inputs go into one pull request (`.renovate/groups.json5`): each one rewrites
   `flake.lock`, so separate pull requests would conflict.
 - Flake input and lock file updates never automerge (`.renovate/autoMerge.json5`). The `Flake check` CI
-  job only evaluates the configuration; it does not build or boot it, so the owner reviews these and
-  decides. Other updates follow the shared preset (automerge once CI passes).
+  job evaluates the configuration and, because `flake.lock` changed, builds the desktop; it does not boot it, so
+  the owner reviews these and decides. Other updates follow the shared preset (automerge once CI passes).
 - The `Docs check` job skips Renovate branches: a version bump documents nothing.
 
 ## Checking an update locally
