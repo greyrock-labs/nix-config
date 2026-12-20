@@ -6,6 +6,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[@]}")/.."
 host="${1:-desktop}"
+# The home files refer to store paths (the FFXIV launcher among them) that only the binary cache has built; without it
+# Nix compiles them here. The core cap keeps a cache miss from using the whole machine.
+. scripts/cache.env
 user="$(grep -m1 -o 'default = "[a-z]*"' nixos/modules/options.nix | cut -d'"' -f2)"
 # The copied files keep the read-only mode of the Nix store, so make them writable before removing the last run.
 [ -d .parity ] && chmod -R u+w .parity
@@ -13,6 +16,7 @@ rm -rf .parity && mkdir .parity
 COPY_BACK=.parity/home-files scripts/nix-in-container.sh shell --inputs-from . nixpkgs#coreutils --command bash -c "
   set -e
   p=\$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths \
+    --option extra-substituters ${NIKS3_URL} --option extra-trusted-public-keys ${CACHE_PUBLIC_KEY} --cores 4 \
     '.#nixosConfigurations.${host}.config.home-manager.users.${user}.home-files')
   rm -rf /src/.parity/home-files && mkdir -p /src/.parity/home-files && cp -rL --no-preserve=mode \"\$p\"/. /src/.parity/home-files/
 " >/dev/null

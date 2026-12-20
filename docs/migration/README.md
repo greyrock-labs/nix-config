@@ -80,8 +80,8 @@ A box is ticked only when it was verified; the line says how.
   dropped, mapped to an option or listed with a reason in `data/package-exceptions.txt`; the home, system and font
   lists evaluate (93, 358 and 21 packages). Open: `claude-desktop` and `fluxer` have no nixpkgs attribute, the boot
   splash (plymouth) and the btrfs snapshot policy (snapper) are not carried over ([packages](packages.md)).
-- [x] home-manager: all dotfiles ported; parity check run on the desktop (2026-12-19): 119 files identical, 5 differing
-  for stated reasons (`eza.fish`, `config.fish`, `git/config`, `openrgb.service`, `claude-tank-setup`, see
+- [x] home-manager: all dotfiles ported; parity check run on the desktop (2026-12-20): 118 files identical, 6 differing
+  for stated reasons (`eza.fish`, `config.fish`, `bao-login.fish`, `git/config`, `openrgb.service`, `claude-tank-setup`, see
   [home](home.md#deliberate-differences)), 8 absent on purpose (six written by `home-secrets-sync`, `memini.fish`,
   fisher's plugin list), 0 unexplained. The six synced files are compared by hash after the first sync, on the
   installed machine. The workstation's parity is checked when its host exists.

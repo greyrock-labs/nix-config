@@ -25,6 +25,10 @@ in
 {
   home.packages = [ secretsSync ];
 
+  # The OpenBao server for every `bao` command in the owner's shells. `bao-login` sets it only for itself, so without
+  # this a plain `bao kv get` afterwards tries 127.0.0.1:8200. Not a secret.
+  home.sessionVariables.BAO_ADDR = "https://bao.greyrock.io:443";
+
   xdg.configFile = {
     "git/ignore".source = files + "/git/ignore";
     "gh/config.yml".source = files + "/gh/config.yml";

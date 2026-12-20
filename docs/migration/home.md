@@ -21,7 +21,7 @@ home-manager writes itself (fish plugin snippets, generated completions, font an
 
 This repository is public, so no name, address, key, internal host name or secret is in it. The files that hold
 them are written by one command, `home-secrets-sync`, which the owner runs after logging in to OpenBao
-(`bao-login`). It reads these paths (each has one consumer) and prints no value:
+(`bao-login`; `BAO_ADDR` is set for every shell, so plain `bao` commands reach the server). It reads these paths (each has one consumer) and prints no value:
 
 | Path | Fields | Becomes |
 | --- | --- | --- |
@@ -61,6 +61,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where
   the template tested for the 1Password binary.
+- `fish/functions/bao-login.fish`: the template set `BAO_ADDR` for itself only (`set -lx`); the variable is now set for
+  every shell (`private.nix`), so the line is gone.
 - `fish/conf.d/memini.fish`: not ported; it was all comments and the service is no longer used.
 - `fish/fish_plugins` and fisher: replaced by nixpkgs plugins (`done`, `autopair`, `puffer`) and
   `programs.zoxide` (the zoxide.fish plugin wrapped `zoxide init`). `catppuccin/fish` only installed theme
