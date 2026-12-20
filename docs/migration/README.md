@@ -64,9 +64,10 @@ A box is ticked only when it was verified; the line says how.
   `nix flake check --no-build` passed in the validation container (2026-12-19); the desktop
   configuration evaluates with no warnings and no failed assertions. The host's hardware file is a
   placeholder to be replaced at install.
-- [ ] Desktop host: disk layout, systemd-boot, NVIDIA open driver, Plasma 6, networking, the
-  system tweaks listed in the inventory. Done and evaluated (2026-12-19; rendered PAM stacks, kernel
-  modules, units and dispatcher checked, not yet run on hardware): fingerprint for sudo and polkit
+- [x] Desktop host: disk layout, systemd-boot, NVIDIA open driver, Plasma 6, networking, the
+  system tweaks listed in the inventory. Declared and evaluated (2026-12-19, 2026-12-20; rendered PAM stacks, kernel
+  modules, units and dispatcher checked; the NVIDIA driver resolves to 620.85.02 with the open module, which the RTX 5090
+  needs; built by CI; none of it run on hardware, so the first-boot checks are in [install](install.md#4-after-the-first-boot)): fingerprint for sudo and polkit
   (`nixos/modules/security.nix`), NTP from the DHCP lease (`time.nix`), `it87` with its modprobe
   option and CoolerControl seeded from the repository (`coolercontrol.nix`), `i2c-dev` and the
   OpenRGB restart after resume (`openrgb.nix`). Disk layout (`disko.nix`, the 2 TB disk by its by-id
