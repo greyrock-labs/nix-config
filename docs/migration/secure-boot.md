@@ -5,8 +5,10 @@ systemd-boot and signs it and every generation's unified kernel image with the o
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
 are enrolled beside them, so Windows and the graphics card's option ROM still start.
 
-Not done yet: everything below. The configuration evaluates and CI builds it; nothing has been signed or enrolled on
-the machine.
+Done on the desktop (2026-12-20): keys created, `sbctl verify` showed systemd-boot, `BOOTX64.EFI` and every
+generation's image signed (only the `kernel-*` file unsigned, as expected), `sbctl status` showed setup mode before
+`sbctl enroll-keys --microsoft`, and after switching it on `bootctl status` shows `Secure Boot: enabled (user)`.
+Not done yet: the Windows entry below.
 
 ## Turning it on
 

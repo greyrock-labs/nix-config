@@ -122,9 +122,9 @@ A box is ticked only when it was verified; the line says how.
   2 TB disk, `/boot` vfat, per `disko.nix`.
 - [x] Backup restored; first boot checked; FFXIV launches and logs in. 2026-12-20: home and FFXIV archives
   extracted, `home-manager-todd` active after the rebuild, owner logged in to the game.
-- [ ] Secure Boot on the desktop ([secure boot](secure-boot.md)): lanzaboote is in and evaluates; keys, enrollment
-  and turning it on in the firmware are the owner's steps on the machine. Windows then joins the boot menu by copying
-  its boot files to the NixOS ESP, where systemd-boot finds them.
+- [x] Secure Boot on the desktop ([secure boot](secure-boot.md)): lanzaboote signs the boot chain with the owner's
+  keys, enrolled with Microsoft's; `bootctl status` shows `Secure Boot: enabled (user)` (2026-12-20).
+- [ ] Windows in the desktop's boot menu: copy its boot files to the NixOS ESP ([secure boot](secure-boot.md#windows-in-the-boot-menu)).
 - [ ] Workstation host added.
 - [ ] Scheduled `/home` backup to the NAS, one job per machine (issue 32); not needed for the install.
 - [ ] Old dotfiles repository archived after the parity check is clean.
