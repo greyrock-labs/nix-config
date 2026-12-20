@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # The CI job: evaluate every configuration, then, when the pull request changes anything the desktop build reads,
 # build the desktop and push it to the binary cache. One job, one container host, so the Nix image and the
-# evaluation are not paid for twice. Usage: scripts/ci-flake.sh [base-ref]   (default origin/main)
+# evaluation are not paid for twice. A pull request that changes only Markdown skips both: no configuration reads a
+# .md file, and the Docs check job covers the docs. Usage: scripts/ci-flake.sh [base-ref]   (default origin/main)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 base="${1:-origin/main}"
+
+changed="$(git diff --name-only "${base}...HEAD")"
+if [ -n "$changed" ] && ! grep -v -q -E '\.md$' <<<"$changed"; then
+  echo "Only Markdown changed against ${base}; nothing to evaluate."
+  exit 0
+fi
 
 "$here/flake-check.sh"
 

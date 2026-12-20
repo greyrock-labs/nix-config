@@ -18,8 +18,9 @@ concurrency:
 
 jobs:
   flake-check:
-    # This job name is the required status check on main. It always runs; it also builds the desktop and pushes it
-    # to the cache when the pull request changes what the build reads (scripts/ci-flake.sh).
+    # This job name is the required status check on main. It always runs; it evaluates unless only Markdown changed,
+    # and also builds the desktop and pushes it to the cache when the pull request changes what the build reads
+    # (scripts/ci-flake.sh).
     name: Flake evaluates
     # The `nix` runner label has a Docker daemon and the volume, memory and CPU a desktop build needs. It is defined
     # with the runner in the home-ops repository, which also documents its limits.
