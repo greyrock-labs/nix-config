@@ -87,11 +87,15 @@ A box is ticked only when it was verified; the line says how.
   [home](home.md#deliberate-differences)), 8 absent on purpose (six written by `home-secrets-sync`, `memini.fish`,
   fisher's plugin list), 0 unexplained. The six synced files are compared by hash after the first sync, on the
   installed machine. The workstation's parity is checked when its host exists.
-- [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
+- [x] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
   gaming trait and the KWin window rules (`nixos/home/desktop.nix`); evaluated and built by CI, not launched.
   The helper scripts and the three desktop entries are ported (`nixos/home/ffxiv.nix`, [ffxiv](ffxiv.md)).
-  Still open: the launch test after install.
+  Launched on the installed desktop (2026-12-20): game logged in with Dalamud, ACT with its four plugins via
+  `ffxiv-run-both.sh`. It needed every X library `winex11.so` loads in `nix-ld` (#37; ACT died with
+  `Error creating window handle` without libXrender); the restored DLSS links in the game folder and Wine prefix
+  pointed at CachyOS's `/usr/lib64/nvidia/wine` and were repointed by hand to `/run/opengl-driver/lib/nvidia/wine`
+  (a one-time restore fix).
 - [x] OpenRGB and CoolerControl: system side in the Desktop host item, the user `openrgb` service in
   `nixos/home/desktop.nix`. Evaluated and built by CI; fan curves and lighting are checked after install.
 - [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
@@ -105,9 +109,12 @@ A box is ticked only when it was verified; the line says how.
 
 ### Install (owner)
 
-- [ ] Install plan agreed (disk layout, media); Secure Boot disabled in firmware.
-- [ ] System disk wiped and NixOS installed from this flake.
-- [ ] Backup restored; first boot checked; FFXIV launches and logs in.
+- [x] Install plan agreed (disk layout, media); Secure Boot disabled in firmware. `bootctl status` on the
+  installed desktop: `Secure Boot: disabled` (2026-12-20).
+- [x] System disk wiped and NixOS installed from this flake. Running from it on 2026-12-20: `/` is ext4 on the
+  2 TB disk, `/boot` vfat, per `disko.nix`.
+- [x] Backup restored; first boot checked; FFXIV launches and logs in. 2026-12-20: home and FFXIV archives
+  extracted, `home-manager-todd` active after the rebuild, owner logged in to the game.
 - [ ] Workstation host added.
 - [ ] Scheduled `/home` backup to the NAS, one job per machine (issue 32); not needed for the install.
 - [ ] Old dotfiles repository archived after the parity check is clean.
