@@ -29,12 +29,8 @@ home-manager writes itself (fish plugin snippets, generated completions, font an
 ## Deliberate differences
 
 - `fish/config.fish`: home-manager writes this file (plugin loading, session variables). The dotfiles'
-  `config.fish` is its `shellInit`, with one change: it sources `~/.config/fish/distro-defaults.fish` where it
-  sourced the CachyOS fish package's file.
-- `fish/distro-defaults.fish` (new): the parts of CachyOS's `cachyos-config.fish` the shell relied on (aliases,
-  `!!` and `!$`, man pages in bat, timestamped history). Dropped: the pacman, mirror and GRUB aliases, the
-  fastfetch greeting (the dotfiles set an empty greeting afterwards, so it never showed) and the `done.fish`
-  source (the plugin comes from nixpkgs).
+  `config.fish` is its `shellInit`, extended with the shell defaults CachyOS's fish package used to supply
+  (aliases, `!!` and `!$`, man pages in bat, timestamped history), minus its pacman, mirror and GRUB aliases.
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where
   the template tested for the 1Password binary.

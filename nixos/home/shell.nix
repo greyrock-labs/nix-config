@@ -56,7 +56,6 @@ in
       # conf.d/ and functions/ are the files from the dotfiles, byte for byte, except where a chezmoi template computed
       # a value (generated below). Recursive, so the generated files sit beside them. config.fish is written by
       # home-manager (plugins, session variables); the dotfiles' own config.fish is its `shellInit` above.
-      "fish/distro-defaults.fish".source = files + "/fish/distro-defaults.fish";
       "fish/conf.d" = {
         source = files + "/fish/conf.d";
         recursive = true;
