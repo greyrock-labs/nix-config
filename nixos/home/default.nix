@@ -6,6 +6,7 @@
     ./desktop.nix
     ./vscode.nix
     ./plasma.nix
+    ./ffxiv.nix
     ./packages.nix
   ];
 

@@ -29,7 +29,16 @@ The game is the one thing that must keep working through the migration.
   the owner uses them. `gamemode` is not installed on the CachyOS system, so it is not added. There is no system Wine
   either: nixpkgs' `wineWowPackages.stable` is not in the binary cache and CI ran out of disk building it, and
   the launchers bring their own Wine or Proton.
-- The helper scripts as files, after a read for hard-coded `/usr/bin` paths.
+- The helper scripts, ported to `nixos/home/ffxiv.nix` (gaming trait) with the sources in `nixos/home/files/ffxiv/`.
+  They are kept at `~/.local/share/ffxiv-tools/` with the same names. Only what NixOS needs changed: `#!/usr/bin/env bash`
+  (there is no `/bin/bash`), `$HOME` instead of the user's home path, and `XIVLAUNCHER_PATH` pointing at the
+  `xivlauncher-rb` package (`/nix/store/…/bin/XIVLauncher.Core`) instead of `/opt/xivlauncher-rb/`. Sourcing the old and
+  the ported environment file in clean shells gives the same 13 other exported variables (checked 2026-12-20). The
+  Wine build name (`wine-xiv-staging-fsync-git-…`) is one variable at the top of `ffxiv-env-setup.sh.in`; change it when
+  the launcher downloads a newer build. The three desktop entries (game, ACT, both) are declared as well and look their
+  icons up by name in `~/.local/share/icons` (the owner's icon files come back with the home archive). The upstream
+  installer checkout `~/ffxiv-tools` (an Arch and Gentoo setup tool that generated these files) is not ported; it
+  stays in the home archive.
 - The FFXIV KWin window rules (`kwinrulesrc`), a gaming-trait item in the dotfiles repository.
 
 ## Updating the launcher

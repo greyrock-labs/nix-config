@@ -88,7 +88,8 @@ A box is ticked only when it was verified; the line says how.
 - [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
   gaming trait and the KWin window rules (`nixos/home/desktop.nix`); evaluated and built by CI, not launched.
-  Still open: the helper scripts and the launch test after install.
+  The helper scripts and the three desktop entries are ported (`nixos/home/ffxiv.nix`, [ffxiv](ffxiv.md)).
+  Still open: the launch test after install.
 - [x] OpenRGB and CoolerControl: system side in the Desktop host item, the user `openrgb` service in
   `nixos/home/desktop.nix`. Evaluated and built by CI; fan curves and lighting are checked after install.
 - [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).

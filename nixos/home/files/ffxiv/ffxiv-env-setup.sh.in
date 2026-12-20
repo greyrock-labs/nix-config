@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# The Wine build is the one XIVLauncher downloaded into its own directory (restored with the launcher data); update the
+# directory name here when the launcher moves to another build.
+WINE_BUILD=wine-xiv-staging-fsync-git-10.8.r0.a2ca9e4-nolsc
+export WINEPREFIX="$HOME/.xlcore/wineprefix"
+export WINEDLLOVERRIDES='msquic=,mscoree=n,b;d3d9,d3d11,d3d10core,dxgi=n,b'
+export WINEDEBUG=-all
+export XL_WINEONLINUX=true
+export WINEFSYNC=1
+export WINELOADERNOEXEC=1
+export WINEPRELOADRESERVE=140000000-14009f000
+export FFXIV_PATH="$HOME/.xlcore/ffxiv"
+export XIVLAUNCHER_PATH=@launcher@/bin/XIVLauncher.Core
+export PROTON_DIST_PATH="$HOME/.xlcore/compatibilitytool/wine/$WINE_BUILD"
+export PROTON_PATH="$PROTON_DIST_PATH/bin/wine"
+export PATH="$PROTON_DIST_PATH/bin:$PATH"
+
+# Hide the AMD iGPU from DXVK (only use the RTX 5090)
+export DXVK_FILTER_DEVICE_NAME="RTX 5090"
+
+# NVIDIA shader cache: raise the 1 GiB default to 10 GiB
+export __GL_SHADER_DISK_CACHE_SIZE=10737418240
