@@ -41,11 +41,14 @@ in
     })
 
     # A fingerprint is accepted first for sudo and for polkit prompts (such as the 1Password unlock); the KDE
-    # lock screen already has fingerprint support and the login screen keeps its password.
+    # lock screen already has fingerprint support. fprintd turns it on for every PAM service by default, so `login`
+    # (which the Plasma login screen and the console use) opts out: a fingerprint match there ends authentication
+    # before pam_kwallet5 sees the password, and KDE Wallet stays locked for the session.
     (lib.mkIf cfg.traits.fingerprint {
       services.fprintd.enable = true;
       security.pam.services.sudo.fprintAuth = true;
       security.pam.services.polkit-1.fprintAuth = true;
+      security.pam.services.login.fprintAuth = false;
     })
   ];
 }
