@@ -21,7 +21,7 @@ from it before building anything themselves.
 - CI: the `Flake check` job (`.forgejo/workflows/flake-check.yaml`, which runs `scripts/ci-flake.sh`) builds the desktop's system
   closure with the cache as an extra substituter when a pull request changes what the build reads, then pushes the result.
   `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on the `nix` runner
-  label (80 GiB volume), one at a time, capped at 8 cores and 2 parallel builds. Each job starts with an empty store and
+  label (defined in the home-ops repository), one at a time, capped at 8 cores and 2 parallel builds. Each job starts with an empty store and
   fetches the closure again; keeping the store between jobs is tracked in issue #21.
 
 CI jobs cannot reach the internal gateway behind `niks3.greyrock.io`, so the workflow points

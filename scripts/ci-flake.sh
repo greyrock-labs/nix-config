@@ -10,9 +10,22 @@ base="${1:-origin/main}"
 "$here/flake-check.sh"
 
 # What the build reads: the flake, its lock, the modules, the packages and the build and cache scripts.
-inputs='^(flake\.nix|flake\.lock|nixos/|pkgs/|scripts/(nix-in-container|flake-build|niks3-oidc-token|niks3-push)\.sh|scripts/cache\.env|\.forgejo/workflows/flake-check\.yaml)'
+inputs='^(flake\.nix|flake\.lock|nixos/|pkgs/|scripts/(nix-in-container|flake-build|niks3-oidc-token|niks3-push)\.sh|scripts/cache\.env)'
+workflow=.forgejo/workflows/flake-check.yaml
 
-if git diff --name-only "${base}...HEAD" | grep -E -q "$inputs"; then
+# True when the pull request changes what the build reads. The workflow file counts only when a line other than a
+# comment changed (it sets the runner, the cache URL and the build limits), so a comment edit does not start a build.
+build_inputs_changed() {
+  local files code
+  files="$(git diff --name-only "${base}...HEAD")"
+  if grep -E -q "$inputs" <<<"$files"; then
+    return 0
+  fi
+  code="$(git diff -U0 "${base}...HEAD" -- "$workflow" | grep -E '^[+-]' | grep -v -E '^(\+\+\+|---)' | grep -v -E '^[+-][[:space:]]*#' || true)"
+  [ -n "$code" ]
+}
+
+if build_inputs_changed; then
   "$here/flake-build.sh" desktop
 else
   echo "No build inputs changed against ${base}; evaluation only."

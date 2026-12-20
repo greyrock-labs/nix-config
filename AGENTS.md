@@ -122,9 +122,9 @@ for docker), which installs nothing on the host. Stage new files
 with `git add` first: a flake only sees tracked files. The repository is copied into the container, so
 the working tree is never changed; update `flake.lock` (`nix flake update`) as a separate run. The same
 scripts are the one `Flake check` CI job (`scripts/ci-flake.sh`), which needs the `nix` runner label (a Docker
-daemon, an 80 GiB volume and room for a desktop build; the `docker` label has a 25 GiB volume), runs one at a time (`concurrency`
-group `nix-builds`) and caps the build at 8 cores and 2 jobs (`NIX_BUILD_CORES`, `NIX_MAX_JOBS`). It always evaluates; when the pull request changes `flake.nix`, `flake.lock`, `nixos/`, `pkgs/` or the
-build and cache scripts it then builds the desktop too. It pushes the result to the binary cache (`docs/cache.md`); the push credential is a Forgejo OIDC token,
+daemon and room for a desktop build; the label and its limits are defined in the home-ops repository), runs one at a time (`concurrency`
+group `nix-builds`) and caps the build at 8 cores and 2 jobs (`NIX_BUILD_CORES`, `NIX_MAX_JOBS`). It always evaluates; when the pull request changes `flake.nix`, `flake.lock`, `nixos/`, `pkgs/`, the
+build and cache scripts, or anything in the workflow file except comments, it then builds the desktop too. It pushes the result to the binary cache (`docs/cache.md`); the push credential is a Forgejo OIDC token,
 never a stored secret.
 
 Report which checks ran and any gap; never claim an evaluation or build passed that did not run.
