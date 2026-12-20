@@ -17,7 +17,10 @@ check the disk by serial number (below), never by that name.
 
 - [ ] Backup verified and recorded in the status list.
 - [ ] Secure Boot is off in the firmware.
-- [ ] A NixOS installer USB (minimal ISO, current release). The desktop's wired network card works in it.
+- [ ] The installer: a NixOS netboot image (current release) booted over PXE. It runs from RAM, so nothing on either
+  disk is touched until step 2, and the network is already up. From the installer, the cache must answer:
+  `curl -s https://niks3.greyrock.io/nix-cache-info` prints `StoreDir: /nix/store` (checked from the LAN on
+  2026-12-20).
 - [ ] `stateVersion`: set `system.stateVersion` in `nixos/hosts/desktop/default.nix` (and
   `home.stateVersion` in `nixos/home/default.nix`) to the release of the installer you booted, in a PR,
   before you install. It is set once and never changed afterwards.
@@ -51,8 +54,14 @@ It destroys, formats and mounts the disk under `/mnt`. Check with `findmnt -R /m
 
 ## 3. Install
 
+The installer's Nix knows only `cache.nixos.org`; the cache of this repository is configured for the installed
+system, not for the installer. Pass it on the command line, or the install compiles what only the cache has (Bambu
+Studio takes about 40 minutes and its build directory would fill the installer's RAM):
+
 ```sh
-sudo nixos-install --flake .#desktop --no-root-passwd
+. scripts/cache.env   # NIKS3_URL and CACHE_PUBLIC_KEY, the values the hosts use
+sudo nixos-install --flake .#desktop --no-root-passwd \
+  --option extra-substituters "$NIKS3_URL" --option extra-trusted-public-keys "$CACHE_PUBLIC_KEY"
 sudo nixos-enter --root /mnt -c 'passwd todd'
 ```
 
@@ -64,6 +73,9 @@ The user has no password until you set it here; secrets are not in the repositor
 1. Restore the data: [Restore](backup-and-restore.md#restore). Do the FFXIV data before the first launch of
    the launcher ([ffxiv](ffxiv.md)).
 2. Enrol a fingerprint: `fprintd-enroll`.
+   Install the sudo approval key (root-owned on purpose: a file the user can write would let any process of the user
+   approve sudo). Until it exists, sudo takes the fingerprint or the password:
+   `bao kv get -field=ssh_public_key kv/workstation/dotfiles-private | sudo install -D -m 644 -o root -g root /dev/stdin /etc/ssh/agent-auth-keys`.
 3. Test what could not be tested before, and tick it in the [status list](README.md#status) with the result:
    sudo and polkit with the fingerprint; the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and
    resume; time servers from the DHCP lease (`timedatectl timesync-status`); NVIDIA (`nvidia-smi`) and a Plasma

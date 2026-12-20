@@ -32,9 +32,13 @@ confirmed it; change it here when the owner decides otherwise.
   `home-secrets-sync` after `bao-login` ([home](home.md#personal-data-and-secrets)). Nothing secret or personal is
   committed. System-level secrets, if any appear, are still undecided.
 - **SSH-agent approval for sudo.** The dotfiles approve sudo with a key from the 1Password agent
-  (`pam_ssh_agent_auth`). The module exists (`mySystem.security.sshAgentAuth.authorizedKeys`) but the
-  public key is not in this public repository; until a key is set, sudo takes the fingerprint or the
-  password. Where the key should come from is not chosen.
+  (`pam_ssh_agent_auth`). Decided (2026-12-20): the approval is on wherever the 1Password trait is
+  (`mySystem.security.sshAgentAuth.enable`), the key is not in this public repository, and it lives in OpenBao
+  (`ssh_public_key` in `kv/workstation/dotfiles-private`: the owner compared its fingerprint with the key in the old
+  system's `/etc/security/authorized_keys` on 2026-12-20 and they are the same key). It is copied once into the root-owned
+  `/etc/ssh/agent-auth-keys` after the first boot ([install](install.md#4-after-the-first-boot)). It is not synced
+  into a file the user owns, because that would let any process of the user approve sudo. Until the file exists,
+  sudo takes the fingerprint or the password.
 - **Kernel.** The stock kernel is the low-risk default; a CachyOS-style kernel is possible from a
   community flake. Not chosen.
 - **`stateVersion`.** The skeleton carries a placeholder (`26.05`) in the desktop host and in the

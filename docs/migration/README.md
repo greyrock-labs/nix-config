@@ -71,8 +71,7 @@ A box is ticked only when it was verified; the line says how.
   option and CoolerControl seeded from the repository (`coolercontrol.nix`), `i2c-dev` and the
   OpenRGB restart after resume (`openrgb.nix`). Disk layout (`disko.nix`, the 2 TB disk by its by-id
   path), the hardware file and zram swap are in too; the disko script was built, not run, and
-  mentions only that disk ([install](install.md)). Still open: SSH-agent approval for sudo (needs a public key, see decisions) and the Plasma
-  settings (colour scheme, the weather widget's place on a panel and its station), which are the last item below.
+  mentions only that disk ([install](install.md)). SSH-agent approval for sudo is in (`sshAgentAuth.enable` follows the 1Password trait; the key is installed once after the first boot, [decisions](decisions.md#open)).
 - [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped, and declared (2026-12-19):
   `nixos/modules/packages.nix` and `services.nix` (system tools, fonts, the options that replaced packages),
   `nixos/home/packages.nix` (applications, development tools, Plasma applications, the Catppuccin theme), the
