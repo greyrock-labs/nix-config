@@ -19,6 +19,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
+
+    # Secure Boot (nixos/modules/boot.nix)
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -43,6 +49,7 @@
             ./nixos/hosts/${hostname}
             home-manager.nixosModules.home-manager
             inputs.disko.nixosModules.disko
+            inputs.lanzaboote.nixosModules.lanzaboote
             { networking.hostName = hostname; }
           ];
         };

@@ -18,7 +18,7 @@ it becomes in this flake. Machine-readable parts are in [data/](data/).
 - Today: Limine with `limine-snapper-sync`, Secure Boot enabled with user keys, `linux-cachyos`
   and an LTS kernel with the open NVIDIA module.
 - Kernel command line: `quiet nowatchdog splash` and `acpi_enforce_resources=lax`.
-- Target: systemd-boot, Secure Boot off (see [decisions](decisions.md)). Snapshot boot entries
+- Target: systemd-boot through lanzaboote, Secure Boot on with the owner's keys (see [secure boot](secure-boot.md)). Snapshot boot entries
   and the CachyOS-specific tuning are dropped.
 
 ## Desktop

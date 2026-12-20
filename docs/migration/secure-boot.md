@@ -1,0 +1,56 @@
+# Secure Boot
+
+The desktop boots through lanzaboote (`mySystem.boot.secureBoot.enable`, `nixos/modules/boot.nix`): it installs
+systemd-boot and signs it and every generation's unified kernel image with the owner's keys in `/var/lib/sbctl`.
+The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
+are enrolled beside them, so Windows and the graphics card's option ROM still start.
+
+Not done yet: everything below. The configuration evaluates and CI builds it; nothing has been signed or enrolled on
+the machine.
+
+## Turning it on
+
+The owner runs these on the desktop, in order. Each step is safe to stop after: until Secure Boot is switched on in
+the firmware (step 5), the machine boots as before.
+
+1. Create the keys, once, before the first rebuild with lanzaboote (the rebuild fails without them and leaves the
+   running system as it was; the hourly auto-apply fails the same way until they exist):
+
+   ```fish
+   sudo nix --extra-experimental-features 'nix-command flakes' run nixpkgs#sbctl -- create-keys
+   ```
+
+2. Rebuild, then check that everything except the `kernel-*` files is signed:
+
+   ```fish
+   cd ~/src/greyrock-labs/nix-config; and git pull; and sudo nixos-rebuild switch --flake .#desktop
+   sudo sbctl verify
+   ```
+
+3. Reboot into the firmware setup and put Secure Boot into setup mode: the firmware still holds the keys CachyOS
+   enrolled, whose private halves were not kept. On this board it is under Boot → Secure Boot (mode Custom, then
+   the key management entry that resets to setup mode or deletes all Secure Boot variables). Leave Secure Boot off,
+   save and boot NixOS.
+
+4. Enroll the keys, with Microsoft's:
+
+   ```fish
+   sudo sbctl enroll-keys --microsoft
+   ```
+
+5. Reboot into the firmware setup, switch Secure Boot on, save and boot. Then `bootctl status` shows
+   `Secure Boot: enabled (user)`.
+
+## Windows in the boot menu
+
+Windows is on the second disk with its own ESP, which systemd-boot does not scan; it lists Windows by itself when the
+Windows boot manager is on its own ESP. Copying Windows' boot files there adds the entry; they are signed by
+Microsoft, so they boot with Secure Boot on. The copy does not follow Windows updates to its own ESP; repeat it if
+the Windows entry stops working.
+
+```fish
+sudo mkdir -p /mnt/win-esp
+sudo mount -o ro /dev/disk/by-partuuid/62bed647-8ec0-4cf1-afa5-5283f4406fa7 /mnt/win-esp
+sudo cp -r /mnt/win-esp/EFI/Microsoft /boot/EFI/
+sudo umount /mnt/win-esp
+```

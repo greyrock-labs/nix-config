@@ -8,6 +8,7 @@
   mySystem = {
     boot.enable = true;
     boot.splash.enable = true;
+    boot.secureBoot.enable = true;
     desktop.plasma.enable = true;
     hardware.nvidia.enable = true;
 

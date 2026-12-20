@@ -8,7 +8,7 @@ confirmed it; change it here when the owner decides otherwise.
 | Date | Decision | Why |
 | --- | --- | --- |
 | 2026-12-19 | Replace CachyOS with NixOS on the desktop, as a fresh install on the dedicated system disk; back up first, then wipe | Simplest and cleanest; the disk holds nothing else |
-| 2026-12-19 | Secure Boot off during and after the install; boot manager is the NixOS default (systemd-boot) | Avoids key enrollment (lanzaboote) while the 5090 driver and the install are new |
+| 2026-12-20 | Secure Boot on for the desktop through lanzaboote, with the owner's own keys plus Microsoft's ([secure boot](secure-boot.md)) | CachyOS had it; the install ran without it so the driver and install were proven first. Microsoft's keys keep Windows and the GPU option ROM booting |
 | 2026-12-19 | Two machines in this repository, desktop and workstation; no servers | The workstation is the desktop minus a few traits |
 | 2026-12-19 | The dotfiles move into this flake and the separate dotfiles repository is retired | One declarative source |
 | 2026-12-19 | Everything custom must be reproduced, and documentation is kept current so another agent can continue | The owner may switch agents |
