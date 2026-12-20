@@ -7,15 +7,16 @@
 #
 # Credentials: the AppRole role_id and secret_id of this machine are in the keyring (Secret Service, `secret-tool`,
 # service=openbao, account=claude-code-role-id / claude-code-secret-id), minted by the owner. The tank keys and token
-# come from the OpenBao path below, one per machine (never share a path between machines). Values are never printed.
+# come from the OpenBao path below, one path shared by all of the owner's machines (the owner's decision). Values are
+# never printed.
 # ---------------------------------------------------------------------------------------------------------------------
 set -Eeuo pipefail
 umask 077
 
 declare -r BAO_ADDRESS=https://bao.greyrock.io
 declare -r FORGEJO_HOST=git.greyrock.io
-# The OpenBao path of this machine's tank credentials (one per machine, never shared) is written by
-# home-secrets-sync, so no host name is recorded in this repository.
+# The OpenBao path of the tank credentials (one path for every machine) is written by home-secrets-sync, so it is not
+# recorded in this repository.
 declare -r KV_PATH_FILE="${XDG_CONFIG_HOME:-${HOME}/.config}/home-private/tank-kv-path"
 [ -r "${KV_PATH_FILE}" ] || { echo "claude-tank-setup: ${KV_PATH_FILE} is missing; run home-secrets-sync" >&2; exit 1; }
 KV_PATH="$(<"${KV_PATH_FILE}")"

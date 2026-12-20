@@ -51,7 +51,9 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   (aliases, `!!` and `!$`, man pages in bat, timestamped history), minus its pacman, mirror and GRUB aliases.
 - `git/config`: identical except that the `[user]` section is replaced by an `[include]` of `~/.config/git/private`.
 - `local/bin/claude-tank-setup`: the template picked the OpenBao path from the host name; the script now reads it
-  from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above.
+  from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above. Every machine shares one tank
+  path (the owner's decision, 2026-12-20; the per-machine path of the desktop was deleted). The script reads the
+  AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
 - The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script lists them as
   not ported; compare them by hash after a sync.
 - `systemd/user/openrgb.service`: home-manager writes the unit (same settings, sections in another order) and

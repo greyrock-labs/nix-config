@@ -41,6 +41,7 @@
       helm
       just
       lazygit
+      libsecret
       kustomize
       kubectl
       mise
