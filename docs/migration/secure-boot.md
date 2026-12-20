@@ -25,7 +25,7 @@ the firmware (step 5), the machine boots as before.
 2. Rebuild, then check that everything except the `kernel-*` files is signed:
 
    ```fish
-   cd ~/src/greyrock-labs/nix-config; and git pull; and sudo nixos-rebuild switch --flake .#desktop
+   cd ~/src/greyrock-labs/nix-config; and git pull; and sudo nixos-rebuild switch --flake .#todds-desktop
    sudo sbctl verify
    ```
 

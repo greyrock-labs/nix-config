@@ -2,10 +2,10 @@
 # Compare the files the flake's home-manager configuration would create with the ones chezmoi manages, from a
 # checkout of the old dotfiles repository (docs/migration/README.md#parity-check). Needs podman or docker for the
 # build and `chezmoi` on the PATH. Prints one line per difference and a summary; secret files are compared by hash
-# only. Usage: scripts/home-parity.sh [host]   (default: desktop)
+# only. Usage: scripts/home-parity.sh [host]   (default: todds-desktop)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[@]}")/.."
-host="${1:-desktop}"
+host="${1:-todds-desktop}"
 # The home files refer to store paths (the FFXIV launcher among them) that only the binary cache has built; without it
 # Nix compiles them here. The core cap keeps a cache miss from using the whole machine.
 . scripts/cache.env

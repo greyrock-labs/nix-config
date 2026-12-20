@@ -125,7 +125,12 @@ A box is ticked only when it was verified; the line says how.
 - [x] Secure Boot on the desktop ([secure boot](secure-boot.md)): lanzaboote signs the boot chain with the owner's
   keys, enrolled with Microsoft's; `bootctl status` shows `Secure Boot: enabled (user)` (2026-12-20).
 - [ ] Windows in the desktop's boot menu: copy its boot files to the NixOS ESP ([secure boot](secure-boot.md#windows-in-the-boot-menu)).
-- [ ] Workstation host added, with its own `/home` backup ([setting up a machine](../backup.md#setting-up-a-machine)).
+- [ ] Hosts named after their owner, so a later `andys-desktop` is not confused with this one: the desktop's configuration
+  and hostname are `todds-desktop` (`nixos/hosts/todds-desktop`), the workstation's will be `todds-workstation`. The
+  desktop still runs as `desktop` until the owner rebuilds once by hand
+  (`sudo nixos-rebuild switch --flake .#todds-desktop`); until then its hourly auto-apply fails, because it looks up
+  `#desktop`, and leaves the running system as it was.
+- [ ] Workstation host added (`todds-workstation`), with its own `/home` backup ([setting up a machine](../backup.md#setting-up-a-machine)).
 - [ ] Scheduled `/home` backup to the NAS, one job per machine (issue 32); not needed for the install. Declared for the
   desktop ([backup](../backup.md): restic to its own S3 bucket, daily, trait `homeBackup`) and evaluated; not run yet.
   Left: the owner creates the bucket, stores its credentials in OpenBao and writes `/etc/restic/home.env`, then the

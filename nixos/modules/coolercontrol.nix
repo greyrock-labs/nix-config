@@ -3,8 +3,8 @@ let
   cfg = config.mySystem.traits;
   # The daemon rewrites config.toml itself when a setting changes in the UI, so the files below are seeded
   # rather than linked: they are copied again only when this repository's copy changes. To keep a change made
-  # in the UI, copy /etc/coolercontrol/config.toml (and config-ui.json) back into ../hosts/desktop/coolercontrol.
-  seed = ../hosts/desktop/coolercontrol;
+  # in the UI, copy /etc/coolercontrol/config.toml (and config-ui.json) back into ../hosts/todds-desktop/coolercontrol.
+  seed = ../hosts/todds-desktop/coolercontrol;
   seedHash = builtins.hashString "sha256" (
     builtins.readFile (seed + "/config.toml") + builtins.readFile (seed + "/config-ui.json")
   );

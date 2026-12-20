@@ -26,7 +26,7 @@ build_inputs_changed() {
 }
 
 if build_inputs_changed; then
-  "$here/flake-build.sh" desktop
+  "$here/flake-build.sh" todds-desktop
 else
   echo "No build inputs changed against ${base}; evaluation only."
 fi

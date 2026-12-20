@@ -6,7 +6,7 @@ them; an agent never does** (`AGENTS.md`). The backup must be verified first (st
 
 ## What gets written
 
-[`nixos/hosts/desktop/disko.nix`](../../nixos/hosts/desktop/disko.nix) declares the 2 TB Samsung 990 PRO:
+[`nixos/hosts/todds-desktop/disko.nix`](../../nixos/hosts/todds-desktop/disko.nix) declares the 2 TB Samsung 990 PRO:
 a 4 GB EFI partition mounted at `/boot` and one ext4 volume labelled `nixos` mounted at `/` with `noatime`
 (`/home` and `/nix` are directories on it). Swap is zram, no partition. The disk is named by its stable by-id path; the machine's other NVMe disk (the 4 TB Windows
 disk) is not mentioned anywhere in the layout, and the `nvme0n1`/`nvme1n1` names can swap between boots, so
@@ -20,7 +20,7 @@ check the disk by serial number (below), never by that name.
   disk is touched until step 2, and the network is already up. From the installer, the cache must answer:
   `curl -s https://niks3.greyrock.io/nix-cache-info` prints `StoreDir: /nix/store` (checked from the LAN on
   2026-12-20).
-- [ ] `stateVersion` is `26.11` in `nixos/hosts/desktop/default.nix` and `nixos/home/default.nix`
+- [ ] `stateVersion` is `26.11` in `nixos/hosts/todds-desktop/default.nix` and `nixos/home/default.nix`
   ([decisions](decisions.md#open)). Do not change it.
 - [ ] The firmware's boot order: if the network comes first, the machine returns to the installer after the first
   reboot. The check is in step 3.
@@ -60,7 +60,7 @@ Run from the checkout of step 0. Build the script from the locked disko, the one
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths \
-  .#nixosConfigurations.desktop.config.system.build.diskoScript
+  .#nixosConfigurations.todds-desktop.config.system.build.diskoScript
 sudo <the printed path>
 ```
 
@@ -74,7 +74,7 @@ Studio takes about 40 minutes and its build directory would fill the installer's
 
 ```sh
 . scripts/cache.env   # NIKS3_URL and CACHE_PUBLIC_KEY, the values the hosts use
-sudo nixos-install --flake .#desktop --no-root-passwd \
+sudo nixos-install --flake .#todds-desktop --no-root-passwd \
   --option extra-substituters "$NIKS3_URL" --option extra-trusted-public-keys "$CACHE_PUBLIC_KEY"
 sudo nixos-enter --root /mnt -c 'passwd todd'
 ```
@@ -117,5 +117,5 @@ machine boots the installer from the network again. Then `reboot`.
    sudo and polkit with the fingerprint; the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and
    resume; time servers from the DHCP lease (`timedatectl timesync-status`); NVIDIA (`nvidia-smi`) and a Plasma
    Wayland session; FFXIV launches and logs in.
-5. Put anything the UI changed in CoolerControl back into `nixos/hosts/desktop/coolercontrol/` (the daemon
+5. Put anything the UI changed in CoolerControl back into `nixos/hosts/todds-desktop/coolercontrol/` (the daemon
    rewrites its own files).
