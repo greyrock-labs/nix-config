@@ -3,6 +3,7 @@
   imports = [
     ./shell.nix
     ./private.nix
+    ./desktop.nix
   ];
 
   # The user environment shared by every machine. The dotfiles are ported here module by module;

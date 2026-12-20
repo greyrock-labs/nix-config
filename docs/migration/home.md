@@ -40,7 +40,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 | --- | --- |
 | Shell and terminal: fish, starship, atuin, bat, ghostty, curl, nvim, k9s, krewfile, yamllint, rtk | ported (this page's first slice) |
 | git, gh, mise, ssh, sops, claude-sync, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from OpenBao (below) |
-| VS Code settings, KWin rules, Plasma widget, OpenRGB user service | not ported |
+| KWin window rules, OpenRGB user service (`nixos/home/desktop.nix`) | ported |
+| VS Code settings and extensions, the Plasma weather widget | not ported |
 
 ## Deliberate differences
 
@@ -52,6 +53,10 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above.
 - The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script lists them as
   not ported; compare them by hash after a sync.
+- `systemd/user/openrgb.service`: home-manager writes the unit (same settings, sections in another order) and
+  `ExecStart` is the Nix store path of `openrgb-with-all-plugins`; the unit exists only with the `openrgb` trait.
+- `kwinrulesrc`: identical text; the two FFXIV rules and their order entries exist only with the `gaming` trait.
+  KDE can no longer rewrite the file (it is a read-only link), so rules are changed in the repository.
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where
   the template tested for the 1Password binary.

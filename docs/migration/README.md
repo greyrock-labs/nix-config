@@ -76,17 +76,17 @@ A box is ticked only when it was verified; the line says how.
   VS Code extensions nixpkgs lacks need pinned marketplace packaging; `claude-desktop`, `fluxer`
   and `xivlauncher-rb` have no nixpkgs attribute.
 - [ ] home-manager: all dotfiles ported; parity check clean (below). First slice done (2026-12-19):
-  shell and terminal files, 36 files identical and 2 differing for stated reasons (`eza.fish`, `config.fish`); the rest and the
+  shell and terminal files, 42 files identical and 4 differing for stated reasons (`eza.fish`, `config.fish`, `git/config`, `openrgb.service`); the rest and the
   per-slice state are in [home](home.md). Second slice (git, ssh, secrets through `home-secrets-sync`) 2026-12-19.
 - [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
-  gaming trait; evaluated and built by CI, not launched. Still open: the helper scripts and the KWin
-  window rules (home-manager port), and the launch test after install.
-- [ ] OpenRGB and CoolerControl: the system side is in (see Desktop host); the user `openrgb`
-  service comes with the home-manager port.
+  gaming trait and the KWin window rules (`nixos/home/desktop.nix`); evaluated and built by CI, not launched.
+  Still open: the helper scripts and the launch test after install.
+- [x] OpenRGB and CoolerControl: system side in the Desktop host item, the user `openrgb` service in
+  `nixos/home/desktop.nix`. Evaluated and built by CI; fan curves and lighting are checked after install.
 - [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
-  Built and ShellCheck-clean; not yet run against OpenBao (needs `kv/workstation/dotfiles-private`, a command for the
-  owner is in the pull request that added it).
+  Built and ShellCheck-clean; not yet run against OpenBao (the owner created `kv/workstation/dotfiles-private` on 2026-12-19;
+  the first run is after install).
 - [ ] Plasma settings that the dotfiles do not hold (see inventory) declared or restored.
 
 ### Install (owner)
