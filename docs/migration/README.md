@@ -46,6 +46,10 @@ A box is ticked only when it was verified; the line says how.
   121-byte checksum file.
 - [x] SHA-256 of both archives on the NAS compared with the local checksum files: the owner ran the
   comparison (2026-12-19) and showed the output to the agent: `home MATCH`, `extras MATCH`.
+- [x] FFXIV update archive (2026-12-20, 1.1 GB, 973 files changed under the launcher directory after the
+  home archive; built with the game and launcher not running, `zstd -t` passed) copied to the NAS: rsync
+  reported 1,117,583,587 bytes, the archive plus its checksum file. The owner ran the hash comparison and
+  showed the output to the agent: `MATCH`.
 - [x] Documents and Downloads are not archived: the owner confirmed Nextcloud holds them fully
   (2026-12-19).
 - [x] Two commits in the old dotfiles repository (local checkout) were never pushed: they are on the
