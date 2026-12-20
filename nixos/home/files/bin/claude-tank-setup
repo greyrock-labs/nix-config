@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------------------------------------------------
+# Rebuild Claude Code's own identity on this machine: the `tank` Forgejo account's SSH key, commit-signing key and
+# the `tgit` wrapper, in $XDG_RUNTIME_DIR/bao-claude-code (tmpfs, so gone after every reboot). Idempotent; a Claude Code
+# SessionStart hook runs it. The identity hook (~/.claude/hooks/ssh-identity-guard.sh) blocks plain git and ssh until
+# this has run.
+#
+# Credentials: the AppRole role_id and secret_id of this machine are in the keyring (Secret Service, `secret-tool`,
+# service=openbao, account=claude-code-role-id / claude-code-secret-id), minted by the owner. The tank keys and token
+# come from the OpenBao path below, one per machine (never share a path between machines). Values are never printed.
+# ---------------------------------------------------------------------------------------------------------------------
+set -Eeuo pipefail
+umask 077
+
+declare -r BAO_ADDRESS=https://bao.greyrock.io
+declare -r FORGEJO_HOST=git.greyrock.io
+# The OpenBao path of this machine's tank credentials (one per machine, never shared) is written by
+# home-secrets-sync, so no host name is recorded in this repository.
+declare -r KV_PATH_FILE="${XDG_CONFIG_HOME:-${HOME}/.config}/home-private/tank-kv-path"
+[ -r "${KV_PATH_FILE}" ] || { echo "claude-tank-setup: ${KV_PATH_FILE} is missing; run home-secrets-sync" >&2; exit 1; }
+KV_PATH="$(<"${KV_PATH_FILE}")"
+declare -r KV_PATH
+
+dir="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set (run this inside your login session)}/bao-claude-code"
+install -d -m 700 "${dir}"
+
+for tool in bao secret-tool ssh-keygen fjo; do
+  command -v "${tool}" &>/dev/null || { echo "claude-tank-setup: ${tool} is not on PATH" >&2; exit 1; }
+done
+
+# 1. AppRole token, only when the current one is missing or expired. Never call bao without BAO_TOKEN afterwards:
+#    ~/.vault-token is the owner's login.
+if ! { [[ -s ${dir}/token ]] && BAO_TOKEN="$(<"${dir}/token")" bao token lookup -address="${BAO_ADDRESS}" &>/dev/null; }; then
+  role_id=$(secret-tool lookup service openbao account claude-code-role-id) || true
+  [[ -n ${role_id} ]] || { echo "claude-tank-setup: no claude-code-role-id in the keyring (is it unlocked?)" >&2; exit 1; }
+  secret-tool lookup service openbao account claude-code-secret-id |
+    bao write -address="${BAO_ADDRESS}" -field=token auth/approle/login role_id="${role_id}" secret_id=- >"${dir}/token.new"
+  mv "${dir}/token.new" "${dir}/token"
+fi
+
+field() {
+  BAO_TOKEN="$(<"${dir}/token")" bao kv get -address="${BAO_ADDRESS}" -field="$1" "${KV_PATH}"
+}
+
+# 2. SSH auth key, signing key and the signers file
+if [[ ! -s ${dir}/tank_key || ! -s ${dir}/tank_signing || ! -s ${dir}/allowed_signers ]]; then
+  field ssh_private_key >"${dir}/tank_key"
+  field signing_private_key >"${dir}/tank_signing"
+  chmod 600 "${dir}/tank_key" "${dir}/tank_signing"
+  ssh-keygen -y -f "${dir}/tank_key" >"${dir}/tank_key.pub"
+  ssh-keygen -y -f "${dir}/tank_signing" >"${dir}/tank_signing.pub"
+  printf 'tank@noreply.git.greyrock.io %s\n' "$(<"${dir}/tank_signing.pub")" >"${dir}/allowed_signers"
+fi
+
+# 3. fjo login as tank (OS keyring), only when none is stored
+if ! fjo auth token --host "${FORGEJO_HOST}" --login tank &>/dev/null; then
+  field token | fjo auth login --with-token --host "${FORGEJO_HOST}"
+fi
+
+# 4. git as tank: identity, signing key, tank's SSH key for ssh remotes, the fjo token for HTTPS
+fjo_bin=$(command -v fjo)
+cat >"${dir}/tgit" <<EOF
+#!/bin/sh
+# git as tank, for Claude Code only: commits signed with tank's signing key, HTTPS with tank's fjo token,
+# and any ssh remote goes over tank's own key with the owner's agent and multiplexed connections bypassed.
+D=${dir}
+exec git -c user.name=tank -c user.email=tank@noreply.git.greyrock.io -c gpg.format=ssh -c user.signingkey=\$D/tank_signing -c gpg.ssh.program=ssh-keygen -c commit.gpgsign=true -c tag.gpgsign=true -c gpg.ssh.allowedSignersFile=\$D/allowed_signers -c "core.sshCommand=ssh -F /dev/null -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes -i \$D/tank_key" -c credential.helper= -c "credential.https://${FORGEJO_HOST}.helper=!FJO_USER=tank ${fjo_bin} auth git-credential" "\$@"
+EOF
+chmod 700 "${dir}/tgit"
+
+echo "claude-tank-setup: tank identity ready in ${dir}"

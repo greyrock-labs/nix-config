@@ -1,0 +1,25 @@
+storage:
+  provider: s3
+  bucket: claude-sync
+  endpoint: https://s3.greyrock.io
+  region: us-east-1
+  use_path_style: true
+  access_key_id: @ACCESS_KEY_ID@
+  secret_access_key: @SECRET_ACCESS_KEY@
+encryption_key_path: ~/.claude-sync/age-key.txt
+# An allowlist instead of the default "full" scope: no plugins/ (absolute paths, caches), no history.jsonl (two
+# machines overwrite each other), no settings.local.json (per machine). The identity hook script and its setup script come from this repo (hooks/ is not synced); the hook entries in settings.json travel with the sync.
+# skills/synced holds the skill bundles the Claude account downloads to every machine itself
+exclude:
+  - "skills/synced/**"
+sync_paths:
+  - CLAUDE.md
+  - settings.json
+  - agents
+  - commands
+  - skills
+  - rules
+  - workflows
+  - projects
+  - plans
+  - tasks

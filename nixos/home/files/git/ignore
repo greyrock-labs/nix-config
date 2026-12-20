@@ -1,0 +1,11 @@
+# Windows files
+Thumbs.db
+
+# mise
+.mise.toml
+mise.toml
+
+# Python
+.venv
+
+**/.claude/settings.local.json

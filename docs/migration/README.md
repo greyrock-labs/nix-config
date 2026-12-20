@@ -77,14 +77,16 @@ A box is ticked only when it was verified; the line says how.
   and `xivlauncher-rb` have no nixpkgs attribute.
 - [ ] home-manager: all dotfiles ported; parity check clean (below). First slice done (2026-12-19):
   shell and terminal files, 36 files identical and 2 differing for stated reasons (`eza.fish`, `config.fish`); the rest and the
-  per-slice state are in [home](home.md).
+  per-slice state are in [home](home.md). Second slice (git, ssh, secrets through `home-secrets-sync`) 2026-12-19.
 - [ ] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
   gaming trait; evaluated and built by CI, not launched. Still open: the helper scripts and the KWin
   window rules (home-manager port), and the launch test after install.
 - [ ] OpenRGB and CoolerControl: the system side is in (see Desktop host); the user `openrgb`
   service comes with the home-manager port.
-- [ ] Secrets mechanism chosen and implemented ([decisions](decisions.md#open)).
+- [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
+  Built and ShellCheck-clean; not yet run against OpenBao (needs `kv/workstation/dotfiles-private`, a command for the
+  owner is in the pull request that added it).
 - [ ] Plasma settings that the dotfiles do not hold (see inventory) declared or restored.
 
 ### Install (owner)

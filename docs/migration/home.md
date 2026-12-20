@@ -2,7 +2,7 @@
 
 How the dotfiles are ported. The old repository is the chezmoi source (`greyrock-labs/dotfiles`); the port
 keeps each file byte for byte under `nixos/home/files/` and deploys it from a module, so the parity check can
-compare contents. Modules: `nixos/home/shell.nix` (shell and terminal tools). More come with each slice.
+compare contents. Modules: `nixos/home/shell.nix` (shell and terminal tools) and `nixos/home/private.nix` (git, ssh, secrets).
 
 ## Parity check
 
@@ -17,20 +17,41 @@ It builds the flake's `home-files`, lists every file chezmoi manages and prints 
 backend with the owner's login) and are compared by hand or by hash. `ONLY IN FLAKE` includes files
 home-manager writes itself (fish plugin snippets, generated completions, font and session files).
 
+## Personal data and secrets
+
+This repository is public, so no name, address, key, internal host name or secret is in it. The files that hold
+them are written by one command, `home-secrets-sync`, which the owner runs after logging in to OpenBao
+(`bao-login`). It reads these paths (each has one consumer) and prints no value:
+
+| Path | Fields | Becomes |
+| --- | --- | --- |
+| `kv/workstation/dotfiles-private` | `git_name`, `git_email`, `ssh_public_key`, `ssh_config`, `host_id`, `tank_kv_path` | `~/.config/git/private` (included by the git config), `~/.ssh/allowed_signers`, `~/.ssh/config`, the tank path file |
+| `kv/admin/sops-age-keys` | `age_keys.txt` | `~/.config/sops/age/keys.txt` |
+| `kv/workstation/github-mise` | `password` | `~/.config/mise/secrets.env.toml` |
+| `kv/workstation/claude-sync-age` | `age_key` | `~/.claude-sync/age-key.txt` |
+| `kv/workstation/claude-sync-<host_id>` | `access_key_id`, `secret_access_key` | `~/.claude-sync/config.yaml` (from `files/private/claude-sync-config.yaml.in`) |
+
+`kv/workstation/dotfiles-private` is new; `host_id` is the name the other per-machine paths use. Secret files are
+written with mode 600, replaced atomically. The script is checked with ShellCheck at build time.
+
 ## Status per slice
 
 | Slice | State |
 | --- | --- |
 | Shell and terminal: fish, starship, atuin, bat, ghostty, curl, nvim, k9s, krewfile, yamllint, rtk | ported (this page's first slice) |
-| git, ssh, gh, sops, mise, claude-sync, 1Password agent | not ported: they hold personal data or secrets, see [decisions](decisions.md#open) |
+| git, gh, mise, ssh, sops, claude-sync, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from OpenBao (below) |
 | VS Code settings, KWin rules, Plasma widget, OpenRGB user service | not ported |
-| Claude Code hook and the `claude-tank-setup` script | not ported |
 
 ## Deliberate differences
 
 - `fish/config.fish`: home-manager writes this file (plugin loading, session variables). The dotfiles'
   `config.fish` is its `shellInit`, extended with the shell defaults CachyOS's fish package used to supply
   (aliases, `!!` and `!$`, man pages in bat, timestamped history), minus its pacman, mirror and GRUB aliases.
+- `git/config`: identical except that the `[user]` section is replaced by an `[include]` of `~/.config/git/private`.
+- `local/bin/claude-tank-setup`: the template picked the OpenBao path from the host name; the script now reads it
+  from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above.
+- The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script lists them as
+  not ported; compare them by hash after a sync.
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where
   the template tested for the 1Password binary.

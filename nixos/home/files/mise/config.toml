@@ -1,0 +1,52 @@
+[settings]
+experimental = true
+disable_hints = ["*"]
+
+always_keep_install = false  # deleted on failure by default
+
+idiomatic_version_file_enable_tools = ["node"]
+
+[settings.github]
+credential_command = "bao kv get -address=https://bao.greyrock.io -field=password kv/workstation/github-mise"
+
+[env]
+_.file = [
+  { path="~/.config/mise/secrets.env.toml", redact=true},
+]
+
+[tools]
+codex = "latest"
+fnox = "latest"
+go = "latest"
+gh = "latest"
+node = "latest"
+# bao: chezmoi's secret command; home-ops pins openbao in mise, whose shim shadows a pacman one
+openbao = "latest"
+pi = "latest"
+rust = "latest"
+uv = "latest"
+wrangler = "latest"
+
+"aqua:brumhard/krewfile" = "latest"
+"github:perfectra1n/fjo" = "latest"
+"github:re-verse/rcp" = "latest"
+"github:tawanorg/claude-sync" = "latest"
+"npm:cf" = "latest"
+
+# Tools the pacman repos lack or ship far behind
+flux2 = "latest"
+goreleaser = "latest"
+helm-docs = "latest"
+helm-ls = "latest"
+hwatch = "latest"
+k9s = "latest"
+kubecolor = "latest"
+oxfmt = "latest"
+rtk = "latest"
+
+"github:cilium/hubble" = "latest"
+"github:devnullvoid/pvetui" = "latest"
+"github:terror/just-lsp" = "latest"
+"github:mirceanton/kubectl-switch" = "latest"
+"github:mitsuhiko/minijinja" = "latest"
+"go:gitea.dev/tea" = "latest"

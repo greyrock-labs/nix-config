@@ -1,6 +1,9 @@
 { ... }:
 {
-  imports = [ ./shell.nix ];
+  imports = [
+    ./shell.nix
+    ./private.nix
+  ];
 
   # The user environment shared by every machine. The dotfiles are ported here module by module;
   # see docs/migration/README.md for the parity check.
