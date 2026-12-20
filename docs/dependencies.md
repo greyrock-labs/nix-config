@@ -13,6 +13,16 @@ the branch prefix `renovate-`, labels and the timezone.
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
 
+Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs and Renovate cannot fill in a Nix hash, so a scheduled
+workflow keeps it current instead: `.forgejo/workflows/update-claude-desktop.yaml` runs
+`scripts/update-claude-desktop.sh` daily, which reads the newest version and each `.deb`'s SHA256 from Anthropic's apt
+repository (`Packages` index) into `pkgs/claude-desktop/sources.json`. When that changes it opens a pull request,
+set to squash-merge once the Flake check has built it. It pushes and opens the pull request with the
+`CLAUDE_DESKTOP_UPDATE_TOKEN` repository secret: Forgejo starts no workflows for what the automatic token does
+(`Doer.IsActions()` in `services/actions/notifier_helper.go`, checked in v17.0.4), so the required check would never
+run. The package's patches stop the build when the app's code no longer matches them, so an upstream change fails in
+CI, not on a machine.
+
 ## Policy
 
 - All flake inputs go into one pull request (`.renovate/groups.json5`): each one rewrites

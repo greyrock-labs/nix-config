@@ -148,13 +148,14 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `orta.vscode-jest` | `orta.vscode-jest` |
 | `savh.json5-kit` | `savh.json5-kit` |
 
-### Needs a derivation or stays manual (1)
+### Needs a derivation or stays manual (2)
 
 | Arch / source name | Target |
 | --- | --- |
+| `claude-desktop` | not in nixpkgs; pkgs/claude-desktop from Anthropic's Debian package, updated by a scheduled workflow |
 | `xivlauncher-rb` | AUR only; needs a derivation (docs/migration/ffxiv.md) |
 
-### Dropped (48)
+### Dropped (47)
 
 | Arch / source name | Target |
 | --- | --- |
@@ -187,7 +188,6 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `cachyos-zsh-config` | CachyOS distribution tooling, replaced by NixOS itself |
 | `char-white` | CachyOS distribution tooling, replaced by NixOS itself |
 | `chwd` | CachyOS distribution tooling, replaced by NixOS itself |
-| `claude-desktop` | not carried over: the owner does not use it (2026-12-20) |
 | `cpupower` | replaced by the NixOS kernel and boot options |
 | `device-mapper` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `hwdetect` | CachyOS distribution tooling, replaced by NixOS itself |

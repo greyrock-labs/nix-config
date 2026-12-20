@@ -59,6 +59,7 @@
           };
         in
         {
+          claude-desktop = pkgs.callPackage ./pkgs/claude-desktop/package.nix { };
           xivlauncher-rb = pkgs.callPackage ./pkgs/xivlauncher-rb/package.nix { };
         };
 

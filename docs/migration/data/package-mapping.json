@@ -180,8 +180,8 @@
     "target": "CachyOS distribution tooling, replaced by NixOS itself"
   },
   "claude-desktop": {
-    "kind": "drop",
-    "target": "not carried over: the owner does not use it (2026-12-20)"
+    "kind": "custom",
+    "target": "not in nixpkgs; pkgs/claude-desktop from Anthropic's Debian package, updated by a scheduled workflow"
   },
   "coolercontrold": {
     "kind": "opt",

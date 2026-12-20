@@ -78,7 +78,7 @@ A box is ticked only when it was verified; the line says how.
   `nixos/home/packages.nix` (applications, development tools, Plasma applications, the Catppuccin theme), the
   gaming trait and `pkgs/xivlauncher-rb`. `docs/migration/tools/check_packages.py` proves all 324 names are declared,
   dropped, mapped to an option or listed with a reason in `data/package-exceptions.txt`; the home, system and font
-  lists evaluate (93, 358 and 21 packages). `claude-desktop` is dropped (the owner does not use it, 2026-12-20); `fluxer` is `fluxer-bin`, the stable
+  lists evaluate (93, 358 and 21 packages). `claude-desktop` is not in nixpkgs, so `pkgs/claude-desktop` builds it from Anthropic's Debian package ([dependencies](../dependencies.md)); `fluxer` is `fluxer-bin`, the stable
   channel, which nixpkgs has; `chatgpt` (the ChatGPT desktop app, not on the old system) is added at the owner's request; the boot splash is Plymouth with the NixOS `nixos-bgrt` theme (`mySystem.boot.splash.enable`). The
   btrfs snapshot policy (snapper on CachyOS) is dropped: the system disk is ext4 and `/home` gets a backup later
   ([decisions](decisions.md#open)).

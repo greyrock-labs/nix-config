@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, inputs, ... }:
 {
   # Applications and development tools of the user environment. System utilities are in nixos/modules/packages.nix;
   # the shell and terminal tools are in shell.nix, VS Code in vscode.nix, the gaming stack in the gaming trait.
@@ -8,6 +8,8 @@
     [
       # Desktop applications
       alacritty
+      # Not in nixpkgs: pkgs/claude-desktop, kept current by .forgejo/workflows/update-claude-desktop.yaml
+      inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.claude-desktop
       bambu-studio
       bcompare
       chatgpt
