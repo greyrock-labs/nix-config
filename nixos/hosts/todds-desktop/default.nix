@@ -21,6 +21,7 @@
       autoUpgrade = true;
       homeBackup = true;
       sshServer = true;
+      wakeOnLan = true;
     };
   };
 

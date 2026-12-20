@@ -134,6 +134,11 @@ A box is ticked only when it was verified; the line says how.
 - [ ] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
   only the primary user, port 22 open in the firewall). Declared and evaluated; check after it is applied: a login
   from another machine with the key works, and one with `-o PubkeyAuthentication=no` is refused.
+- [ ] Wake-on-LAN on the desktop (trait `wakeOnLan`, `nixos/modules/wakeonlan.nix`: NetworkManager's global
+  `ethernet.wake-on-lan = 64`, magic packet). Before (2026-12-20) the card's wakeup read `disabled` and the wired
+  profile's wake-on-lan was `default` with no global value. Declared and evaluated; the firmware's wake-on-LAN setting
+  is the owner's to check. After it is applied: `sudo ethtool <interface>` shows `Wake-on: g`, and a magic packet from
+  another machine wakes the desktop from suspend and from power-off.
 - [x] Scheduled `/home` backup to the NAS, one job per machine (issue 32): the desktop backs up daily with restic to its
   own S3 bucket ([backup](../backup.md), trait `homeBackup`). First run on todds-desktop (2026-12-20): repository
   created, snapshot `2764d48f` of 349,154 files, 207.666 GiB (158.653 GiB stored) in 12:52, `restic check

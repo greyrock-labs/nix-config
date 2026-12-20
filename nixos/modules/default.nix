@@ -18,5 +18,6 @@
     ./autoupgrade.nix
     ./backup.nix
     ./ssh.nix
+    ./wakeonlan.nix
   ];
 }

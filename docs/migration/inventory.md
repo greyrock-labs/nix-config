@@ -102,6 +102,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | autoUpgrade | yes | not decided | applies `main` hourly (`nixos/modules/autoupgrade.nix`) |
 | sshServer | yes | not decided | key-only SSH logins for the primary user with `nixos/keys/todd.pub` (`nixos/modules/ssh.nix`) |
+| wakeOnLan | yes | not decided | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
 
 ## Packages
