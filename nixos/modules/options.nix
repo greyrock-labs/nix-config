@@ -16,6 +16,7 @@
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
       autoUpgrade = lib.mkEnableOption "applying main of the repository hourly (switch, never reboot)";
+      sshServer = lib.mkEnableOption "key-only SSH logins for the primary user";
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";
     };
   };

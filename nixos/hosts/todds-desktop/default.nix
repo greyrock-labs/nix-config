@@ -20,6 +20,7 @@
       onePassword = true;
       autoUpgrade = true;
       homeBackup = true;
+      sshServer = true;
     };
   };
 

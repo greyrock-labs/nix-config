@@ -14,6 +14,7 @@ confirmed it; change it here when the owner decides otherwise.
 | 2026-12-19 | Everything custom must be reproduced, and documentation is kept current so another agent can continue | The owner may switch agents |
 | 2026-12-19 | The backup is rsync over SSH to the NAS | The archive is too large for Nextcloud |
 | 2026-12-19 | The repository is public: no secrets, private addresses or personal data in it | Owner's choice of host visibility |
+| 2026-12-20 | SSH server with key-only logins for the primary user (trait `sshServer`); the owner's public key is committed as `nixos/keys/todd.pub` | Owner: the key can be in the repository. It is the file home-ops authorizes on its hosts (`ansible/todd.pub`) and the same key as the sudo approval key (equal hashes, checked 2026-12-20) |
 
 ## Proposed
 
@@ -35,7 +36,7 @@ confirmed it; change it here when the owner decides otherwise.
   machine from its own OpenBao path, as `/etc/ssh/agent-auth-keys` is ([backup](../backup.md)).
 - **SSH-agent approval for sudo.** The dotfiles approve sudo with a key from the 1Password agent
   (`pam_ssh_agent_auth`). Decided (2026-12-20): the approval is on wherever the 1Password trait is
-  (`mySystem.security.sshAgentAuth.enable`), the key is not in this public repository, and it lives in OpenBao
+  (`mySystem.security.sshAgentAuth.enable`), the configuration does not write the approval file, and the key lives in OpenBao
   (`ssh_public_key` in `kv/workstation/dotfiles-private`: the owner compared its fingerprint with the key in the old
   system's `/etc/security/authorized_keys` on 2026-12-20 and they are the same key). It is copied once into the root-owned
   `/etc/ssh/agent-auth-keys` after the first boot ([install](install.md#4-after-the-first-boot)). It is not synced

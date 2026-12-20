@@ -17,5 +17,6 @@
     ./services.nix
     ./autoupgrade.nix
     ./backup.nix
+    ./ssh.nix
   ];
 }
