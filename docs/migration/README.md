@@ -131,10 +131,12 @@ A box is ticked only when it was verified; the line says how.
   (`sudo nixos-rebuild switch --flake .#todds-desktop`); until then its hourly auto-apply fails, because it looks up
   `#desktop`, and leaves the running system as it was.
 - [ ] Workstation host added (`todds-workstation`), with its own `/home` backup ([setting up a machine](../backup.md#setting-up-a-machine)).
-- [ ] Scheduled `/home` backup to the NAS, one job per machine (issue 32); not needed for the install. Declared for the
-  desktop ([backup](../backup.md): restic to its own S3 bucket, daily, trait `homeBackup`) and evaluated; not run yet.
-  Left: the owner creates the bucket, stores its credentials in OpenBao and writes `/etc/restic/home.env`, then the
-  first run and the restore test ([backup](../backup.md#setting-up-a-machine)).
+- [x] Scheduled `/home` backup to the NAS, one job per machine (issue 32): the desktop backs up daily with restic to its
+  own S3 bucket ([backup](../backup.md), trait `homeBackup`). First run on todds-desktop (2026-12-20): repository
+  created, snapshot `2764d48f` of 349,154 files, 207.666 GiB (158.653 GiB stored) in 12:52, `restic check
+  --read-data-subset=1%` reported `no errors were found`, unit `Result=success`. Restore test: `~/.config/fish` restored
+  from the snapshot and `diff -r` against the live directory found no difference. The workstation gets its own job when
+  its host is added.
 - [ ] Old dotfiles repository archived after the parity check is clean.
 
 ## Parity check
