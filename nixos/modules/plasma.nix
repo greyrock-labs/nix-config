@@ -7,9 +7,7 @@ in
 
   config = lib.mkIf cfg.enable {
     services.desktopManager.plasma6.enable = true;
-    services.displayManager.sddm = {
-      enable = true;
-      wayland.enable = true;
-    };
+    # Plasma Login Manager, as on the current install
+    services.displayManager.plasma-login-manager.enable = true;
   };
 }

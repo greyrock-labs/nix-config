@@ -4,6 +4,8 @@
   home-manager = {
     useGlobalPkgs = true;
     useUserPackages = true;
+    # Files that already exist where home-manager wants to put a link (a restored home archive) are renamed, not fatal.
+    backupFileExtension = "pre-nix";
     extraSpecialArgs = { inherit inputs; };
     sharedModules = [ inputs.plasma-manager.homeModules.plasma-manager ];
 

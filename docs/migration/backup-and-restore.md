@@ -54,5 +54,9 @@ Record the result in [the status list](README.md#status) before any disk is wipe
    works the same way by naming it after the archive.
 4. Restore the FFXIV data (`~/.local/share/dev.goats.xivlauncher`) before the first launch of
    the launcher; see [ffxiv](ffxiv.md).
-5. The extras archive holds reference copies. Do not copy `/etc/coolercontrol` files over a
+5. The archive holds config files that home-manager also manages (fish, git, VS Code and others). Extraction puts
+   plain files where home-manager placed links to the store. Nothing breaks: the next rebuild renames the file in
+   the way to `<name>.pre-nix` and links its own, so apply the flake once more after the restore and compare any
+   `.pre-nix` file with the managed one if a setting seems lost.
+6. The extras archive holds reference copies. Do not copy `/etc/coolercontrol` files over a
    running daemon; declare them in the flake.

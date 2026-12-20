@@ -13,5 +13,7 @@
     ./openrgb.nix
     ./gaming.nix
     ./onepassword.nix
+    ./packages.nix
+    ./services.nix
   ];
 }

@@ -69,11 +69,13 @@ A box is ticked only when it was verified; the line says how.
   path), the hardware file and zram swap are in too; the disko script was built, not run, and
   mentions only that disk ([install](install.md)). Still open: SSH-agent approval for sudo (needs a public key, see decisions) and the Plasma
   settings (colour scheme, the weather widget's place on a panel and its station), which are the last item below.
-- [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped. All 324
-  names are resolved: 159 exist in nixpkgs under the same name and 165 are mapped by hand
-  ([packages.md](packages.md)); each target attribute and option was checked to exist in the flake
-  (2026-12-19). Declared in the host and home configurations; the nine VS Code extensions nixpkgs lacks
-  and `xivlauncher-rb` are pinned packages. Open: `claude-desktop` and `fluxer` have no nixpkgs attribute.
+- [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped, and declared (2026-12-19):
+  `nixos/modules/packages.nix` and `services.nix` (system tools, fonts, the options that replaced packages),
+  `nixos/home/packages.nix` (applications, development tools, Plasma applications, the Catppuccin theme), the
+  gaming trait and `pkgs/xivlauncher-rb`. `docs/migration/tools/check_packages.py` proves all 324 names are declared,
+  dropped, mapped to an option or listed with a reason in `data/package-exceptions.txt`; the home, system and font
+  lists evaluate (93, 358 and 21 packages). Open: `claude-desktop` and `fluxer` have no nixpkgs attribute, the boot
+  splash (plymouth) and the btrfs snapshot policy (snapper) are not carried over ([packages](packages.md)).
 - [x] home-manager: all dotfiles ported; parity check run on the desktop (2026-12-19): 119 files identical, 5 differing
   for stated reasons (`eza.fish`, `config.fish`, `git/config`, `openrgb.service`, `claude-tank-setup`, see
   [home](home.md#deliberate-differences)), 8 absent on purpose (six written by `home-secrets-sync`, `memini.fish`,
@@ -88,7 +90,11 @@ A box is ticked only when it was verified; the line says how.
 - [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
   Built and ShellCheck-clean; not yet run against OpenBao (the owner created `kv/workstation/dotfiles-private` on 2026-12-19;
   the first run is after install).
-- [ ] Plasma settings that the dotfiles do not hold (see inventory) declared or restored.
+- [x] Plasma settings that the dotfiles do not hold (see inventory) declared or restored: the colour scheme and the
+  cursor are declared (`nixos/home/plasma.nix`, plasma-manager); the rest (`kdeglobals`, `kwinrc`,
+  `kglobalshortcutsrc`, `plasma-org.kde.plasma.desktop-appletsrc`, `plasmashellrc`, `kcminputrc`, `ksplashrc`,
+  `kwinoutputconfig.json`) is in the home archive (checked in the local copy on 2026-12-19) and comes back with the
+  restore. Checked after install: panel layout, shortcuts, input and output settings.
 
 ### Install (owner)
 

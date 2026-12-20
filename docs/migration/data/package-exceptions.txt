@@ -1,0 +1,46 @@
+# Old packages that are not declared under their own name, with the reason. Read by tools/check_packages.py.
+# Format: <name on the old install>: <reason>. "open:" marks something still to decide or do.
+accountsservice: services.accounts-daemon, enabled by the Plasma module
+alsa-firmware: hardware.enableRedistributableFirmware
+alsa-plugins: services.pipewire.alsa (nixos/modules/services.nix)
+bash-completion: programs.bash.completion, on by default
+bluez: hardware.bluetooth.enable
+dmraid: BIOS fake-RAID tool from the CachyOS default install; no use on this machine
+dnsmasq: installed as a NetworkManager dependency; NetworkManager brings its own
+egl-wayland: part of the NVIDIA driver module (hardware.nvidia)
+fprintd: services.fprintd (nixos/modules/security.nix)
+fwupd: services.fwupd (nixos/modules/services.nix)
+garage: declared as garage_2, garage_1 reached end of life
+iwd: NetworkManager's backend here is wpa_supplicant; iwd was an unused install default
+libde265: library, pulled in by the apps that need it
+libdvdcss: library for DVD playback; VLC finds its own copy in nixpkgs
+libfprint: pulled in by services.fprintd
+libgsf: library, pulled in by the apps that need it
+libheif: library, pulled in by the apps that need it
+libopenraw: library, pulled in by the apps that need it
+limine: the boot loader is systemd-boot
+linux-firmware: hardware.enableRedistributableFirmware
+logrotate: services.logrotate, enabled by the services that need it
+lsb-release: not needed on NixOS
+man-db: documentation.man, on by default
+modemmanager: networking.modemmanager.enable (nixos/modules/services.nix)
+nano-syntax-highlighting: programs.nano.syntaxHighlight, on by default
+noto-fonts-emoji: declared as noto-fonts-color-emoji (renamed in nixpkgs)
+onlyoffice-bin: declared as onlyoffice-desktopeditors
+openrgb-plugin-effects: included in openrgb-with-all-plugins (nixos/modules/openrgb.nix)
+openssh: the client comes with programs.ssh, always present
+os-prober: the boot loader is systemd-boot; the Windows disk has its own boot entry
+pam_ssh_agent_auth: security.pam.sshAgentAuth (nixos/modules/security.nix)
+paru: AUR helper, nothing to install on NixOS
+python-defusedxml: Python dependency of another package, pulled in by it
+python-packaging: Python dependency of another package, pulled in by it
+python-pyqt6: Python dependency of another package, pulled in by it
+sof-firmware: hardware.enableRedistributableFirmware
+wireplumber: services.pipewire, which runs it
+wpa_supplicant: NetworkManager's backend, enabled by the NetworkManager module
+xdg-user-dirs: Plasma creates the default folders and the restored home has them
+xf86-video-amdgpu: obsolete X driver; the kernel amdgpu driver drives the integrated GPU
+open: claude-desktop: not in nixpkgs; stays Anthropic's own installer or a community package, to decide
+open: fluxer: no nixpkgs attribute; needs a derivation or stays a manual install
+open: plymouth: the boot splash is not carried over; add boot.plymouth.enable if wanted
+open: snapper: the snapshot policy (snapper cleanup on CachyOS) is not carried over; decide the btrfs snapshot setup

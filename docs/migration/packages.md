@@ -64,7 +64,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | --- | --- |
 | `awesome-terminal-fonts` | `font-awesome` |
 | `bambustudio-bin` | `bambu-studio` |
-| `catppuccin-cursors-mocha` | `catppuccin-cursors.mochaDark` |
+| `catppuccin-cursors-mocha` | `catppuccin-cursors.mochaRosewater` |
 | `catppuccin-gtk-theme-mocha` | `catppuccin-gtk` |
 | `catppuccin-plasma-colorscheme-mocha` | `catppuccin-kde` |
 | `dolphin` | `kdePackages.dolphin` |

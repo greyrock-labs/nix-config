@@ -14,5 +14,16 @@ let
   '';
 in
 {
+  # Only what the old install set explicitly: the colour scheme and the cursor. The rest of the Plasma configuration
+  # (panels, shortcuts, power and input settings) comes back from the home archive, see
+  # docs/migration/backup-and-restore.md.
+  programs.plasma = {
+    enable = true;
+    workspace = {
+      colorScheme = "CatppuccinMochaMauve";
+      cursor.theme = "catppuccin-mocha-rosewater-cursors";
+    };
+  };
+
   xdg.dataFile."plasma/plasmoids/com.github.k-donn.plasmoid-wunderground".source = wunderground;
 }
