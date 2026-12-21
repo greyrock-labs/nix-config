@@ -43,4 +43,9 @@ jobs:
           # build, 2 builds at once. Unset locally, where Nix uses every core.
           NIX_BUILD_CORES: "8"
           NIX_MAX_JOBS: "2"
+          # The `nix` label keeps the store between jobs on a 120Gi volume (home-ops). Nix collects garbage itself when
+          # less than 20G is free, down to 40G free.
+          NIX_CONFIG: |
+            min-free = 20G
+            max-free = 40G
         run: scripts/ci-flake.sh

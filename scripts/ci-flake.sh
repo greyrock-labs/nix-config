@@ -14,6 +14,11 @@ if [ -n "$changed" ] && ! grep -v -q -E '\.md$' <<<"$changed"; then
   exit 0
 fi
 
+# The `nix` runner label keeps Docker's data between jobs, so remove containers a cancelled job left behind.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  "${CONTAINER_ENGINE:-podman}" container prune -f >/dev/null
+fi
+
 "$here/flake-check.sh"
 
 # What the build reads: the flake, its lock, the modules, the packages and the build and cache scripts.
