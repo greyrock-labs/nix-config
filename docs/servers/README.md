@@ -43,6 +43,7 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-21 | Kea follows nixpkgs' stable series | home-ops runs a 3.3 (development) release that Renovate moved it to; ISC says development releases are not for production, and nothing in the config needs 3.3 |
 | 2026-12-21 | Kea is not rolled back under doco-cd; it returns to stable with the dns host conversions | Owner: no need to roll back before the conversion |
 | 2026-12-21 | TrueNAS goes too: the NAS becomes a NixOS host, planned separately ([nas](nas.md)) | Owner |
+| 2026-12-21 | The NAS's S3 service becomes Garage, managed with garage-ui; MinIO is ruled out | Owner |
 | 2026-12-21 | netboot.xyz is only the EFI file over TFTP; the menus come from boot.netboot.xyz | Running the full netboot.xyz locally is not wanted |
 | 2026-12-21 | Local hosts install from the NixOS installer; VPSs are replaced in place without booting an ISO | Owner's requirement for the VPSs; nixos-anywhere kexecs an installer from the running system |
 | 2026-12-21 | Internal hostnames and addresses may be committed | They are not secret; home-ops has them throughout ([decisions](../migration/decisions.md)) |

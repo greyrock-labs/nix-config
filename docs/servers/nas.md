@@ -49,7 +49,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | Replication tasks (if any) | `services.syncoid` | |
 | Scrubs, SMART tests | `services.zfs.autoScrub`, `services.smartd` | |
 | NFS exports | `services.nfs.server` | same paths; UIDs and GIDs must match what the cluster writes |
-| S3 service | see "S3" below | |
+| S3 service | `services.garage`, with garage-ui | see "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
 | Traefik | `services.traefik` | TrueNAS-run services in its file provider go away |
 | dexd | our package (`pkgs/`, shared with the dns hosts) | |
@@ -61,17 +61,21 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 
 ### S3
 
-TrueNAS's `s3d` has no NixOS equivalent. Candidates in nixpkgs:
+TrueNAS's `s3d` is replaced by **Garage** (owner's choice, 2026-12-21), managed through
+**[garage-ui](https://github.com/noooste/garage-ui)**. MinIO is ruled out.
 
-- **versitygw** (package, no NixOS module): an S3 gateway that stores objects as plain files on a
-  POSIX filesystem. Buckets stay directories on a `drone` dataset, so ZFS snapshots and sanoid cover
-  them. A small systemd unit. Proposed choice, unverified until tested against kopiur, CloudNativePG
-  (Barman), niks3 and restic.
-- **Garage** (`garage_2`, NixOS module `services.garage`): its own storage format, built for several
-  nodes; works on one.
-- SeaweedFS and RustFS are packaged too. MinIO is no longer in nixpkgs.
+- **Garage:** nixpkgs `garage_2` with the NixOS module `services.garage`. One node, replication
+  factor 1; metadata and data directories on datasets of the SSD pool `drone`, which sanoid snapshots.
+  Garage keeps its own storage format, so buckets are copied in (below), not reused in place.
+- **garage-ui:** needs Garage 2.1.0 or later (its README). Login through Pocket ID (OIDC), not the
+  Garage admin token. Give it its own S3 key (`s3_access_key` / `s3_secret_key`): without one it reads
+  key secrets through the admin API, and an admin token allowed to do that can read every key's secret
+  (README). Its repository has a `flake.nix` and a `nix/` directory; whether they provide a package is
+  not checked yet. If not, package it in `pkgs/` (Go backend, Node frontend) or run its image with
+  `virtualisation.oci-containers`.
+- Not yet tested: kopiur, CloudNativePG (Barman), niks3 and restic against Garage.
 
-Whatever is chosen, the buckets move with `rclone copy` (never `sync`, which deletes destination
+The buckets move with `rclone copy` (never `sync`, which deletes destination
 objects) from `s3d` into new, empty buckets: a first copy while everything runs, a final copy after
 the writers (kopiur, CloudNativePG, niks3, restic) are stopped, then `rclone check` between source and
 destination before anything points at the new service. `s3d` and its data stay untouched until the
@@ -81,9 +85,9 @@ new keys: one key pair per consumer, never shared, stored in OpenBao.
 ## Risks and order
 
 - **OpenBao is here.** Every machine and the cluster's ExternalSecrets read from it. While the NAS is
-  down, nothing new can read a secret; running services keep what they rendered. The cutover is a
-  planned window: snapshot OpenBao (Raft) first, and dns-01's unlocker must be up so OpenBao unseals
-  on NixOS.
+  down, nothing new can read a secret; running services keep what they rendered. Before the install,
+  snapshot OpenBao (Raft); dns-01's unlocker must be up so OpenBao unseals on NixOS. The owner picks
+  when.
 - **Pool import.** NixOS's ZFS must support every feature the pools have active. Compare
   `zpool get all` feature flags on TrueNAS with the nixpkgs ZFS release before the install. The
   pools are never upgraded during the move; a failed install is rolled back by reinstalling TrueNAS
@@ -100,10 +104,12 @@ A box is ticked only when it was verified; the line says how.
 - [ ] Inventory from TrueNAS: datasets and properties, NFS exports and their options, users, groups
   and UIDs, snapshot, replication, scrub and SMART tasks, S3 buckets, users and policies, alerts.
 - [ ] ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release.
-- [ ] S3 service chosen and tested with kopiur, CloudNativePG, niks3 and restic.
+- [x] S3 service chosen: Garage with garage-ui; MinIO ruled out (owner, 2026-12-21).
+- [ ] Garage tested with kopiur, CloudNativePG, niks3 and restic.
+- [ ] garage-ui packaged (its flake, `pkgs/` or a container) with Pocket ID login and its own S3 key.
 - [ ] zot packaged or containerised.
 - [ ] Host configuration in this flake, evaluated and built in CI.
-- [ ] OpenBao Raft snapshot taken and verified before the window.
+- [ ] OpenBao Raft snapshot taken and verified before the install.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3, OpenBao, registry, Traefik and BGP checked.
 - [ ] Buckets copied (`rclone copy`, final copy with writers stopped, `rclone check` clean) and every S3
   consumer moved to new keys.
