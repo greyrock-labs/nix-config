@@ -76,7 +76,7 @@ in
         set -gx EDITOR vim
         set -gx KUBE_EDITOR vim
 
-        ${lib.optionalString onePassword "set -gx SSH_AUTH_SOCK \"$HOME/.1password/agent.sock\"\n"}fish_add_path --global --prepend $HOME/.local/bin
+        ${lib.optionalString onePassword "set -q SSH_CONNECTION; or set -gx SSH_AUTH_SOCK \"$HOME/.1password/agent.sock\"\n"}fish_add_path --global --prepend $HOME/.local/bin
       '';
       "fish/conf.d/eza.fish".text = ''
         if type -q eza

@@ -66,7 +66,10 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   KDE can no longer rewrite the file (it is a read-only link), so rules are changed in the repository.
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where
-  the template tested for the 1Password binary.
+  the template tested for the 1Password binary. The line is skipped in an SSH login (`SSH_CONNECTION` set): it
+  replaced a forwarded agent socket, and on a machine where 1Password is not running `pam_ssh_agent_auth` failed to
+  connect and left sudo running as the user after the password (`unable to open /var/db/sudo: Permission denied`,
+  `unable to allocate pty`), because its `authfd.c` returns without `seteuid(0)` when `connect()` fails.
 - `mise/config.toml`: adds `all_compile = false`, so mise installs precompiled tools (they run through `nix-ld`)
   instead of compiling them, which fails without a C compiler.
 - `fish/functions/bao-login.fish`: the template set `BAO_ADDR` for itself only (`set -lx`); the variable is now set for
