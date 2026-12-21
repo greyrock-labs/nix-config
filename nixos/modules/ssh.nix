@@ -4,8 +4,9 @@ let
 in
 {
   config = lib.mkIf cfg.traits.sshServer {
-    # Key-only SSH logins for the primary user. The key is the owner's personal one, the same file home-ops
-    # authorizes on its hosts (ansible/todd.pub); a public key is safe to publish. The firewall opens port 22.
+    # Key-only SSH logins for the primary user, with two keys: the owner's personal one and the key of his agent account
+    # tank, the same files home-ops authorizes on its hosts (ansible/todd.pub, ansible/tank.pub). Public keys are safe
+    # to publish. The firewall opens port 22.
     services.openssh = {
       enable = true;
       settings = {
@@ -15,6 +16,9 @@ in
         AllowUsers = [ cfg.user.name ];
       };
     };
-    users.users.${cfg.user.name}.openssh.authorizedKeys.keyFiles = [ ../keys/todd.pub ];
+    users.users.${cfg.user.name}.openssh.authorizedKeys.keyFiles = [
+      ../keys/todd.pub
+      ../keys/tank.pub
+    ];
   };
 }

@@ -121,7 +121,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | autoUpgrade | yes | yes | applies `main` hourly (`nixos/modules/autoupgrade.nix`) |
-| sshServer | yes | yes | key-only SSH logins for the primary user with `nixos/keys/todd.pub` (`nixos/modules/ssh.nix`) |
+| sshServer | yes | yes | key-only SSH logins for the primary user with `nixos/keys/todd.pub` and the agent's `nixos/keys/tank.pub` (`nixos/modules/ssh.nix`) |
 | wakeOnLan | yes | yes | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
 | firefoxAutostart | no | yes | Firefox starts at login |

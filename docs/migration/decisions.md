@@ -16,6 +16,7 @@ confirmed it; change it here when the owner decides otherwise.
 | 2026-12-19 | The repository is public: no secrets, private addresses or personal data in it | Owner's choice of host visibility |
 | 2026-12-20 | No off-site copy of the machines' `/home` backup buckets ([backup](../backup.md)) | Owner's choice |
 | 2026-12-20 | SSH server with key-only logins for the primary user (trait `sshServer`); the owner's public key is committed as `nixos/keys/todd.pub` | Owner: the key can be in the repository. It is the file home-ops authorizes on its hosts (`ansible/todd.pub`) and the same key as the sudo approval key (equal hashes, checked 2026-12-20) |
+| 2026-12-21 | The agent's key (`nixos/keys/tank.pub`, tank's `ssh_private_key` in OpenBao) may log in as the primary user wherever `sshServer` is on | Owner's request. The same file home-ops authorizes on its hosts (`ansible/tank.pub`, byte-identical); the install and restore of the workstation needed it added by hand |
 
 ## Proposed
 
