@@ -76,7 +76,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   `unable to allocate pty`), because its `authfd.c` returns without `seteuid(0)` when `connect()` fails.
 - `fish/conf.d/ssh-paste.fish` (new) and `ghostty/config.ghostty` `clipboard-read = allow` (new): fish's Ctrl+V
   reads the clipboard of the machine fish runs on, so over SSH it pasted nothing. In an SSH login (`SSH_CONNECTION`
-  set) `fish_clipboard_paste` asks the terminal for its clipboard with OSC 52 instead (1 s timeout). Ghostty answers
+  set) `fish_clipboard_paste` asks the terminal for its clipboard with OSC 52 instead, reading until the reply ends
+  (Ghostty ends it with ESC `\`, not BEL; waiting for BEL cost a 1 s timeout on every paste) or 1 s passes. Ghostty answers
   only with `clipboard-read = allow`, which lets any program in any Ghostty session read the clipboard; the owner
   chose that over Ghostty taking Ctrl+V itself, which would break Claude Code's image paste and Vim's Ctrl+V. Tested
   in a pseudo-terminal: Ctrl+V in an interactive fish sent the query and pasted the reply (BEL and ESC `\`
