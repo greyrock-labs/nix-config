@@ -15,7 +15,7 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
 - **Hardware:** Supermicro SC846, 24 front bays. `10.1.20.12`, VLAN 20.
 - **Pools:**
   - `tank`: 2x 12-wide raidz2, all 24 front bays. Media and documents; NFS to the cluster.
-  - `drone`: 4x Intel SSD raidz1 on an internal enclosure. Holds the S3 buckets (`/mnt/drone/s3/`).
+  - `drone`: 4x Intel SSD raidz1 on an internal enclosure. Holds most S3 buckets (`/mnt/drone/s3/`).
   - `boot-pool`: one NVMe, TrueNAS's own. Replaced by the NixOS install.
 - **NFS** to the cluster: `/mnt/tank/media` (ten mounts) and `/mnt/tank/apps/paperless`, server
   `nas.internal.greyrock.io`.
@@ -25,8 +25,8 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
   - `cnpg`: CloudNativePG backups, mirrored to R2 by `offsite-sync`.
   - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable.
   - `claude-sync`: the desktops' Claude settings sync.
-  - No restic bucket for the desktops exists on `s3d` yet, although [backup](../backup.md) describes
-    one per machine (bucket list read on the NAS, 2026-12-21).
+  - `restic-todds-desktop`, `restic-todds-workstation`: each desktop's `/home` backup
+    ([backup](../backup.md)), on `tank` (`/mnt/tank/s3/`).
 - **doco-cd stacks** (`docker/nas/`):
   - `00-frr`: BGP announcement of `10.1.25.21/32` (Traefik's address) to `office-gw` and `office-crs309`.
   - `01-dexd`: Docker labels to Technitium records.
@@ -80,36 +80,51 @@ TrueNAS's `s3d` is replaced by **Garage** (owner's choice, 2026-12-21), managed 
 #### Moving the buckets
 
 TrueNAS and Garage never run at the same time, so the data moves through the pool, not over S3.
-`s3d` keeps each bucket's objects as plain files: bucket `<b>` is the dataset `drone/s3/<b>`, and
-its objects are the files under `/mnt/drone/s3/<b>/s3data/`, keyed by their path (`s3d`'s own state
-is in the hidden `.truenas_s3/` beside it). Read on the NAS on 2026-12-21: `kopiur` 51G, `niks3-cache`
-14G, `cnpg` 7.3G, `claude-sync` 365M; `drone` has 1.96T free, so a second copy fits.
+`s3d` keeps each bucket's objects as plain files: bucket `<b>` is the dataset `<pool>/s3/<b>`
+(`dataset` and `path` per bucket in `/etc/truenas_s3/buckets.conf`), and its objects are the files
+under `/mnt/<pool>/s3/<b>/s3data/`, keyed by their path (`s3d`'s own state is in the hidden
+`.truenas_s3/` beside it). Read on the NAS on 2026-12-21:
+
+| Bucket | Dataset | Size |
+|---|---|---|
+| `kopiur` | `drone/s3/kopiur` | 51G |
+| `niks3-cache` | `drone/s3/niks3-cache` | 14G |
+| `cnpg` | `drone/s3/cnpg` | 7.3G |
+| `claude-sync` | `drone/s3/claude-sync` | 365M |
+| `restic-todds-desktop` | `tank/s3/restic-todds-desktop` | 162G |
+| `restic-todds-workstation` | `tank/s3/restic-todds-workstation` | 5.6G |
+
+Free space (`zfs list -o name,avail`, 2026-12-21): `tank` 171T, `drone` 1.96T; the whole 240G
+copy fits on either.
 
 The file paths are the object keys: in `cnpg` the files sit at `<serverName>/wals/<segment
 directory>/<file>`, which is Barman's key layout under `destinationPath: s3://cnpg/` (home-ops
 `kubernetes/components/cnpg/base/objectstore.yaml`); `niks3-cache` holds `nar/`, `log/` and
 `<hash>.narinfo` at its root, the binary cache key layout; `kopiur` holds kopia's blob names
-(`_log_…`, `q…`) at its root. Step 1 confirms it per bucket against an S3 listing.
+(`_log_…`, `q…`) at its root. Step 1 confirms it per bucket, the restic buckets included, against an
+S3 listing.
 
 1. On TrueNAS, before the install: stop the writers (kopiur, CloudNativePG backups, niks3,
-   claude-sync) or let them fail for the duration, and take a recursive snapshot
-   `drone/s3@pre-nixos`. The R2 mirrors of `kopiur` and `cnpg` are the second copy. Then, per
+   claude-sync, the desktops' restic timers) or let them fail for the duration, and take recursive
+   snapshots `drone/s3@pre-nixos` and `tank/s3@pre-nixos`. The R2 mirrors of `kopiur` and `cnpg` are the second copy. Then, per
    bucket, compare the key listing over S3 (`rclone lsf -R --files-only s3d:<b>`, with that bucket's
-   current key) with the file listing (`cd /mnt/drone/s3/<b>/s3data && find . -type f | sed 's|^\./||'`),
+   current key) with the file listing (`cd /mnt/<pool>/s3/<b>/s3data && find . -type f | sed 's|^\./||'`),
    both sorted: they must be identical before going on. Keep the S3 listing (`keys-<b>.txt`, on
    `drone`, outside `drone/s3`) for step 4.
-2. Install NixOS on the boot NVMe; `drone` is imported with `drone/s3` untouched.
-3. Garage starts with its metadata and data on new datasets (`drone/garage/meta`, `drone/garage/data`).
-   Create the four buckets and one key per consumer.
-4. On the NAS, per bucket: `rclone copy /mnt/drone/s3/<b>/s3data garage:<b>` (local files into
+2. Install NixOS on the boot NVMe; `tank` and `drone` are imported with their `s3` datasets untouched.
+3. Garage starts with its metadata on the SSD pool (`drone/garage/meta`) and its data on `tank`
+   (`tank/garage/data`), where the largest buckets already live; Garage places data per node, not per
+   bucket. Create the six buckets and one key per consumer.
+4. On the NAS, per bucket: `rclone copy /mnt/<pool>/s3/<b>/s3data garage:<b>` (local files into
    Garage on localhost; `copy`, never `sync`). rclone writes each file to the key equal to its path
-   relative to `s3data/`. Then two checks, both clean: `rclone check /mnt/drone/s3/<b>/s3data
+   relative to `s3data/`. Then two checks, both clean: `rclone check /mnt/<pool>/s3/<b>/s3data
    garage:<b>` (contents), and `rclone lsf -R --files-only garage:<b>`, sorted, identical to
    `keys-<b>.txt` from step 1 (the keys consumers ask for).
 5. Point each consumer at Garage with its new key (endpoint still `s3.greyrock.io`) and check it reads
    and writes: a kopiur snapshot and restore, a CloudNativePG backup, a Nix substitute from niks3,
-   a claude-sync pull.
-6. `drone/s3` and its snapshot stay until every consumer is verified; the owner destroys them.
+   a claude-sync pull, a restic backup and `restic check` from each desktop.
+6. `drone/s3`, `tank/s3` and their snapshots stay until every consumer is verified; the owner destroys
+   them.
 
 Not carried over: per-object metadata that `s3d` kept in `.truenas_s3/` (content types and the
 like). None of these consumers is known to depend on it; the checks in step 5 confirm that.
@@ -143,8 +158,8 @@ A box is ticked only when it was verified; the line says how.
 - [ ] Host configuration in this flake, evaluated and built in CI.
 - [ ] OpenBao Raft snapshot taken and verified before the install.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3, OpenBao, registry, Traefik and BGP checked.
-- [x] `s3d`'s on-disk layout read: plain object files under `/mnt/drone/s3/<b>/s3data/`, one dataset
-  per bucket (`ls`, `find` and `/etc/truenas_s3/buckets.conf` on the NAS, 2026-12-21).
+- [x] `s3d`'s on-disk layout read: plain object files under `/mnt/<pool>/s3/<b>/s3data/`, one dataset
+  per bucket, six buckets on `drone` and `tank` (`ls`, `find` and `/etc/truenas_s3/buckets.conf` on the NAS, 2026-12-21).
 - [ ] Buckets copied from those files into Garage (`rclone copy`, `rclone check` clean) and every S3
   consumer moved to new keys and checked (Moving the buckets, step 5).
 - [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.
