@@ -56,7 +56,9 @@ The game is the one thing that must keep working through the migration.
   `ffxivboot.exe` (the 256x256 PNG icon resource, via `wrestool`) when the file is missing or empty. It also removes
   the installer's restored copies of the desktop entries in `~/.local/share/applications`, which shadowed the declared
   ones and pointed at the empty files. A dry run of the step on the desktop selected the right two resources and
-  listed those removals (2026-12-20); the icons in the menu are not checked until the owner rebuilds. The upstream
+  listed those removals (2026-12-20). After the owner's rebuild the step wrote both icons and removed the copies, and
+  the menu showed them once KDE's stale icon cache was dropped (`rm ~/.cache/icon-cache.kcache`, `kbuildsycoca6
+  --noincremental`, then a plasmashell restart; 2026-12-20). The upstream
   installer checkout `~/ffxiv-tools` (an Arch and Gentoo setup tool that generated these files) is not ported; it
   stays in the home archive.
 - The FFXIV KWin window rules (`kwinrulesrc`), a gaming-trait item in the dotfiles repository.
