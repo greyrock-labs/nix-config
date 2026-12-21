@@ -26,8 +26,9 @@ in
     entries = [
       (autostart "nextcloud" "nextcloud --background")
       (autostart "fluxer" "fluxer-bin --autostart")
+      (autostart "discord" "discord")
     ]
-    ++ lib.optional traits.gaming (autostart "discord" "discord")
+    ++ lib.optional traits.firefoxAutostart (autostart "firefox" "firefox")
     ++ lib.optional traits.onePassword (autostart "1password" "1password --silent");
   };
 

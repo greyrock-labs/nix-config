@@ -14,7 +14,7 @@ flake. Start at [migration/README.md](migration/README.md).
 - [FFXIV](migration/ffxiv.md)
 - [Home environment](migration/home.md): how the dotfiles are ported and the parity check.
 - [Secure Boot](migration/secure-boot.md): turning it on for the desktop with lanzaboote and the owner's keys.
-- [Install](migration/install.md): the disk layout and the commands the owner runs to install the desktop.
+- [Install](migration/install.md): the disk layouts and the install commands, run by the owner or, on his request, by an agent over SSH.
 - [Package mapping](migration/packages.md): every package on the old install and where it goes here.
 
 ## Maintenance

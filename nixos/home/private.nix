@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  osConfig,
   ...
 }:
 let
@@ -18,6 +19,8 @@ let
     ];
     text = ''
       claude_sync_template=${files + "/private/claude-sync-config.yaml.in"}
+      # Names this machine's own OpenBao paths (kv/workstation/claude-sync-<host_id>).
+      host_id=${osConfig.networking.hostName}
     ''
     + builtins.readFile (files + "/private/home-secrets-sync.sh");
   };

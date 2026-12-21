@@ -6,6 +6,7 @@
     ./users.nix
     ./plasma.nix
     ./nvidia.nix
+    ./intel.nix
     ./home.nix
     ./security.nix
     ./time.nix

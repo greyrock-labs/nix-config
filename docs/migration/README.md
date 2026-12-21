@@ -130,7 +130,19 @@ A box is ticked only when it was verified; the line says how.
   desktop still runs as `desktop` until the owner rebuilds once by hand
   (`sudo nixos-rebuild switch --flake .#todds-desktop`); until then its hourly auto-apply fails, because it looks up
   `#desktop`, and leaves the running system as it was.
-- [ ] Workstation host added (`todds-workstation`), with its own `/home` backup ([setting up a machine](../backup.md#setting-up-a-machine)).
+- [x] Workstation host added (`nixos/hosts/todds-workstation`, [inventory](inventory.md#the-workstation)): Intel NUC,
+  no NVIDIA (`mySystem.hardware.intel`: VA-API driver, `intel-lpmd`), traits `fingerprint`, `onePassword`,
+  `autoUpgrade`, `homeBackup`, `sshServer`, `wakeOnLan`, `firefoxAutostart`; Secure Boot off until after install.
+  Its home folder and the dotfiles were compared with what the flake covers (2026-12-20, over SSH): every installed
+  application was already declared; Discord moved out of the gaming trait, which the workstation lacks; `pam-u2f`
+  is not carried over (owner). `home-secrets-sync` now names the claude-sync path after the hostname (it read a
+  shared `host_id` that named the desktop). Evaluated on 2026-12-20: both hosts' `system.build.toplevel` evaluate,
+  and the workstation's rendered sync script has `host_id=todds-workstation`; built on the desktop with `nix build`:
+  the system closure, the home environment (ShellCheck of the sync script) and the disko script, which names only
+  `/dev/disk/by-id/nvme-WD_BLACK_SN770_1TB_22472N801099`. Not booted yet.
+- [ ] Workstation backed up before its wipe, into its own restic bucket, `check --read-data` clean and a restore test
+  matching ([backup and restore](backup-and-restore.md#the-workstation)).
+- [ ] Workstation installed ([install](install.md)), data restored, Secure Boot on, first-boot checks.
 - [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
   only the primary user, port 22 open in the firewall). Applied 2026-12-20, `sshd` active: the owner logged in to
   `todd@localhost` with his key (`KEY LOGIN OK`); without a key, with a key that is not authorized, and as `root` the

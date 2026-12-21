@@ -13,6 +13,26 @@ it becomes in this flake. Machine-readable parts are in [data/](data/).
 | System disk | NVMe, btrfs with `@` subvolumes, 4 GB vfat `/boot` | wiped and reinstalled |
 | Second disk | NVMe with a Windows NTFS install | left alone |
 
+## The workstation
+
+Gathered from the running workstation (CachyOS) on 2026-12-20 over SSH; its host is `nixos/hosts/todds-workstation`.
+
+| Part | Detail | Consequence |
+| --- | --- | --- |
+| Machine | Intel NUC 12 Pro (`NUC12WSKi7`), Core i7-1260P | `kvm-intel`, Intel microcode, `intel-lpmd` (enabled on CachyOS) |
+| GPU | Intel Iris Xe only (no NVIDIA) | `mySystem.hardware.intel`: VA-API (`intel-media-driver`), `vpl-gpu-rt`, 32-bit Mesa |
+| Network | Intel I225-V wired, AX211 WiFi and Bluetooth | NetworkManager; the WiFi profile lives in `/etc` on CachyOS, not in the home archive, so it is joined again after install |
+| Disk | one 1 TB WD_BLACK SN770, btrfs, 4 GB vfat `/boot` | wiped and reinstalled (`disko.nix`) |
+| Fingerprint reader | Digital Persona, as on the desktop | trait `fingerprint` |
+| Boot | Limine, Secure Boot enabled with user keys | installed with Secure Boot off, then lanzaboote as on the desktop |
+| Keyboard | Wooting 80HE | no udev rules on CachyOS either, so none here (`hardware.wooting.enable` adds them if the web configurator is wanted) |
+
+Only on the workstation, besides the hardware packages above: `pam-u2f` in the `sudo` PAM stack (not carried over, the
+owner's decision 2026-12-20) and Firefox in the autostart list. Every application installed there is already declared
+for the desktop. Home folder: 41G, of which about 13G is backed up (the rest is Nextcloud, caches and toolchains).
+The dotfiles give it only the `fingerprint` trait of the per-host ones; its claude-sync credentials are already at
+`kv/workstation/claude-sync-todds-workstation`.
+
 ## Boot and kernel
 
 - Today: Limine with `limine-snapper-sync`, Secure Boot enabled with user keys, `linux-cachyos`
@@ -96,14 +116,15 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | Trait | Desktop | Workstation | Effect |
 | --- | --- | --- | --- |
 | workstation (runs the 1Password app) | yes | yes | 1Password config and agent |
-| gaming | yes | no | FFXIV window rules, game stack |
+| gaming | yes | no | FFXIV window rules, game stack (Discord is not part of it: the workstation uses it too) |
 | fingerprint | yes | yes | `fprintd`, PAM changes |
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
-| autoUpgrade | yes | not decided | applies `main` hourly (`nixos/modules/autoupgrade.nix`) |
-| sshServer | yes | not decided | key-only SSH logins for the primary user with `nixos/keys/todd.pub` (`nixos/modules/ssh.nix`) |
-| wakeOnLan | yes | not decided | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
+| autoUpgrade | yes | yes | applies `main` hourly (`nixos/modules/autoupgrade.nix`) |
+| sshServer | yes | yes | key-only SSH logins for the primary user with `nixos/keys/todd.pub` (`nixos/modules/ssh.nix`) |
+| wakeOnLan | yes | yes | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
+| firefoxAutostart | no | yes | Firefox starts at login |
 
 ## Packages
 

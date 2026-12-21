@@ -25,13 +25,15 @@ them are written by one command, `home-secrets-sync`, which the owner runs after
 
 | Path | Fields | Becomes |
 | --- | --- | --- |
-| `kv/workstation/dotfiles-private` | `git_name`, `git_email`, `ssh_public_key`, `ssh_config`, `host_id`, `tank_kv_path` | `~/.config/git/private` (included by the git config), `~/.ssh/allowed_signers`, `~/.ssh/config`, the tank path file |
+| `kv/workstation/dotfiles-private` | `git_name`, `git_email`, `ssh_public_key`, `ssh_config`, `tank_kv_path` | `~/.config/git/private` (included by the git config), `~/.ssh/allowed_signers`, `~/.ssh/config`, the tank path file |
 | `kv/admin/sops-age-keys` | `age_keys.txt` | `~/.config/sops/age/keys.txt` |
 | `kv/workstation/github-mise` | `password` | `~/.config/mise/secrets.env.toml` |
 | `kv/workstation/claude-sync-age` | `age_key` | `~/.claude-sync/age-key.txt` |
-| `kv/workstation/claude-sync-<host_id>` | `access_key_id`, `secret_access_key` | `~/.claude-sync/config.yaml` (from `files/private/claude-sync-config.yaml.in`) |
+| `kv/workstation/claude-sync-<hostname>` | `access_key_id`, `secret_access_key` | `~/.claude-sync/config.yaml` (from `files/private/claude-sync-config.yaml.in`) |
 
-`kv/workstation/dotfiles-private` is new; `host_id` is the name the other per-machine paths use. Secret files are
+`kv/workstation/dotfiles-private` is new and the same on every machine. The per-machine claude-sync path is named
+after the machine's hostname, which `nixos/home/private.nix` puts into the script; the `host_id` field the path
+still holds is no longer read (it named the desktop, so a second machine would have used the desktop's credentials). Secret files are
 written with mode 600, replaced atomically. The script is checked with ShellCheck at build time.
 
 ## Status per slice
@@ -56,7 +58,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
 - The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script lists them as
   not ported; compare them by hash after a sync.
-- `autostart/`: Nextcloud, Fluxer, Discord (gaming trait) and 1Password (1Password trait) start from entries this
+- `autostart/`: Nextcloud, Fluxer, Discord, 1Password (1Password trait) and Firefox (trait `firefoxAutostart`, the
+  workstation's old autostart list had it) start from entries this
   configuration writes, named `nix-*.desktop`. The applications' own entries came over in the restore pointing at
   CachyOS paths (`/usr/bin`, `/opt`), and Discord rewrites its own with its unwrapped binary's store path, which
   fails outside the NixOS wrapper (`libglib-2.0.so.0` not found). Entries an application still writes only start a

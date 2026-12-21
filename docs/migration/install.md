@@ -1,29 +1,56 @@
 # Install
 
-How the desktop is installed from this flake. **These commands wipe the system disk. The owner runs
-them; an agent never does** (`AGENTS.md`). The backup must be verified first (status list in
+How a machine is installed from this flake (the desktop was installed this way on 2026-12-20; the workstation is
+next). **These commands wipe the system disk.** The owner runs them, or asks an agent to run them over SSH in the
+installer ([below](#an-agent-runs-the-install)); an agent never starts an install on its own, and before step 2 it
+shows the owner the disk check and waits for a go (`AGENTS.md`). The backup must be verified first (status list in
 [README.md](README.md#status)).
 
 ## What gets written
 
-[`nixos/hosts/todds-desktop/disko.nix`](../../nixos/hosts/todds-desktop/disko.nix) declares the 2 TB Samsung 990 PRO:
-a 4 GB EFI partition mounted at `/boot` and one ext4 volume labelled `nixos` mounted at `/` with `noatime`
-(`/home` and `/nix` are directories on it). Swap is zram, no partition. The disk is named by its stable by-id path; the machine's other NVMe disk (the 4 TB Windows
-disk) is not mentioned anywhere in the layout, and the `nvme0n1`/`nvme1n1` names can swap between boots, so
-check the disk by serial number (below), never by that name.
+Each host's `disko.nix` declares its system disk: a 4 GB EFI partition mounted at `/boot` and one ext4 volume
+labelled `nixos` mounted at `/` with `noatime` (`/home` and `/nix` are directories on it). Swap is zram, no
+partition. The disk is named by its stable by-id path, so check it by serial number (below), never by its
+`nvmeXn1` name.
+
+| Host (`<host>` below) | System disk | Serial | Size in `lsblk` | Other disks |
+| --- | --- | --- | --- | --- |
+| `todds-desktop` | 2 TB Samsung 990 PRO | `S7KHNJ0L109592Y` | 1.8T | a 4 TB NVMe with Windows (`ntfs`), never in the layout; the `nvme0n1`/`nvme1n1` names can swap between boots |
+| `todds-workstation` | 1 TB WD_BLACK SN770 | `22472N801099` | 931.5G | none |
 
 ## Before you start
 
-- [ ] Backup verified and recorded in the status list.
+- [ ] Backup verified and recorded in the status list (the workstation's: [backup and restore](backup-and-restore.md#the-workstation)).
 - [ ] Secure Boot is off in the firmware.
 - [ ] The installer: a NixOS netboot image (current release) booted over PXE. It runs from RAM, so nothing on either
   disk is touched until step 2, and the network is already up. From the installer, the cache must answer:
   `curl -s https://niks3.greyrock.io/nix-cache-info` prints `StoreDir: /nix/store` (checked from the LAN on
   2026-12-20).
-- [ ] `stateVersion` is `26.11` in `nixos/hosts/todds-desktop/default.nix` and `nixos/home/default.nix`
+- [ ] `stateVersion` is `26.11` in `nixos/hosts/<host>/default.nix` and `nixos/home/default.nix`
   ([decisions](decisions.md#open)). Do not change it.
 - [ ] The firmware's boot order: if the network comes first, the machine returns to the installer after the first
   reboot. The check is in step 3.
+
+## An agent runs the install
+
+The stock netboot installer runs `sshd`, but nobody can log in until a password is set (the NixOS installer
+profile). The owner, at the machine's console in the installer:
+
+```sh
+passwd
+ip -br a
+```
+
+Then, from the desktop, the owner authorizes the agent's own key (tank's public key, as on the other hosts) for the
+installer's `nixos` user; it asks once for the password just set:
+
+```fish
+echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINaMMh3f/APgNfSLgM3t88oUjdETyzAS0URimpGno7Hd tank@workstation" | ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null nixos@<installer address> 'install -d -m 700 ~/.ssh; cat >> ~/.ssh/authorized_keys'
+```
+
+The agent logs in as `nixos` with that key and runs steps 0 to 3; the installer lives in RAM, so the key and the
+password are gone at the reboot. The user password of the installed system (`passwd todd` in step 3) is the owner's
+to type, at the console or in the same session.
 
 ## 0. Log in and get the repository
 
@@ -42,17 +69,16 @@ The first command must print `StoreDir: /nix/store`. Every later command runs fr
 
 ## 1. Check the disk
 
-In the installer, confirm which disk is which. The by-id name in `disko.nix` must point at the 2 TB disk,
-which must have no Windows partitions on it:
+In the installer, confirm which disk is which. The by-id name in `disko.nix` must point at the system disk in the
+table above, which must have no Windows partitions on it:
 
 ```sh
 lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE
-ls -l /dev/disk/by-id/ | grep S7KHNJ0L109592Y
+ls -l /dev/disk/by-id/ | grep <serial>
 ```
 
-The serial in the second command is the one in `disko.nix`. Both must name the 2 TB drive (`SIZE` 1.8T,
-`FSTYPE` of its partitions `vfat` and `btrfs` on the old system, `ext4` once reinstalled). Stop if the 4 TB drive, or a disk with `ntfs` partitions,
-shows that serial.
+Both must name the disk with the table's size, its partitions `vfat` and `btrfs` on the old system (`ext4` once
+reinstalled). Stop if another disk, or a disk with `ntfs` partitions, shows that serial.
 
 ## 2. Partition, format and mount
 
@@ -60,7 +86,7 @@ Run from the checkout of step 0. Build the script from the locked disko, the one
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths \
-  .#nixosConfigurations.todds-desktop.config.system.build.diskoScript
+  .#nixosConfigurations.<host>.config.system.build.diskoScript
 sudo <the printed path>
 ```
 
@@ -74,7 +100,7 @@ Studio takes about 40 minutes and its build directory would fill the installer's
 
 ```sh
 . scripts/cache.env   # NIKS3_URL and CACHE_PUBLIC_KEY, the values the hosts use
-sudo nixos-install --flake .#todds-desktop --no-root-passwd \
+sudo nixos-install --flake .#<host> --no-root-passwd \
   --option extra-substituters "$NIKS3_URL" --option extra-trusted-public-keys "$CACHE_PUBLIC_KEY"
 sudo nixos-enter --root /mnt -c 'passwd todd'
 ```
@@ -94,8 +120,11 @@ machine boots the installer from the network again. Then `reboot`.
 
 ## 4. After the first boot
 
-1. Restore the data: [Restore](backup-and-restore.md#restore). Do the FFXIV data before the first launch of
-   the launcher ([ffxiv](ffxiv.md)).
+1. Restore the data. The desktop: [Restore](backup-and-restore.md#restore); do the FFXIV data before the first
+   launch of the launcher ([ffxiv](ffxiv.md)). The workstation: the restic restore at the end of
+   [the workstation](backup-and-restore.md#the-workstation), after `/etc/restic/home.env` is written again (step 4 of
+   [setting up a machine](../backup.md#setting-up-a-machine)). Join the WiFi again if it is wanted; its profile was
+   not kept.
 2. Secrets and tools, in a terminal after logging in (the login is yours; nothing here prints a value):
 
    ```fish
@@ -114,8 +143,12 @@ machine boots the installer from the network again. Then `reboot`.
    approve sudo). Until it exists, sudo takes the fingerprint or the password:
    `bao kv get -field=ssh_public_key kv/workstation/dotfiles-private | sudo install -D -m 644 -o root -g root /dev/stdin /etc/ssh/agent-auth-keys`.
 4. Test what could not be tested before, and tick it in the [status list](README.md#status) with the result:
-   sudo and polkit with the fingerprint; the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and
-   resume; time servers from the DHCP lease (`timedatectl timesync-status`); NVIDIA (`nvidia-smi`) and a Plasma
-   Wayland session; FFXIV launches and logs in.
-5. Put anything the UI changed in CoolerControl back into `nixos/hosts/todds-desktop/coolercontrol/` (the daemon
+   sudo and polkit with the fingerprint; time servers from the DHCP lease (`timedatectl timesync-status`); a Plasma
+   Wayland session. The desktop also: the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and resume;
+   NVIDIA (`nvidia-smi`); FFXIV launches and logs in. The workstation also: VA-API on the Intel GPU (`vainfo`, from
+   `nix shell nixpkgs#libva-utils`, lists the `iHD` driver) and `systemctl status intel_lpmd`.
+5. Secure Boot: the workstation is installed with it off (`boot.secureBoot.enable = false` in its host); turn it on as
+   in [secure boot](secure-boot.md#turning-it-on), with `todds-workstation` in the rebuild, then set the option to
+   `true` in a pull request.
+6. The desktop: put anything the UI changed in CoolerControl back into `nixos/hosts/todds-desktop/coolercontrol/` (the daemon
    rewrites its own files).

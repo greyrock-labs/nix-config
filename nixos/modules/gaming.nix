@@ -58,7 +58,6 @@ in
     # No system Wine: it is not in the binary cache (a source build of Wine fills a CI runner's disk), and every
     # launcher here brings its own runner (XIVLauncher downloads Wine, Steam has Proton, Lutris and Heroic fetch theirs).
     environment.systemPackages = with pkgs; [
-      discord
       goverlay
       heroic
       lutris

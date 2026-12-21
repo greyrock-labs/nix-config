@@ -67,3 +67,52 @@ Record the result in [the status list](README.md#status) before any disk is wipe
    CachyOS; delete such a link (home-manager makes its own) and run `sudo systemctl restart home-manager-todd`.
 6. The extras archive holds reference copies. Do not copy `/etc/coolercontrol` files over a
    running daemon; declare them in the flake.
+
+## The workstation
+
+The workstation is backed up before its wipe with restic, straight into the bucket its daily backup uses afterwards
+([backup](../backup.md)), instead of tar archives: the snapshot taken on CachyOS is the first snapshot of the
+repository the installed system keeps adding to. `/home/todd` has the same path on both systems.
+
+What is backed up: the same set as the daily backup (`nixos/modules/backup.nix`), all of `/home` except caches,
+toolchains (`.rustup`, `.cargo/registry`, `go`, mise's installs) and `Documents` and `Downloads`, which Nextcloud
+syncs on the workstation as on the desktop (both folders in its sync config, not paused, checked 2026-12-20; the owner
+confirmed the same day). About 13G of the 41G home folder (`du`, 2026-12-20). Nothing outside `/home` is kept: the
+system comes from the flake, and the WiFi profile is joined again.
+
+The owner runs these on the workstation, still on CachyOS:
+
+1. Create the bucket and store its credentials: steps 2 and 3 of [setting up a machine](../backup.md#setting-up-a-machine)
+   with `m` set to `todds-workstation`.
+2. Write the environment file (step 4 there, the same command; it works on CachyOS too) and install restic:
+
+   ```fish
+   sudo pacman -S --needed restic
+   ```
+
+3. Back up, with the daily backup's exclusions, then read back every byte and test a restore. `r` runs restic as
+   root with the environment file, as `restic-home` does on NixOS:
+
+   ```fish
+   function r; sudo sh -c 'set -a; . /etc/restic/home.env; exec restic "$@"' restic $argv; end
+   r init
+   r backup /home --exclude-caches --exclude '/home/*/.cache' --exclude '/home/*/.local/share/Steam' --exclude '/home/*/.local/share/Trash' --exclude '/home/*/.rustup' --exclude '/home/*/.cargo/registry' --exclude '/home/*/.nuget' --exclude '/home/*/go' --exclude '/home/*/.local/share/mise/installs' --exclude '/home/*/Documents' --exclude '/home/*/Downloads'
+   r check --read-data
+   r restore latest --target /tmp/restore-test --include /home/todd/.config/fish; sudo diff -r /tmp/restore-test/home/todd/.config/fish ~/.config/fish; and echo RESTORE MATCH; sudo rm -rf /tmp/restore-test
+   ```
+
+   `check --read-data` reads every stored pack back from the NAS and verifies its hashes; it must end with
+   `no errors were found`. That and `RESTORE MATCH` are the verification recorded in the
+   [status list](README.md#status) before the disk is wiped. Run the backup line once more just before the wipe if
+   files changed since.
+
+Restore, after the first login on NixOS: restic writes into a staging directory, then rsync copies it over the home
+folder. A direct restore onto `/` would meet the links home-manager made; rsync replaces them with the restored files,
+as tar did on the desktop, and step 5 of [Restore](#restore) applies the same way (rebuild once, the files in the way
+become `<name>.pre-nix`):
+
+```fish
+sudo restic-home restore latest --target /home/restore-stage --include /home/todd
+sudo rsync -aHAX /home/restore-stage/home/todd/ /home/todd/
+sudo rm -rf /home/restore-stage
+```

@@ -72,6 +72,7 @@
 
       nixosConfigurations = {
         todds-desktop = mkHost { hostname = "todds-desktop"; };
+        todds-workstation = mkHost { hostname = "todds-workstation"; };
       };
     };
 }

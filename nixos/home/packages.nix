@@ -13,6 +13,7 @@
       bambu-studio
       bcompare
       chatgpt
+      discord
       google-chrome
       ffmpegthumbnailer
       haruna
