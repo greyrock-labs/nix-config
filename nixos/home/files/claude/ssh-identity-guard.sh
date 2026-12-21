@@ -14,8 +14,44 @@ deny() {
 KEYRE='bao-claude-code/tank_key([[:space:]"'"'"']|$)'
 
 # ---- 1. ssh / scp / sftp / rsync -e ssh ----
+# Exception (the owner's decision): the network gear (Ruckus ICX switches *-c08zp/*-c08pf, MikroTik
+# switches *-crs309 and the MikroTik router office-gw) has no key of Claude's, so ssh to it may use the
+# owner's login. Only when every host the command
+# names is network gear; any other host, IP or user@host keeps the rule below.
+SWITCHRE='^([a-z0-9]+-(c08zp|c08pf|crs309)|office-gw)(\.internal\.[a-z0-9.-]+)?$'
+switch_only() {
+  # The target of every ssh (first non-option argument) and every scp/sftp host:path must be a switch.
+  local seg w t n found=0 skip
+  # no jump hosts or proxies: they would reach another host with the owner's login
+  printf '%s' "$cmd" | grep -Eiq -- '(^|[[:space:]])-J|Proxy(Jump|Command)' && return 1
+  while IFS= read -r seg; do
+    set -f; set -- $seg; set +f
+    t=""; while [ $# -gt 0 ]; do case "${1##*/}" in ssh|scp|sftp) t="${1##*/}"; shift; break;; esac; shift; done
+    [ -z "$t" ] && continue
+    n=0; skip=0
+    for w in "$@"; do
+      if [ $skip = 1 ]; then skip=0; continue; fi
+      case "$w" in
+        -[bcDEeFIiJLlmOoPpQRSWw]) skip=1; continue;;
+        -*) continue;;
+      esac
+      if [ "$t" = ssh ]; then
+        [ $n = 0 ] || break
+        n=1; w="${w#*@}"
+        printf '%s' "$w" | grep -Eq "$SWITCHRE" || return 1; found=1
+      else
+        case "$w" in *:*) w="${w%%:*}"; w="${w#*@}"
+          printf '%s' "$w" | grep -Eq "$SWITCHRE" || return 1; found=1;; esac
+      fi
+    done
+    [ "$t" = ssh ] && [ $n = 0 ] && return 1
+  done <<EOS
+$(printf '%s' "$cmd" | tr ';&|()`' '\n\n\n\n\n\n')
+EOS
+  [ $found = 1 ]
+}
 pos='(^|[;&|(`]|/usr/bin/|/bin/|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup) )[[:space:]]*(ssh|scp|sftp)([[:space:]]|$)'
-if printf '%s' "$cmd" | grep -Eq "$pos" || printf '%s' "$cmd" | grep -Eq 'rsync .* -e[ =]*"?ssh'; then
+if { printf '%s' "$cmd" | grep -Eq "$pos" || printf '%s' "$cmd" | grep -Eq 'rsync .* -e[ =]*"?ssh'; } && ! switch_only; then
   missing=""
   for need in 'ControlMaster=no' 'ControlPath=none' 'IdentityAgent=none' 'IdentitiesOnly=yes'; do
     printf '%s' "$cmd" | grep -q -- "$need" || missing="$missing -o $need"

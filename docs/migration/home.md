@@ -52,6 +52,10 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above. Every machine shares one tank
   path (the owner's decision, 2026-12-20; the per-machine path of the desktop was deleted). The script reads the
   AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
+- `claude/ssh-identity-guard.sh`: one exception the dotfiles' copy lacked, the owner's decision (2026-12-21). An
+  ssh, scp or sftp whose every target is network gear (the switches `*-c08zp`, `*-c08pf`, `*-crs309` and the router
+  `office-gw`, with no jump host or proxy) may use the owner's login, because Claude has no key on them. Any other
+  target keeps the tank-key rule.
 - The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script listed them as
   not ported; they were compared by hash after a sync.
 - `autostart/`: Nextcloud, Fluxer, Discord, 1Password (1Password trait) and Firefox (trait `firefoxAutostart`, the
