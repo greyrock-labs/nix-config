@@ -1,0 +1,43 @@
+--- a/cmd/desktop.go
++++ b/cmd/desktop.go
+@@ -4,6 +4,7 @@
+ 	"context"
+ 	"fmt"
+ 	"log"
++	"os/exec"
+ 	"time"
+ 
+ 	"github.com/gen2brain/beeep"
+@@ -28,7 +29,7 @@
+ 			logrus.SetLevel(logrus.DebugLevel)
+ 		}
+ 		setAppName(title)
+-		err := beeep.Notify(title, "Agent desktop notifications started.", []byte{})
++		err := notify(title, "Agent desktop notifications started.")
+ 		if err != nil {
+ 			logrus.Warnf("failed to send the startup notification: %s", err)
+ 		}
+@@ -168,7 +169,7 @@
+ 		message = pendingRebootMessage(v.ManagerState.GetState())
+ 	}
+ 	if message != "" {
+-		err := beeep.Notify(title, message, []byte{})
++		err := notify(title, message)
+ 		if err != nil {
+ 			logrus.Errorf("failed to send the notification: %s", err)
+ 		}
+@@ -176,6 +177,14 @@
+ 	return nil
+ }
+ 
++// notify sends the notification with notify-send and the desktop-entry hint
++// "comin", so that Plasma keeps it in its notification history: Plasma only
++// keeps notifications that name an installed desktop entry. beeep cannot set
++// that hint.
++func notify(title, message string) error {
++	return exec.Command("notify-send", "--app-name", title, "--hint", "string:desktop-entry:comin", "--icon", "system-software-update", title, message).Run()
++}
++
+ func init() {
+ 	desktopCmd.Flags().StringVarP(&title, "title", "", "comin", "the notification title")
+ 	desktopCmd.Flags().StringP("unix-socket-path", "", "/run/comin-grpc.sock", "the GRPC Unix socket path")

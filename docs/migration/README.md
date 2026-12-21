@@ -232,6 +232,13 @@ A box is ticked only when it was verified; the line says how.
   post-deployment hook now copies a switch from `main` into the system profile and installs the boot entries
   (`nixos/modules/comin.nix`); it takes effect from the deployment after the one that installs it. Not yet verified:
   after the next merge the system profile should point at comin's deployment and a reboot should run it.
+- [x] comin's desktop notifications stay in Plasma's history (the bell). Without a desktop-entry hint Plasma 6.8.4
+  dropped them once the popup closed: on 2026-12-21 test notifications sent with `notify-send -a comin` never reached
+  the bell list, with or without a timeout, while the same with the hint `desktop-entry` naming an installed entry
+  (visible or `NoDisplay`) did. Fixed by `pkgs/comin/notification-history.patch` (comin's `desktop` command sends
+  through notify-send with `desktop-entry: comin`) and a hidden `comin.desktop` (`nixos/modules/comin.nix`). Verified
+  the same day on the workstation: the patched binary's `comin desktop --test`, with that entry installed, left its
+  notifications in the bell list (seen by the owner).
 
 ## Parity check
 

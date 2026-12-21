@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  inputs,
   ...
 }:
 let
@@ -54,11 +55,29 @@ in
         }
       ];
       postDeploymentCommand = bootEntry;
+      # Plasma keeps a notification in its history (the bell in the system tray) only when it names an installed
+      # desktop entry; comin's notifications named none, so they were gone once the popup closed (tested on Plasma
+      # 6.8.4: a test notification without the hint never reached the history, the same with a hidden desktop entry
+      # did). The patch makes `comin desktop` send them with notify-send and the hint `desktop-entry: comin`, and the
+      # hidden entry below is what it names.
+      package = inputs.comin.packages.${pkgs.stdenv.hostPlatform.system}.comin.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ../../pkgs/comin/notification-history.patch ];
+      });
       # Desktop notifications of each deployment, on machines with a graphical session.
       desktop.enable = config.mySystem.desktop.plasma.enable;
       # The exporter listens on every interface on port 4243 (comin's defaults); `exporter.openFirewall` stays
       # false because it would open the port to everyone, and the rules below admit only the scrapers.
     };
+    environment.systemPackages = lib.mkIf config.services.comin.desktop.enable [
+      (pkgs.makeDesktopItem {
+        name = "comin";
+        desktopName = "comin";
+        comment = "Deployment notifications from comin";
+        exec = "comin status";
+        icon = "system-software-update";
+        noDisplay = true;
+      })
+    ];
     # Run by the NixOS iptables firewall before its final refuse rule; the chain is rebuilt on every reload.
     networking.firewall.extraCommands = lib.concatMapStrings (addr: ''
       iptables -A nixos-fw -p tcp -s ${addr} --dport ${toString exporterPort} -j nixos-fw-accept
