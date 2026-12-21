@@ -12,6 +12,7 @@ in
     enable = lib.mkEnableOption "systemd-boot on UEFI";
     splash.enable = lib.mkEnableOption "the NixOS boot splash (Plymouth, the nixos-bgrt theme)";
     secureBoot.enable = lib.mkEnableOption "Secure Boot through lanzaboote, signed with the owner's keys in /var/lib/sbctl";
+    latestKernel.enable = lib.mkEnableOption "the newest mainline kernel (linuxPackages_latest) instead of the LTS default";
   };
 
   config = lib.mkMerge [
@@ -20,6 +21,11 @@ in
         systemd-boot.enable = true;
         efi.canTouchEfiVariables = true;
       };
+    })
+
+    # The NixOS default is the LTS kernel. A machine that needs a newer driver than the LTS carries opts in.
+    (lib.mkIf cfg.latestKernel.enable {
+      boot.kernelPackages = pkgs.linuxPackages_latest;
     })
 
     # lanzaboote replaces the systemd-boot module: it installs systemd-boot itself and signs it and every generation's

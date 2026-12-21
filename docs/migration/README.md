@@ -216,6 +216,13 @@ A box is ticked only when it was verified; the line says how.
   on Forgejo (2026-12-21); the API shows `archived: true`. Afterwards the agent removed the chezmoi checkout, config
   and cache (`~/.local/share/chezmoi`, `~/.config/chezmoi`, `~/.cache/chezmoi`) on both machines, after checking that
   each was clean and its commits were on Forgejo, and the flake dropped `chezmoi` and `scripts/home-parity.sh`.
+- [ ] WiFi 6 GHz on the workstation. The AX211 joined 6 GHz under CachyOS the morning of 2026-12-21, then stayed
+  on 5 GHz under NixOS (LTS kernel 6.18.68, firmware `so-a0-gf-a0-89`, the newest file for the card in
+  linux-firmware). The AP announces "Grey Rock" on 6 GHz channel 53 as 5c:83:6c:fb:0e:d0 (reduced neighbour report
+  in its 5 GHz beacon, `iw dev wlo1 scan dump -u`), the card's regulatory domain is US with channels 1-233 enabled
+  (`iw phy phy0 channels`), and a root `iw dev wlo1 scan freq 6215` (owner, same day) heard no 6 GHz BSS, so the fault
+  sits below NetworkManager. The workstation now boots `linuxPackages_latest` (`mySystem.boot.latestKernel`) to test
+  whether the LTS driver is the cause; not yet verified after a reboot.
 
 ## Parity check
 
