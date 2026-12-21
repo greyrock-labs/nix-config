@@ -81,7 +81,7 @@ for most of the system, not only for files in the home directory:
 | What | How it is done today | NixOS direction |
 | --- | --- | --- |
 | sudo approved by the SSH agent | `pam_ssh_agent_auth`, a root-owned `authorized_keys`, `SSH_AUTH_SOCK` kept by sudoers | `security.pam.sshAgentAuth`, sudo `env_keep` |
-| Fingerprint for sudo and polkit | `pam_fprintd` first in `sudo`, a full `polkit-1` PAM file | `services.fprintd`, `security.pam.services.<name>.fprintAuth` |
+| Fingerprint for sudo and polkit | `pam_fprintd` first in `sudo`, a full `polkit-1` PAM file | `services.fprintd`, `security.pam.services.<name>.fprintAuth`; sudo skips it over SSH |
 | NTP servers from DHCP | NetworkManager dispatcher writes a runtime drop-in for timesyncd | `networking.networkmanager.dispatcherScripts` |
 | Fan control | `it87` module (`ignore_resource_conflict=1`, loaded at boot), CoolerControl daemon with `config.toml` and `config-ui.json` in `/etc/coolercontrol` | `boot.extraModulePackages`, `programs.coolercontrol`, the two files |
 | RGB lighting | `i2c-dev` module, user service `openrgb.service`, system unit that restarts it 3 s after resume | `services.hardware.openrgb`, the unit below |

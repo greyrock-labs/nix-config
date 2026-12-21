@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.mySystem;
   keys = cfg.security.sshAgentAuth.authorizedKeys;
@@ -44,9 +49,26 @@ in
     # lock screen already has fingerprint support. fprintd turns it on for every PAM service by default, so `login`
     # (which the Plasma login screen and the console use) opts out: a fingerprint match there ends authentication
     # before pam_kwallet5 sees the password, and KDE Wallet stays locked for the session.
+    #
+    # Over SSH nobody is at the reader, so sudo skips the fingerprint when it runs in a remote logind session: the
+    # check exits 0 for such a session and `success=1` jumps over pam_fprintd, leaving the agent and the password.
+    # Local terminals run under the user manager, not in a session scope, and keep the fingerprint.
     (lib.mkIf cfg.traits.fingerprint {
       services.fprintd.enable = true;
       security.pam.services.sudo.fprintAuth = true;
+      security.pam.services.sudo.rules.auth.fprintd-skip-remote = {
+        order = config.security.pam.services.sudo.rules.auth.fprintd.order - 10;
+        control = "[success=1 default=ignore]";
+        modulePath = "${config.security.pam.package}/lib/security/pam_exec.so";
+        args = [
+          "quiet"
+          "${pkgs.writeShellScript "pam-session-is-remote" ''
+            # pam_exec runs this as a child of sudo; find sudo's logind session from its cgroup.
+            [[ $(< /proc/$PPID/cgroup) =~ /session-([^/]+)\.scope ]] || exit 1
+            [[ $(${config.systemd.package}/bin/loginctl show-session "''${BASH_REMATCH[1]}" -p Remote --value) == yes ]]
+          ''}"
+        ];
+      };
       security.pam.services.polkit-1.fprintAuth = true;
       security.pam.services.login.fprintAuth = false;
     })
