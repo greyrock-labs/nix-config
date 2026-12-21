@@ -72,23 +72,22 @@ in
     '';
   };
 
-  home.file =
-    {
-      ".claude/hooks/ssh-identity-guard.sh" = {
-        source = files + "/claude/ssh-identity-guard.sh";
-        executable = true;
-      };
-      ".local/bin/claude-tank-setup" = {
-        source = files + "/bin/claude-tank-setup";
-        executable = true;
-      };
-    }
-    // lib.optionalAttrs config.myHome.onePassword {
-      ".config/1Password/ssh/agent.toml".source = files + "/1password/agent.toml";
-      # The chezmoi template rendered a leading blank line; kept so the parity check is exact.
-      ".ssh/config.d/1password_agent".text = "\n" + ''
-        Host *
-        	IdentityAgent "~/.1password/agent.sock"
-      '';
+  home.file = {
+    ".claude/hooks/ssh-identity-guard.sh" = {
+      source = files + "/claude/ssh-identity-guard.sh";
+      executable = true;
     };
+    ".local/bin/claude-tank-setup" = {
+      source = files + "/bin/claude-tank-setup";
+      executable = true;
+    };
+  }
+  // lib.optionalAttrs config.myHome.onePassword {
+    ".config/1Password/ssh/agent.toml".source = files + "/1password/agent.toml";
+    # The chezmoi template rendered a leading blank line; kept so the parity check is exact.
+    ".ssh/config.d/1password_agent".text = "\n" + ''
+      Host *
+      	IdentityAgent "~/.1password/agent.sock"
+    '';
+  };
 }
