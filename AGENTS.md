@@ -12,7 +12,8 @@ This repository is a NixOS flake for two personal machines (a desktop and a work
 user environment (dotfiles) in home-manager. It is being built to replace an existing CachyOS
 install. Before doing any work read [docs/migration/README.md](docs/migration/README.md): it holds
 the plan, the current status, the decisions taken and the next steps, so that any agent can pick
-the work up where the last one stopped. [docs/README.md](docs/README.md) indexes everything else.
+the work up where the last one stopped. Servers are planned, not yet here: for that work read
+[docs/servers/README.md](docs/servers/README.md) first. [docs/README.md](docs/README.md) indexes everything else.
 
 ## Project conventions
 

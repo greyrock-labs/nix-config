@@ -1,0 +1,205 @@
+# Servers: from Fedora IoT, Ansible and doco-cd to NixOS
+
+The plan and the current status of moving the home-ops docker hosts into this flake, and of moving
+every machine (servers and desktops) to one deployment tool, comin. Read this file first; it is
+written so that any agent can continue the work: keep the status below true.
+
+Last updated: 2026-12-21.
+
+## Goal
+
+- The seven hosts that home-ops runs with Ansible and doco-cd become NixOS machines built from this
+  flake. Their services run as NixOS modules from nixpkgs, not containers, except where nixpkgs has no
+  package (Fluxer).
+- Every machine, the two desktops included, deploys the same way: comin pulls `main` from Forgejo and
+  switches to it. `system.autoUpgrade` goes away.
+- Out of scope: the cluster nodes (they stay Talos) and the NAS (TrueNAS; a separate discussion).
+
+## Hosts
+
+| Host | Hardware | Role | Install |
+|---|---|---|---|
+| tailscale-exit-01 | Supermicro A2SDi-4C-HLN4F, VLAN 20 | Tailscale subnet router and exit node | NixOS installer USB |
+| dns-01 | NUC13ANHi5, VLAN 20 | Technitium, Kea DHCP (HA pair), dns/kea sync, OpenBao unseal, netboot | NixOS installer USB |
+| dns-02 | NUC13ANHi5, VLAN 20 | Same as dns-01, without netboot, the rclone backup and the OpenBao unseal | NixOS installer USB |
+| resolver-01 | RackNerd VPS (New York) | Upstream DNS resolver over `wg-home` | nixos-anywhere, in place |
+| resolver-02 | RackNerd VPS (Chicago) | Upstream DNS resolver over `wg-home` | nixos-anywhere, in place |
+| public-edge | RackNerd VPS | Public edge for `*.greyrock.io` and `*.cadshosting.com` (Caddy layer 4) | nixos-anywhere, in place |
+| fluxer | RackNerd VPS (Dallas) | Fluxer for `fluxer.cadshosting.com` | nixos-anywhere, in place |
+
+Each host's current setup is documented in home-ops: `docker/<host>/README.md` (stacks) and
+`ansible/<host>/` (the host itself; dns-01 and dns-02 share `ansible/dns/`, the resolvers
+`ansible/dns-upstream/`).
+
+## Decisions
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-21 | Convert the seven Ansible and doco-cd hosts to NixOS, in this repository | One declarative toolchain for every machine; no hand-run playbooks and no drift between runs |
+| 2026-12-21 | Services run as NixOS modules from nixpkgs; containers only where nixpkgs has no package | Every service but Fluxer has a nixpkgs package and almost all have a module (table below) |
+| 2026-12-21 | comin deploys every machine, servers and desktops; it replaces `system.autoUpgrade` | Pull from git (desktops that sleep catch up), per-host `testing-<hostname>` branches for staged rollouts, Prometheus status. comin never reboots (auto reboot is not a comin feature; it only reports that a reboot is needed), which the owner requires |
+| 2026-12-21 | numtide/nix-fleet is not used | Its roadmap calls the code proof-of-technology: artifact delivery and activation are at 0 %, no release, last commit 2025-12-22 (read 2026-12-21). Look again if it reaches a release |
+| 2026-12-21 | Kea follows nixpkgs' stable series | home-ops runs a 3.3 (development) release that Renovate moved it to; ISC says development releases are not for production, and nothing in the config needs 3.3 |
+| 2026-12-21 | netboot.xyz is only the EFI file over TFTP; the menus come from boot.netboot.xyz | Running the full netboot.xyz locally is not wanted |
+| 2026-12-21 | Local hosts install from the NixOS installer; VPSs are replaced in place without booting an ISO | Owner's requirement for the VPSs; nixos-anywhere kexecs an installer from the running system |
+| 2026-12-21 | Internal hostnames and addresses may be committed | They are not secret; home-ops has them throughout ([decisions](../migration/decisions.md)) |
+
+## What runs where, and its NixOS replacement
+
+Checked 2026-12-21 against this flake's locked nixpkgs with `nix eval` (package versions and NixOS
+options) and the images in home-ops `docker/<host>/`.
+
+| Service | Hosts | NixOS | Notes |
+|---|---|---|---|
+| Technitium DNS | dns, resolvers | `services.technitium-dns-server` | same version as deployed |
+| Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` | stable series (decision above) |
+| Traefik | dns, resolvers | `services.traefik` | |
+| Caddy | fluxer | `services.caddy` | |
+| Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs.caddy.withPlugins` | needs a pinned plugin version and hash; not built yet |
+| CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
+| crowdsec-firewall-bouncer | same | `services.crowdsec-firewall-bouncer` | |
+| Gatus | resolvers, public-edge | `services.gatus` | |
+| node-exporter | all | `services.prometheus.exporters.node` | |
+| smartctl-exporter | dns, tailscale-exit-01 | `services.prometheus.exporters.smartctl` | |
+| Tailscale | tailscale-exit-01 | `services.tailscale` | |
+| OpenBao agent | all | `services.vault-agent` with the `openbao` package | renders each service's secrets; replaces doco-cd's token sidecar |
+| OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` | bootstrap is owner-run (below) |
+| `dns-sync.py`, `kea-sync.py` | dns | systemd services with `python3` | scripts move from home-ops |
+| rclone backup | dns-01 | systemd timer with `rclone` | |
+| netboot.xyz | dns-01 | `services.atftpd` or `services.tftpd` | `netbootxyz-efi` lacks `netboot.xyz-snponly.efi`, which Kea hands out: fetch it in `pkgs/` or change Kea's `boot-file-name` |
+| dexd-technitium | dns, resolvers | our package in `pkgs/` (`buildGoModule`) | its `go.mod` asks for a newer Go patch than nixpkgs has: lower the directive in its repository or wait |
+| Fluxer server | fluxer | `virtualisation.oci-containers` | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
+| doco-cd | all | not needed | comin deploys |
+
+Firewall (firewalld today), NetworkManager or systemd-networkd, sshd, the geo-block timer and the
+Fedora greenboot health check are host configuration, written as modules.
+
+## Design
+
+### Layout
+
+- `nixos/hosts/<host>/`: hardware, disks (disko), addresses, and the list of enabled features.
+- `nixos/modules/`: one module per service or feature, switched on by host traits. dns-01/02 and
+  resolver-01/02 share their modules and differ only in values.
+- `pkgs/`: dexd-technitium and anything else nixpkgs lacks.
+
+### Deployment: comin
+
+- `services.comin` on every machine, polling this repository over HTTPS (public: no token). By default
+  each machine polls two branches: `main` and its own `testing-<hostname>` (comin's
+  `branches.testing.name`); nothing per host has to change to use the testing branch.
+- A merged pull request reaches every machine at its next poll. Kernel and initrd changes wait for a
+  reboot by the owner; comin reports `need to reboot` and never reboots.
+- Staged rollout: push to `testing-<hostname>` (on top of `main`) and only that machine runs
+  `switch-to-configuration test`, without touching the bootloader. The host returns to `main` when
+  `main` moves past the testing branch (merge the change, then delete the branch). Order for risky changes:
+  tailscale-exit-01, then one host of each pair (dns-02, resolver-02), then the rest.
+- Status: comin's Prometheus exporter (`comin_deployment_info`, deployed commit and status) is scraped
+  by the cluster Prometheus, with an alert for a failed or stuck deployment. VPSs are scraped over
+  their WireGuard tunnels, as node-exporter is today. Desktops also get comin's desktop notifications.
+- The desktops move in the same change that introduces the comin module: `autoUpgrade` trait off,
+  comin on; `nixos/modules/autoupgrade.nix`, its trait and the docs that name it
+  (`docs/dependencies.md`, `docs/backup.md`, `docs/migration/inventory.md`) are updated in that PR.
+
+### Builds and the binary cache
+
+- comin evaluates and builds on each machine; it downloads whatever the cache already has. CI should
+  build every host's closure and push it to niks3, so machines mostly download.
+- Everything from nixpkgs comes from cache.nixos.org, which the VPSs reach over the internet like any
+  NixOS host. Only what this flake builds itself (dexd-technitium, Caddy with layer4, the system
+  closures) is in niks3, which is reachable from the internal network only ([cache](../cache.md)). The
+  VPSs need a path to it over WireGuard, or they build those few derivations themselves on top of
+  dependencies from cache.nixos.org.
+  Evaluating the flake on a small VPS also needs memory: measure it on the first VPS.
+- comin has no mode that skips local evaluation yet (upstream pull request
+  [#207](https://github.com/nlewo/comin/pull/207), unmerged when read).
+
+### Updates and review
+
+- Renovate's lock file maintenance moves nixpkgs for every machine at once and never automerges. Before
+  servers are in the flake, CI must build every host on a lock PR and post the per-host version diff
+  (`nvd diff` or `nix store diff-closures`), so a lock PR can be reviewed per package.
+- Fluxer's image is pinned in a `.nix` file with a `# renovate:` comment, read by a new regex custom
+  manager in `.renovaterc.json5`, and a package rule on `ghcr.io/fluxerapp/fluxer` with
+  `automerge: false` (home-ops holds it back by path today: `docker/fluxer/**`).
+- CI capacity: the `Flake check` job builds only the desktop today, one at a time on the `nix` runner
+  label. Building seven more hosts needs that capacity checked in home-ops.
+
+### Secrets
+
+- OpenBao stays the only place secrets live. Each host gets its own AppRole (one credential per host,
+  never shared). `services.vault-agent` authenticates with it and renders each service's files; the
+  service units start after the agent.
+- The AppRole role ID and secret ID are placed at install: nixos-anywhere `--extra-files` from a
+  tmpfs directory, as Ansible writes `/var/opt/doco-cd/openbao-approle` today. They never enter the
+  repository.
+- The OpenBao unseal server on dns-01 reads the break-glass vault: that bootstrap stays a step the
+  owner runs, documented with exact commands when dns-01 is converted. Until it is back, the NAS
+  OpenBao cannot unseal itself after a restart, so dns-01 is converted while the NAS stays up.
+
+### Installing
+
+- Local hosts (tailscale-exit-01, dns-01, dns-02): the owner boots the NixOS installer from USB; the
+  install follows [install](../migration/install.md) with each host's disko layout.
+- VPSs: nixos-anywhere from a workstation against the running Fedora IoT host. It kexecs into an
+  installer in memory, partitions with disko and installs the host's configuration; no ISO is booted.
+  RackNerd has no DHCP, so the static address is in the host configuration before the first boot.
+  Check first: each VPS's memory against the kexec installer's needs, and a disko layout that boots
+  on its BIOS and MBR disk (Fedora IoT boots it with GRUB today).
+
+### State to carry over
+
+Per host, copied off before the reinstall and restored before the host takes traffic:
+
+- dns-01/02: Technitium config and zones, Kea leases (a peer can also resync from its partner in
+  hot-standby); on dns-01 also the OpenBao unseal data.
+- resolvers: Technitium config, CrowdSec state, Gatus data.
+- public-edge: CrowdSec state, Gatus data, Caddy certificates.
+- fluxer: the Fluxer data volume (PostgreSQL inside the container), CrowdSec state, Caddy
+  certificates. The existing R2 backup is the second copy.
+- tailscale-exit-01: Tailscale's node state, so the node keeps its identity and approved routes.
+
+### home-ops side
+
+- Removing a `docker/<host>` directory makes doco-cd delete that running stack. A host's
+  `docker/<host>` and `ansible/<host>` are removed only after its NixOS replacement serves traffic,
+  in a home-ops PR that also updates every doc naming them.
+- The Prometheus scrape targets, Gatus checks, NetBox records and DNS names of each host stay; check
+  each one still answers after the cutover.
+
+## Status
+
+A box is ticked only when it was verified; the line says how.
+
+### Before any host
+
+- [ ] Kea in home-ops held to the stable series by a Renovate rule, and the running pair moved back
+  to it (a home-ops change, independent of this plan).
+- [ ] comin module added; both desktops switched from `autoUpgrade` to comin; each desktop's
+  deployment shows in comin's status and a merged change arrives without a reboot.
+- [ ] comin's exporter scraped by the cluster Prometheus, with an alert.
+- [ ] CI builds every host's closure and posts the per-host version diff on lock PRs.
+- [ ] dexd-technitium packaged in `pkgs/` and built.
+- [ ] Caddy with the layer4 module built with `withPlugins`.
+- [ ] Per-host AppRoles in OpenBao, and the vault-agent module rendering a test secret.
+- [ ] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR, a path to niks3.
+
+### Hosts, in order
+
+For each host: configuration in this flake, evaluated and built in CI; state copied off; install;
+state restored; every service checked (answers, scraped, its Gatus check green); home-ops
+`docker/<host>` and `ansible/<host>` removed in a PR.
+
+- [ ] tailscale-exit-01
+- [ ] resolver-02
+- [ ] resolver-01
+- [ ] dns-02
+- [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
+- [ ] public-edge
+- [ ] fluxer
+
+### After
+
+- [ ] home-ops docs no longer describe Ansible or doco-cd for these hosts; the NAS is the only
+  doco-cd host left.
+- [ ] This repository's README, `AGENTS.md` and `docs/README.md` describe servers as well as desktops.

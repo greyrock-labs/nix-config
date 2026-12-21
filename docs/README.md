@@ -17,6 +17,11 @@ flake. Start at [migration/README.md](migration/README.md).
 - [Install](migration/install.md): the disk layouts and the install commands, run by the owner or, on his request, by an agent over SSH.
 - [Package mapping](migration/packages.md): every package on the old install and where it goes here.
 
+## Servers
+
+The plan, status and decisions for moving the home-ops docker hosts onto NixOS in this flake, and
+every machine onto comin: [servers/README.md](servers/README.md).
+
 ## Maintenance
 
 - [Dependency updates](dependencies.md): what Renovate manages here and the automerge policy.
