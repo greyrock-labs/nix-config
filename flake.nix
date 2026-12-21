@@ -25,6 +25,12 @@
       url = "github:nix-community/lanzaboote/v1.2.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Pull deployment of main (nixos/modules/comin.nix); not in nixpkgs.
+    comin = {
+      url = "github:nlewo/comin/v0.15.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -50,6 +56,7 @@
             home-manager.nixosModules.home-manager
             inputs.disko.nixosModules.disko
             inputs.lanzaboote.nixosModules.lanzaboote
+            inputs.comin.nixosModules.default
             { networking.hostName = hostname; }
           ];
         };

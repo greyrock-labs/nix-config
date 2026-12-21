@@ -23,7 +23,7 @@ The owner runs these on the machine, in order (`<host>` is `todds-desktop` or `t
 the firmware (step 5), the machine boots as before.
 
 1. Create the keys, once, before the first rebuild with lanzaboote (the rebuild fails without them and leaves the
-   running system as it was; the hourly auto-apply fails the same way until they exist):
+   running system as it was; comin's automatic deploy fails the same way until they exist):
 
    ```fish
    sudo nix --extra-experimental-features 'nix-command flakes' run nixpkgs#sbctl -- create-keys

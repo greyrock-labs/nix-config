@@ -16,7 +16,7 @@
     ./onepassword.nix
     ./packages.nix
     ./services.nix
-    ./autoupgrade.nix
+    ./comin.nix
     ./backup.nix
     ./ssh.nix
     ./wakeonlan.nix

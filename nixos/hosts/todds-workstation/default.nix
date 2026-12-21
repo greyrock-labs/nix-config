@@ -17,7 +17,7 @@
     traits = {
       fingerprint = true;
       onePassword = true;
-      autoUpgrade = true;
+      comin = true;
       homeBackup = true;
       sshServer = true;
       wakeOnLan = true;

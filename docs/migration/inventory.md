@@ -120,7 +120,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | fingerprint | yes | yes | `fprintd`, PAM changes |
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
-| autoUpgrade | yes | yes | applies `main` hourly (`nixos/modules/autoupgrade.nix`) |
+| comin | yes | yes | comin pulls `main` and switches to it, never reboots (`nixos/modules/comin.nix`, [dependencies](../dependencies.md#how-changes-reach-a-machine)) |
 | sshServer | yes | yes | key-only SSH logins for the primary user with `nixos/keys/todd.pub` and the agent's `nixos/keys/tank.pub` (`nixos/modules/ssh.nix`) |
 | wakeOnLan | yes | yes | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |

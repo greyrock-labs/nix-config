@@ -4,7 +4,7 @@ The plan and the current status of replacing the desktop's CachyOS install with 
 flake, and of folding the user's dotfiles into it. Read this file first, then the pages it links.
 It is written so that any agent can continue the work: keep the status below true.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-21.
 
 ## Goal
 
@@ -137,7 +137,8 @@ A box is ticked only when it was verified; the line says how.
   its hourly `nixos-upgrade` last ended `Result=success`; the workstation's `hostname` is `todds-workstation`.
 - [x] Workstation host added (`nixos/hosts/todds-workstation`, [inventory](inventory.md#the-workstation)): Intel NUC,
   no NVIDIA (`mySystem.hardware.intel`: VA-API driver), traits `fingerprint`, `onePassword`,
-  `autoUpgrade`, `homeBackup`, `sshServer`, `wakeOnLan`, `firefoxAutostart`; Secure Boot off until after install.
+  `autoUpgrade` (since replaced by `comin`, [servers](../servers/README.md) step 1), `homeBackup`, `sshServer`, `wakeOnLan`,
+  `firefoxAutostart`; Secure Boot off until after install.
   Its home folder and the dotfiles were compared with what the flake covers (2026-12-20, over SSH): every installed
   application was already declared; Discord moved out of the gaming trait, which the workstation lacks; `pam-u2f`
   is not carried over (owner). `home-secrets-sync` now names the claude-sync path after the hostname (it read a

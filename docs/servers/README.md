@@ -101,9 +101,10 @@ Fedora greenboot health check are host configuration, written as modules.
 - Status: comin's Prometheus exporter (`comin_deployment_info`, deployed commit and status) is scraped
   by the cluster Prometheus, with an alert for a failed or stuck deployment. VPSs are scraped over
   their WireGuard tunnels, as node-exporter is today. Desktops also get comin's desktop notifications.
-- The desktops move in the same change that introduces the comin module: `autoUpgrade` trait off,
-  comin on; `nixos/modules/autoupgrade.nix`, its trait and the docs that name it
-  (`docs/dependencies.md`, `docs/backup.md`, `docs/migration/inventory.md`) are updated in that PR.
+- Module: `nixos/modules/comin.nix`, switched on by the `comin` trait; the comin NixOS module comes from the
+  `comin` flake input, pinned to a release tag (Renovate's Nix manager moves it). Desktop notifications are on
+  where Plasma is. The exporter listens on port 4243 with the firewall closed until it is scraped. The desktops
+  moved from the `autoUpgrade` trait (removed with `nixos/modules/autoupgrade.nix`) in the PR that added it.
 
 ### Builds and the binary cache
 

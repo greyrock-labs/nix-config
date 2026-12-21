@@ -15,7 +15,7 @@
       coolercontrol = lib.mkEnableOption "fan control (it87 driver and CoolerControl)";
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
-      autoUpgrade = lib.mkEnableOption "applying main of the repository hourly (switch, never reboot)";
+      comin = lib.mkEnableOption "comin: pulling main of the repository and switching to it (never reboots)";
       sshServer = lib.mkEnableOption "key-only SSH logins for the primary user";
       wakeOnLan = lib.mkEnableOption "waking from a magic packet on the wired network";
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";

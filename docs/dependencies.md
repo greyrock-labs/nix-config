@@ -8,7 +8,7 @@ the branch prefix `renovate-`, labels and the timezone.
 
 | Dependency | Where | How |
 | --- | --- | --- |
-| Flake inputs (nixpkgs, home-manager, plasma-manager, disko, lanzaboote) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
+| Flake inputs (nixpkgs, home-manager, plasma-manager, disko, lanzaboote, comin) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
@@ -25,12 +25,16 @@ CI, not on a machine.
 
 ## How changes reach a machine
 
-A host with the `autoUpgrade` trait (`nixos/modules/autoupgrade.nix`) runs `nixos-rebuild switch --refresh --flake
-git+https://git.greyrock.io/greyrock-labs/nix-config#<host>` hourly, so a merged pull request, including a Renovate one,
-is applied within the hour. It builds what `flake.lock` on `main` pins, mostly downloading it from the cache that CI
-fills, and never reboots: a new kernel or initrd takes effect at the next reboot. A failed run leaves the running system
-as it was. `systemctl start nixos-upgrade` applies at once; `journalctl -u nixos-upgrade` shows the last run.
-Branches and local checkouts are not applied; test those with `nixos-rebuild` by hand.
+A host with the `comin` trait (`nixos/modules/comin.nix`) runs [comin](https://github.com/nlewo/comin), which polls
+`main` of `https://git.greyrock.io/greyrock-labs/nix-config.git` every minute and switches to the host's configuration
+(`nixosConfigurations.<hostname>`) when it moves, so a merged pull request, including a Renovate one, is applied within
+minutes. It builds what `flake.lock` on `main` pins, mostly downloading it from the cache that CI fills, and never
+reboots: a new kernel or initrd takes effect at the next reboot, and `comin status` shows `Need to reboot: yes` until
+then. A failed build or switch leaves the running system as it was. `comin status` shows the deployed commit and the
+last deployment; `journalctl -u comin` shows the runs; a machine that was asleep or off catches up at its next poll.
+Each host also follows its own `testing-<hostname>` branch: a commit pushed there (on top of `main`) is applied to that
+machine only, with `switch-to-configuration test` (gone after a reboot), and the machine returns to `main` once `main`
+moves past it. Other branches and local checkouts are not applied; test those with `nixos-rebuild` by hand.
 
 ## Policy
 

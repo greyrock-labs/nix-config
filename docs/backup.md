@@ -60,8 +60,8 @@ every machine; `<s3 endpoint>` is the S3 service's HTTPS address.
    set m todds-workstation; set p kv/workstation/backup-$m; begin; echo RESTIC_REPOSITORY=(bao kv get -field=repository $p); echo RESTIC_PASSWORD=(bao kv get -field=password $p); echo AWS_ACCESS_KEY_ID=(bao kv get -field=aws_access_key_id $p); echo AWS_SECRET_ACCESS_KEY=(bao kv get -field=aws_secret_access_key $p); end | sudo install -D -m 600 -o root -g root /dev/stdin /etc/restic/home.env; sudo stat -c '%U %a %s' /etc/restic/home.env
    ```
 
-5. Apply the merged configuration (with the autoUpgrade trait it arrives within the hour; `sudo systemctl start
-   nixos-upgrade` applies it at once), then run the first backup instead of waiting for the timer, and follow it. It
+5. Apply the merged configuration (with the comin trait it arrives within minutes of the merge; `comin status` shows
+   the deployed commit), then run the first backup instead of waiting for the timer, and follow it. It
    creates the repository and uploads everything once, so it takes hours; later runs upload only changes:
 
    ```fish
