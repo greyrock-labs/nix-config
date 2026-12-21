@@ -118,8 +118,8 @@ the work up where the last one stopped. Servers are planned, not yet here: for t
 
 `nix` is not assumed on the machine an agent runs on. Evaluate and check the flake with
 `scripts/flake-check.sh` (evaluates every configuration, `nix flake check --no-build`) and
-`scripts/flake-build.sh [host...]` (builds the named hosts' system closures, every host when none is named;
-heavier). `scripts/flake-diff.sh [base-ref]` prints each host's package changes (`nvd diff`) between where the branch
+`scripts/flake-build.sh [host...]` (builds the named hosts' system closures; when none is named, every host and every package in the
+flake's `packages`; heavier). `scripts/flake-diff.sh [base-ref]` prints each host's package changes (`nvd diff`) between where the branch
 leaves `origin/main` and the working tree. All three run `nix` through
 `scripts/nix-in-container.sh` in a throwaway container (podman by default, `CONTAINER_ENGINE=docker`
 for docker), which installs nothing on the host. Stage new files
@@ -129,7 +129,7 @@ scripts are the one `Flake check` CI job (`scripts/ci-flake.sh`), which needs th
 daemon and room for the builds; the label and its limits are defined in the home-ops repository), runs one at a time (`concurrency`
 group `nix-builds`) and caps the build at 8 cores and 2 jobs (`NIX_BUILD_CORES`, `NIX_MAX_JOBS`). It evaluates unless the pull request changes only Markdown files (a docs-only pull request passes in seconds, without the container); when it changes `flake.nix`, `flake.lock`, `nixos/`, `pkgs/`, the
 build and cache scripts, or anything in the workflow file except comments, it then builds every host in
-`nixosConfigurations` too, and pushes them to the binary cache (`docs/cache.md`); the push credential is a Forgejo OIDC token,
+`nixosConfigurations` and every package in `packages` too, and pushes them to the binary cache (`docs/cache.md`); the push credential is a Forgejo OIDC token,
 never a stored secret. When the pull request also changes `flake.lock`, it runs `scripts/flake-diff.sh` and posts the
 result as one comment on the pull request, updated on every push (`scripts/closure-diff-comment.py`).
 

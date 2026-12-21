@@ -12,6 +12,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
+| dexd-technitium (`pkgs/dexd-technitium`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (Forgejo tags of `greyrock-labs/dexd-technitium`); the source hash and `vendorHash` are filled in by hand, as the file's comment says |
 
 Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs and Renovate cannot fill in a Nix hash, so a scheduled
 workflow keeps it current instead: `.forgejo/workflows/update-claude-desktop.yaml` runs
@@ -22,6 +23,13 @@ set to squash-merge once the Flake check has built it. It pushes and opens the p
 (`Doer.IsActions()` in `services/actions/notifier_helper.go`, checked in v17.0.4), so the required check would never
 run. The package's patches stop the build when the app's code no longer matches them, so an upstream change fails in
 CI, not on a machine.
+
+dexd-technitium (`pkgs/dexd-technitium`) is our own Go program, built from its Forgejo repository. Renovate opens a pull
+request that moves `version` to a new tag, but cannot compute the source hash or `vendorHash`, so the `Flake check`
+build of that pull request fails with a hash mismatch until someone fills them in (the log prints the new hash; the
+steps are in the package's comment). Its `go.mod` asks for the newest Go patch release, which nixpkgs often lacks
+yet; the package lowers the directive to the minor release at build time (`postPatch`), so only a new Go minor that
+nixpkgs does not have stops it.
 
 ## How changes reach a machine
 

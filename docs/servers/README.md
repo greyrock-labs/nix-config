@@ -71,7 +71,7 @@ options) and the images in home-ops `docker/<host>/`.
 | `dns-sync.py`, `kea-sync.py` | dns | systemd services with `python3` | scripts move from home-ops |
 | rclone backup | dns-01 | systemd timer with `rclone` | |
 | netboot.xyz | dns-01 | `services.atftpd` or `services.tftpd` | `netbootxyz-efi` lacks `netboot.xyz-snponly.efi`, which Kea hands out: fetch it in `pkgs/` or change Kea's `boot-file-name` |
-| dexd-technitium | dns, resolvers | our package in `pkgs/` (`buildGoModule`) | its `go.mod` asks for a newer Go patch than nixpkgs has: lower the directive in its repository or wait |
+| dexd-technitium | dns, resolvers | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)) |
 | Fluxer server | fluxer | `virtualisation.oci-containers` | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
 | doco-cd | all | not needed | comin deploys |
 
@@ -109,7 +109,8 @@ Fedora greenboot health check are host configuration, written as modules.
 ### Builds and the binary cache
 
 - comin evaluates and builds on each machine; it downloads whatever the cache already has. CI builds
-  every host's closure (every name in `nixosConfigurations`, so a new host needs no CI change) and pushes it to niks3,
+  every host's closure (every name in `nixosConfigurations`, so a new host needs no CI change) and every package in the
+  flake's `packages` (so dexd-technitium is cached before any host uses it) and pushes them to niks3,
   so machines mostly download ([cache](../cache.md)).
 - Everything from nixpkgs comes from cache.nixos.org, which the VPSs reach over the internet like any
   NixOS host. Only what this flake builds itself (dexd-technitium, Caddy with layer4, the system
@@ -194,13 +195,13 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 4: package dexd-technitium in `pkgs/` and build it in CI.** Write `pkgs/dexd-technitium/package.nix` with
-`buildGoModule` from its source repository (pinned to a release tag and hash, in a form Renovate can maintain), and
-expose it in the flake's `packages`. Its `go.mod` asks for a newer Go patch release than nixpkgs has (see "What runs
-where"): check that first against the locked nixpkgs (`nix eval` of the Go version) and pick the fix (lower the
-directive in its repository, or wait). The `Flake check` job builds only host closures, so either make it build the
-flake's `packages` too or wire the package into a host first; decide by what is cheaper to keep. Done when CI builds
-the package and pushes it to the cache.
+**Step 5: build Caddy with the layer4 module.** public-edge runs Caddy with `caddy-l4` today (home-ops
+`docker/public-edge/`: read its image or Dockerfile for the plugin and version it uses). Write it as a package in
+`pkgs/` with `pkgs.caddy.withPlugins` (`plugins` pinned to a released `caddy-l4` version, `hash` filled in from the
+first build), expose it in the flake's `packages` (CI then builds and caches it, as it does dexd-technitium), and
+make the version something Renovate can bump (a `# renovate:` comment the `pkgs/*/package.nix` regex manager in
+`.renovaterc.json5` reads, extended if the line does not match it). Check that the built binary lists the layer4
+module (`caddy list-modules`). Done when CI builds it and pushes it to the cache.
 
 ## Status
 
@@ -234,7 +235,14 @@ A box is ticked only when it was verified; the line says how.
   `nvd diff` per host against `47aeab1` (for example `firefox 162.0.1 -> 162.0`, `xwayland 26.1.0 -> 24.1.15` on
   both), so the job's automatic token may comment on a same-repository pull request. `scripts/flake-diff.sh HEAD~2` run
   locally (2 min 21 s) printed both hosts' diff against `ce5bfbb` (`comin-boot-entry` added by #100).
-- [ ] dexd-technitium packaged in `pkgs/` and built.
+- [x] dexd-technitium packaged in `pkgs/` and built. 2026-12-21, #106: `pkgs/dexd-technitium` builds v2.0.1 with
+  `buildGoModule`; the locked nixpkgs' Go is 1.27.4 (`nix eval` of `go.version`, also on nixpkgs `master`) and its
+  `go.mod` says `go 1.27.5`, so without the package's `postPatch` the build stops with `go.mod requires go >= 1.27.5
+  (running go 1.27.4; GOTOOLCHAIN=local)`. With it, all seven test packages pass (`ok` for `internal/config` through
+  `internal/source`), and the binary starts and reports its missing `TECHNITIUM_BASEURL`. `Flake check` run 8617
+  logged `packages: claude-desktop dexd-technitium xivlauncher-rb`, `built: …/1cccxhxs…-dexd-technitium-2.0.1` and
+  `Uploading 1cccxhxskwl4jkgln7qpkvxy4a5vs7h7-dexd-technitium-2.0.1 (10.2MB)`;
+  `https://niks3.greyrock.io/1cccxhxskwl4jkgln7qpkvxy4a5vs7h7.narinfo` answers 200.
 - [ ] Caddy with the layer4 module built with `withPlugins`.
 - [ ] Per-host AppRoles in OpenBao, and the vault-agent module rendering a test secret.
 - [ ] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR.

@@ -22,5 +22,14 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+=\"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"",
       ],
     },
+    {
+      description: "Version of a package in pkgs/*/package.nix after a `# renovate:` comment; the hashes are filled in by hand (the package's comment says how)",
+      customType: "regex",
+      managerFilePatterns: ["/^pkgs/[^/]+/package\\.nix$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\n\\s*version = \"(?<currentValue>[^\"]+)\";",
+      ],
+      extractVersionTemplate: "^v?(?<version>.+)$",
+    },
   ],
 }
