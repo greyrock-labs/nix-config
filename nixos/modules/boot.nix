@@ -12,7 +12,14 @@ in
     enable = lib.mkEnableOption "systemd-boot on UEFI";
     splash.enable = lib.mkEnableOption "the NixOS boot splash (Plymouth, the nixos-bgrt theme)";
     secureBoot.enable = lib.mkEnableOption "Secure Boot through lanzaboote, signed with the owner's keys in /var/lib/sbctl";
-    latestKernel.enable = lib.mkEnableOption "the newest mainline kernel (linuxPackages_latest) instead of the LTS default";
+    # Desktops follow the newest kernel for current drivers (the workstation's AX211 found no 6 GHz network on the
+    # LTS kernel); servers stay on the NixOS default LTS kernel.
+    latestKernel.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = config.mySystem.traits.desktop;
+      defaultText = lib.literalExpression "config.mySystem.traits.desktop";
+      description = "Whether to boot the newest mainline kernel (linuxPackages_latest) instead of the LTS default.";
+    };
   };
 
   config = lib.mkMerge [
@@ -23,7 +30,7 @@ in
       };
     })
 
-    # The NixOS default is the LTS kernel. A machine that needs a newer driver than the LTS carries opts in.
+    # The NixOS default is the LTS kernel; desktops opt out of it (see the option).
     (lib.mkIf cfg.latestKernel.enable {
       boot.kernelPackages = pkgs.linuxPackages_latest;
     })

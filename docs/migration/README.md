@@ -221,8 +221,9 @@ A box is ticked only when it was verified; the line says how.
   linux-firmware). The AP announces "Grey Rock" on 6 GHz channel 53 as 5c:83:6c:fb:0e:d0 (reduced neighbour report
   in its 5 GHz beacon, `iw dev wlo1 scan dump -u`), the card's regulatory domain is US with channels 1-233 enabled
   (`iw phy phy0 channels`), and a root `iw dev wlo1 scan freq 6215` (owner, same day) heard no 6 GHz BSS, so the fault
-  sits below NetworkManager. The workstation now boots `linuxPackages_latest` (`mySystem.boot.latestKernel`) to test
-  whether the LTS driver is the cause; not yet verified after a reboot.
+  sits below NetworkManager. Desktops (trait `desktop`) now boot `linuxPackages_latest`
+  (`mySystem.boot.latestKernel`, on by default for them; trait `server` keeps the LTS kernel), the same
+  7.3 series CachyOS ran; whether 6 GHz returns on it is not yet verified after a reboot.
 
 ## Parity check
 

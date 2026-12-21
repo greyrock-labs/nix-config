@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ config, lib, ... }:
 {
   # Options shared by every module. Feature modules add their own `mySystem.<area>.enable`.
   options.mySystem = {
@@ -10,6 +10,9 @@
 
     # What differs between machines. Modules test a trait, never the hostname.
     traits = {
+      # The machine's kind; exactly one is set. Desktops follow the newest kernel, servers the LTS one.
+      desktop = lib.mkEnableOption "a desktop: a machine someone sits at";
+      server = lib.mkEnableOption "a server: a headless machine";
       gaming = lib.mkEnableOption "the gaming stack and the FFXIV window rules";
       fingerprint = lib.mkEnableOption "fingerprint login for sudo and polkit";
       coolercontrol = lib.mkEnableOption "fan control (it87 driver and CoolerControl)";
@@ -22,4 +25,11 @@
       firefoxAutostart = lib.mkEnableOption "starting Firefox at login";
     };
   };
+
+  config.assertions = [
+    {
+      assertion = config.mySystem.traits.desktop != config.mySystem.traits.server;
+      message = "Set exactly one of mySystem.traits.desktop and mySystem.traits.server.";
+    }
+  ];
 }

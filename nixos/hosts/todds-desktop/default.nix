@@ -13,6 +13,7 @@
     hardware.nvidia.enable = true;
 
     traits = {
+      desktop = true;
       gaming = true;
       fingerprint = true;
       coolercontrol = true;
