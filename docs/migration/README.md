@@ -131,7 +131,7 @@ A box is ticked only when it was verified; the line says how.
   (`sudo nixos-rebuild switch --flake .#todds-desktop`); until then its hourly auto-apply fails, because it looks up
   `#desktop`, and leaves the running system as it was.
 - [x] Workstation host added (`nixos/hosts/todds-workstation`, [inventory](inventory.md#the-workstation)): Intel NUC,
-  no NVIDIA (`mySystem.hardware.intel`: VA-API driver, `intel-lpmd`), traits `fingerprint`, `onePassword`,
+  no NVIDIA (`mySystem.hardware.intel`: VA-API driver), traits `fingerprint`, `onePassword`,
   `autoUpgrade`, `homeBackup`, `sshServer`, `wakeOnLan`, `firefoxAutostart`; Secure Boot off until after install.
   Its home folder and the dotfiles were compared with what the flake covers (2026-12-20, over SSH): every installed
   application was already declared; Discord moved out of the gaming trait, which the workstation lacks; `pam-u2f`
@@ -148,7 +148,24 @@ A box is ticked only when it was verified; the line says how.
   (5.045 GiB stored) in 0:45; `check --read-data` read all 310 packs, `no errors were found`; `~/.config/fish` restored
   from the snapshot and `diff -r` against the live directory printed `RESTORE MATCH`. Run the backup line once more
   just before the wipe; a later snapshot needs no new check of the earlier data.
-- [ ] Workstation installed ([install](install.md)), data restored, Secure Boot on, first-boot checks.
+- [x] Workstation installed and its home folder restored (2026-12-21). Booted from the NixOS minimal ISO on USB, with
+  WiFi (the workstation has no cable where it stands), and installed by the agent over SSH as `nixos`, with the owner's
+  go after the disk check (the SN770's serial matched `disko.nix`, no other disk but the stick): disko exit 0, ext4
+  `nixos` on `/` and vfat on `/boot`; `nixos-install` printed `installation finished!` (1,822 paths from the cache,
+  94 from cache.nixos.org); the installer's WiFi profile was copied into `/mnt/etc/NetworkManager/system-connections`.
+  The first boot hung on the check of `/boot`: the FAT held thousands of out-of-range entries in clusters that belong
+  to no file, and `fsck.vfat -a`, which systemd runs at boot, never finished on them (the read-only and interactive
+  checks did). Cause not found. Fixed by booting once with `fsck.mode=skip`, reformatting the partition
+  (`mkfs.vfat -F 32`) and reinstalling the bootloader
+  (`NIXOS_INSTALL_BOOTLOADER=1 /run/current-system/bin/switch-to-configuration boot`); the next boots passed the check
+  by themselves (`17 files, 16256/1046526 clusters`). Restore: snapshot `d4379b3c` (taken on CachyOS just before the
+  install) restored by the agent as the user, without `sudo`, into a staging folder (157,819 files, 11.088 GiB, exit
+  0), copied over the home folder with Plasma logged out (`rsync -aHAX`, 134,512 files), home-manager activated again
+  (exit 0); the 47 `.pre-nix` files it made (all files the flake manages), the CachyOS autostart and menu entries and
+  the rootless podman store (its files had lost their sub-UID owners; `podman system reset`) were removed. After a
+  reboot: no failed system or user unit, no coredump, Nextcloud, Fluxer, Discord, Firefox and 1Password autostarted,
+  `vainfo` uses the `iHD` driver. Not done yet: `home-secrets-sync` and `mise install`, `/etc/restic/home.env` for
+  the daily backup, `fprintd-enroll`, the sudo approval key, Secure Boot ([install](install.md#4-after-the-first-boot)).
 - [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
   only the primary user, port 22 open in the firewall). Applied 2026-12-20, `sshd` active: the owner logged in to
   `todd@localhost` with his key (`KEY LOGIN OK`); without a key, with a key that is not authorized, and as `root` the

@@ -19,7 +19,7 @@ Gathered from the running workstation (CachyOS) on 2026-12-20 over SSH; its host
 
 | Part | Detail | Consequence |
 | --- | --- | --- |
-| Machine | Intel NUC 12 Pro (`NUC12WSKi7`), Core i7-1260P | `kvm-intel`, Intel microcode, `intel-lpmd` (enabled on CachyOS) |
+| Machine | Intel NUC 12 Pro (`NUC12WSKi7`), Core i7-1260P | `kvm-intel`, Intel microcode; not `intel-lpmd`: enabled on CachyOS, but it has no configuration for this CPU and exits |
 | GPU | Intel Iris Xe only (no NVIDIA) | `mySystem.hardware.intel`: VA-API (`intel-media-driver`), `vpl-gpu-rt`, 32-bit Mesa |
 | Network | Intel I225-V wired, AX211 WiFi and Bluetooth | NetworkManager; the WiFi profile lives in `/etc` on CachyOS, not in the home archive, so it is joined again after install |
 | Disk | one 1 TB WD_BLACK SN770, btrfs, 4 GB vfat `/boot` | wiped and reinstalled (`disko.nix`) |

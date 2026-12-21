@@ -9,7 +9,7 @@ let
 in
 {
   options.mySystem.hardware.intel.enable =
-    lib.mkEnableOption "Intel integrated graphics (media and Vulkan drivers) and Intel's low power mode daemon";
+    lib.mkEnableOption "Intel integrated graphics (media and Vulkan drivers)";
 
   config = lib.mkIf cfg.enable {
     hardware.graphics = {
@@ -23,8 +23,7 @@ in
       ];
     };
 
-    # Saves power when the machine is nearly idle by running on the power-efficient cores only (Intel's description:
-    # "optimizes active idle power"); enabled on the old install (intel_lpmd.service).
-    services.intel-lpmd.enable = true;
+    # No intel-lpmd: it ships configurations for newer Intel generations only and exits on Alder Lake (seen on the
+    # workstation, 2026-12-21: it looked for intel_lpmd_config_F6_M154.xml, found none and stopped).
   };
 }

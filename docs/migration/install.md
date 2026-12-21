@@ -146,7 +146,7 @@ machine boots the installer from the network again. Then `reboot`.
    sudo and polkit with the fingerprint; time servers from the DHCP lease (`timedatectl timesync-status`); a Plasma
    Wayland session. The desktop also: the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and resume;
    NVIDIA (`nvidia-smi`); FFXIV launches and logs in. The workstation also: VA-API on the Intel GPU (`vainfo`, from
-   `nix shell nixpkgs#libva-utils`, lists the `iHD` driver) and `systemctl status intel_lpmd`.
+   `nix shell nixpkgs#libva-utils`, lists the `iHD` driver).
 5. Secure Boot: the workstation is installed with it off (`boot.secureBoot.enable = false` in its host); turn it on as
    in [secure boot](secure-boot.md#turning-it-on), with `todds-workstation` in the rebuild, then set the option to
    `true` in a pull request.
