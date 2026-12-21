@@ -181,13 +181,18 @@ A box is ticked only when it was verified; the line says how.
   server answered `Permission denied (publickey)` and offered no password method. Login from another machine: the agent
   logged in to `todd@todds-desktop` from the workstation with tank's key (2026-12-21, after the hourly update applied
   `nixos/keys/tank.pub`, #67); before that update the same key was refused (`Permission denied (publickey)`).
-- [ ] sudo over SSH skips the fingerprint (`nixos/modules/security.nix`): a `pam_exec` check before `pam_fprintd` in
+- [x] sudo over SSH skips the fingerprint (`nixos/modules/security.nix`): a `pam_exec` check before `pam_fprintd` in
   the `sudo` stack exits 0 when sudo runs in a remote logind session, and `[success=1 default=ignore]` jumps over the
   fingerprint, leaving the SSH agent and the password; local terminals (under the user manager, in no session scope)
   keep it. Checked before applying (2026-12-21): the rendered stack is agent, check (order 11390), fingerprint,
   password; the script exits 1 in a local terminal on the workstation and 0 in an SSH session on the desktop
-  (`session-5.scope`, `Remote=yes`, `Service=sshd`). To tick: after the next update, `sudo -k; sudo true` over SSH
-  without agent forwarding asks for the password at once, and locally still asks for the finger.
+  (`session-5.scope`, `Remote=yes`, `Service=sshd`). Tested after the update (2026-12-21): over SSH on the desktop,
+  no agent, sudo asked for the password at once and opened a root session (journal: agent `Failed Authentication`,
+  then the command and `session opened` 5 s later, no fingerprint, no `pam_exec` failure, so the check exited 0);
+  locally on the workstation with `SSH_AUTH_SOCK` unset it asked for the finger and passed (journal: `pam_exec ...
+  failed: exit code 1`, then the command). With the agent available locally, 1Password approves first, as designed.
+  Before this change `pam_fprintd` already skipped the SSH session on the desktop (password asked at once before the
+  update reached it), so the check mostly makes that explicit; the report that started it came from CachyOS.
 - [x] Wake-on-LAN on the desktop (trait `wakeOnLan`, `nixos/modules/wakeonlan.nix`: NetworkManager's global
   `ethernet.wake-on-lan = 64`, magic packet). Before (2026-12-20) the card's wakeup read `disabled` and the wired
   profile's wake-on-lan was `default` with no global value. Applied 2026-12-20: after `nmcli device reapply`,
