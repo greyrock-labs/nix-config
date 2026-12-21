@@ -140,8 +140,14 @@ A box is ticked only when it was verified; the line says how.
   and the workstation's rendered sync script has `host_id=todds-workstation`; built on the desktop with `nix build`:
   the system closure, the home environment (ShellCheck of the sync script) and the disko script, which names only
   `/dev/disk/by-id/nvme-WD_BLACK_SN770_1TB_22472N801099`. Not booted yet.
-- [ ] Workstation backed up before its wipe, into its own restic bucket, `check --read-data` clean and a restore test
-  matching ([backup and restore](backup-and-restore.md#the-workstation)).
+- [x] Workstation backed up before its wipe, into its own restic bucket, `check --read-data` clean and a restore test
+  matching ([backup and restore](backup-and-restore.md#the-workstation)). The owner created the bucket
+  `restic-todds-workstation` and stored `kv/workstation/backup-todds-workstation` (version 1, the four keys; its S3
+  key differs from the desktop's by hash) on 2026-12-20, then ran on the workstation, still CachyOS, and showed the
+  output to the agent: repository `b19ac5d6` created; snapshot `815e9ad3` of 133,214 files, 11.248 GiB read
+  (5.045 GiB stored) in 0:45; `check --read-data` read all 310 packs, `no errors were found`; `~/.config/fish` restored
+  from the snapshot and `diff -r` against the live directory printed `RESTORE MATCH`. Run the backup line once more
+  just before the wipe; a later snapshot needs no new check of the earlier data.
 - [ ] Workstation installed ([install](install.md)), data restored, Secure Boot on, first-boot checks.
 - [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
   only the primary user, port 22 open in the firewall). Applied 2026-12-20, `sshd` active: the owner logged in to
