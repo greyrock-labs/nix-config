@@ -31,4 +31,19 @@ done
 sleep 10
 
 mkdir -p "$HOME/.cache/nvidia/ACT"
-__GL_SHADER_DISK_CACHE_PATH="$HOME/.cache/nvidia/ACT" "$PROTON_DIST_PATH/bin/wine64" "$(cat "$WINEPREFIX/.ACT_Location")/Advanced Combat Tracker.exe"
+__GL_SHADER_DISK_CACHE_PATH="$HOME/.cache/nvidia/ACT" "$PROTON_DIST_PATH/bin/wine64" "$(cat "$WINEPREFIX/.ACT_Location")/Advanced Combat Tracker.exe" &
+ACT_PID=$!
+
+# 3. Close ACT with the game. Once ACT has been attached to the game it hangs ("not responding") when closed, with the
+#    game running or not; it did on CachyOS too. When the game has been gone for 10 seconds (not just restarting), stop
+#    every Wine process left on the prefix: ACT, its overlay browser processes and the Wine server.
+while kill -0 "$ACT_PID" 2>/dev/null; do
+    if ! game_running; then
+        sleep 10
+        game_running && continue
+        "$PROTON_DIST_PATH/bin/wineserver" -k
+        break
+    fi
+    sleep 5
+done
+wait "$ACT_PID"

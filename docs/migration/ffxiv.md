@@ -13,6 +13,11 @@ The game is the one thing that must keep working through the migration.
 - Helper scripts (the owner's): `~/.local/share/ffxiv-tools` (environment, game and ACT launch
   scripts) and a checkout at `~/ffxiv-tools`, plus a desktop entry that starts the game and ACT
   together.
+- ACT hangs ("not responding") when closed once it has been attached to the game, with the game running or not; it did
+  on CachyOS as well, and it closes normally when started without the game. Wine's debugger got no usable stack from
+  it, so the cause is not known. `ffxiv-run-both.sh` works around it: when the game has been gone for 10 seconds it runs
+  `wineserver -k` on the prefix, which ends ACT, its overlay browser processes and the Wine server. A game restart within
+  those 10 seconds keeps ACT. Checked with stand-ins for the game and ACT; not yet in a real session.
 - Steam is installed but does not hold this game.
 - The launcher's settings include a previous restore backup (`ffxivConfig.before-restore-…`).
 
