@@ -181,9 +181,11 @@ A box is ticked only when it was verified; the line says how.
 - [ ] Wake-on-LAN on the desktop (trait `wakeOnLan`, `nixos/modules/wakeonlan.nix`: NetworkManager's global
   `ethernet.wake-on-lan = 64`, magic packet). Before (2026-12-20) the card's wakeup read `disabled` and the wired
   profile's wake-on-lan was `default` with no global value. Applied 2026-12-20: after `nmcli device reapply`,
-  `ethtool enp8s0` shows `Wake-on: g` (it supports `pumbg`; it was `d` before). Not tested yet: a magic packet from
-  another machine waking the desktop from suspend and from power-off; the firmware's wake-on-LAN setting is the
-  owner's to check.
+  `ethtool enp8s0` shows `Wake-on: g` (it supports `pumbg`; it was `d` before). From suspend, tested 2026-12-21: the
+  owner suspended the desktop (no ping reply), the agent sent a magic packet from the workstation to the subnet
+  broadcast (MAC from the address's NetBox record), the desktop answered ping about 16 s later and its journal shows
+  the resume (`openrgb-resume` ran after it). Not tested yet: waking from power-off, which also needs the firmware's
+  wake-on-LAN setting (the owner's to check).
 - [x] Scheduled `/home` backup to the NAS, one job per machine (issue 32): the desktop backs up daily with restic to its
   own S3 bucket ([backup](../backup.md), trait `homeBackup`). First run on todds-desktop (2026-12-20): repository
   created, snapshot `2764d48f` of 349,154 files, 207.666 GiB (158.653 GiB stored) in 12:52, `restic check
