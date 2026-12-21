@@ -74,6 +74,13 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   replaced a forwarded agent socket, and on a machine where 1Password is not running `pam_ssh_agent_auth` failed to
   connect and left sudo running as the user after the password (`unable to open /var/db/sudo: Permission denied`,
   `unable to allocate pty`), because its `authfd.c` returns without `seteuid(0)` when `connect()` fails.
+- `fish/conf.d/ssh-paste.fish` (new) and `ghostty/config.ghostty` `clipboard-read = allow` (new): fish's Ctrl+V
+  reads the clipboard of the machine fish runs on, so over SSH it pasted nothing. In an SSH login (`SSH_CONNECTION`
+  set) `fish_clipboard_paste` asks the terminal for its clipboard with OSC 52 instead (1 s timeout). Ghostty answers
+  only with `clipboard-read = allow`, which lets any program in any Ghostty session read the clipboard; the owner
+  chose that over Ghostty taking Ctrl+V itself, which would break Claude Code's image paste and Vim's Ctrl+V. Tested
+  in a pseudo-terminal: Ctrl+V in an interactive fish sent the query and pasted the reply (BEL and ESC `\`
+  terminated), no reply gives up after 1 s.
 - `mise/config.toml`: adds `all_compile = false`, so mise installs precompiled tools (they run through `nix-ld`)
   instead of compiling them, which fails without a C compiler.
 - `fish/functions/bao-login.fish`: the template set `BAO_ADDR` for itself only (`set -lx`); the variable is now set for

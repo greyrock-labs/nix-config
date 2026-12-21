@@ -19,6 +19,9 @@ auto-update-channel = stable
 clipboard-trim-trailing-spaces = true
 # Highlighting text copies it to the system clipboard too (default is primary selection only)
 copy-on-select = clipboard
+# Programs may read the clipboard without a prompt (OSC 52): fish's Ctrl+V over SSH asks Ghostty for it
+# (fish/conf.d/ssh-paste.fish). Any program in any Ghostty session can read it too; that is the accepted trade-off.
+clipboard-read = allow
 shell-integration = detect
 quit-after-last-window-closed = true
 window-new-tab-position = end
