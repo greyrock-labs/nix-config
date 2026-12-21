@@ -207,16 +207,18 @@ A box is ticked only when it was verified; the line says how.
   10.715 GiB (311.305 MiB newly stored) in 0:19; `forget` removed the same-day pre-install snapshot `d4379b3c` and
   kept `815e9ad3` and `af743a87`; the 1% check passed.
 - [x] Old dotfiles repository archived after the parity check is clean: the owner archived `greyrock-labs/dotfiles`
-  on Forgejo (2026-12-21); the API shows `archived: true`.
+  on Forgejo (2026-12-21); the API shows `archived: true`. Afterwards the agent removed the chezmoi checkout, config
+  and cache (`~/.local/share/chezmoi`, `~/.config/chezmoi`, `~/.cache/chezmoi`) on both machines, after checking that
+  each was clean and its commits were on Forgejo, and the flake dropped `chezmoi` and `scripts/home-parity.sh`.
 
 ## Parity check
 
-Done before the dotfiles repository is retired, from its checkout (`scripts/home-parity.sh`, see
-[home](home.md#parity-check)). List every file it manages
+Done on both machines before the dotfiles repository was retired, from its checkout (`scripts/home-parity.sh`, removed
+since, see [home](home.md#parity-check)). It listed every file the repository manages
 (`chezmoi managed --path-style=relative`; the list is not committed because it includes the
-names of key files), build the flake's home-manager output, and compare the file lists and the
-contents path by path. Every difference is either fixed or written down here with the reason.
-Files whose content is secret are compared by hash.
+names of key files), built the flake's home-manager output, and compared the file lists and the
+contents path by path. Every difference was either fixed or written down with the reason.
+Files whose content is secret were compared by hash.
 
 ## How to pick this up
 

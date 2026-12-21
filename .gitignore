@@ -1,5 +1,4 @@
 result
-.parity/
 result-*
 .direnv/
 *.qcow2

@@ -29,7 +29,6 @@
 
       # Development and operations
       ansible
-      chezmoi
       cilium-cli
       claude-code
       crun

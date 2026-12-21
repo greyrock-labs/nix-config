@@ -6,14 +6,10 @@ compare contents. Modules: `nixos/home/shell.nix` (shell and terminal tools) and
 
 ## Parity check
 
-From a checkout of the old dotfiles repository, with `chezmoi` on the PATH:
-
-```sh
-scripts/home-parity.sh            # desktop
-```
-
-It builds the flake's `home-files`, lists every file chezmoi manages and prints `NOT PORTED`, `DIFFERS`,
-`ONLY IN FLAKE` and a summary. Templates that read a secret are not rendered (rendering would call the secrets
+Done on both machines (results in the [status](README.md#status)); the dotfiles repository is archived, its
+checkouts and `chezmoi` are removed, and so is the script that ran the check, `scripts/home-parity.sh` (still in the git
+history). From a checkout of the old repository it built the flake's `home-files`, listed every file
+chezmoi managed and printed `NOT PORTED`, `DIFFERS`, `ONLY IN FLAKE` and a summary. Templates that read a secret are not rendered (rendering would call the secrets
 backend with the owner's login) and are compared by hand or by hash. `ONLY IN FLAKE` includes files
 home-manager writes itself (fish plugin snippets, generated completions, font and session files).
 
@@ -56,8 +52,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above. Every machine shares one tank
   path (the owner's decision, 2026-12-20; the per-machine path of the desktop was deleted). The script reads the
   AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
-- The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script lists them as
-  not ported; compare them by hash after a sync.
+- The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script listed them as
+  not ported; they were compared by hash after a sync.
 - `autostart/`: Nextcloud, Fluxer, Discord, 1Password (1Password trait) and Firefox (trait `firefoxAutostart`, the
   workstation's old autostart list had it) start from entries this
   configuration writes, named `nix-*.desktop`. The applications' own entries came over in the restore pointing at
