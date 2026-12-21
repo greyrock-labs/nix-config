@@ -168,7 +168,8 @@ A box is ticked only when it was verified; the line says how.
   --missing` empty; they start since nix-ld is on every machine, #65), `home-secrets-sync` wrote its eight files
   (owner's output), `/etc/restic/home.env` (root 600, four values) and `/etc/ssh/agent-auth-keys` (root 644) written,
   `fprintd-list` shows `left-index-finger` and `sudo` took it, `claude-sync status` works (this agent session moved
-  to the workstation through it). Not done yet: Secure Boot ([install](install.md#4-after-the-first-boot)).
+  to the workstation through it). Secure Boot on (2026-12-21, [secure boot](secure-boot.md), #68): `bootctl status` shows
+  `Secure Boot: enabled (user)`.
 - [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
   only the primary user, port 22 open in the firewall). Applied 2026-12-20, `sshd` active: the owner logged in to
   `todd@localhost` with his key (`KEY LOGIN OK`); without a key, with a key that is not authorized, and as `root` the

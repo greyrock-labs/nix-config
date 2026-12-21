@@ -11,6 +11,12 @@ generation's image signed (only the `kernel-*` file unsigned, as expected), `sbc
 `sbctl enroll-keys --microsoft`, and after switching it on `bootctl status` shows `Secure Boot: enabled (user)`.
 Not done yet: the Windows entry below.
 
+Done on the workstation (2026-12-21; it has no Windows, so the Windows section does not apply): keys created,
+`sbctl verify` after the rebuild showed `BOOTX64.EFI`, systemd-boot and the three generations' images signed (only the
+`kernel-*` file unsigned), `sbctl status` showed setup mode after the firmware's keys were cleared,
+`sbctl enroll-keys --microsoft` ran, and with Secure Boot switched on `bootctl status` shows `Secure Boot: enabled
+(user)`. Microsoft's keys are enrolled there too, for the option ROMs of network boot and Thunderbolt devices.
+
 ## Turning it on
 
 The owner runs these on the machine, in order (`<host>` is `todds-desktop` or `todds-workstation`). Each step is safe to stop after: until Secure Boot is switched on in
