@@ -178,14 +178,15 @@ A box is ticked only when it was verified; the line says how.
   server answered `Permission denied (publickey)` and offered no password method. Login from another machine: the agent
   logged in to `todd@todds-desktop` from the workstation with tank's key (2026-12-21, after the hourly update applied
   `nixos/keys/tank.pub`, #67); before that update the same key was refused (`Permission denied (publickey)`).
-- [ ] Wake-on-LAN on the desktop (trait `wakeOnLan`, `nixos/modules/wakeonlan.nix`: NetworkManager's global
+- [x] Wake-on-LAN on the desktop (trait `wakeOnLan`, `nixos/modules/wakeonlan.nix`: NetworkManager's global
   `ethernet.wake-on-lan = 64`, magic packet). Before (2026-12-20) the card's wakeup read `disabled` and the wired
   profile's wake-on-lan was `default` with no global value. Applied 2026-12-20: after `nmcli device reapply`,
   `ethtool enp8s0` shows `Wake-on: g` (it supports `pumbg`; it was `d` before). From suspend, tested 2026-12-21: the
   owner suspended the desktop (no ping reply), the agent sent a magic packet from the workstation to the subnet
   broadcast (MAC from the address's NetBox record), the desktop answered ping about 16 s later and its journal shows
-  the resume (`openrgb-resume` ran after it). Not tested yet: waking from power-off, which also needs the firmware's
-  wake-on-LAN setting (the owner's to check).
+  the resume (`openrgb-resume` ran after it). From power-off, tested the same day: the owner shut the desktop down
+  (no ping reply), the same packet booted it (ping after about 40 s; `journalctl --list-boots` shows the previous boot
+  ending at 11:37:37 and a new one starting at 11:38:41), so the firmware's wake-on-LAN setting is on.
 - [x] Scheduled `/home` backup to the NAS, one job per machine (issue 32): the desktop backs up daily with restic to its
   own S3 bucket ([backup](../backup.md), trait `homeBackup`). First run on todds-desktop (2026-12-20): repository
   created, snapshot `2764d48f` of 349,154 files, 207.666 GiB (158.653 GiB stored) in 12:52, `restic check
