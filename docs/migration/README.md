@@ -164,8 +164,11 @@ A box is ticked only when it was verified; the line says how.
   (exit 0); the 47 `.pre-nix` files it made (all files the flake manages), the CachyOS autostart and menu entries and
   the rootless podman store (its files had lost their sub-UID owners; `podman system reset`) were removed. After a
   reboot: no failed system or user unit, no coredump, Nextcloud, Fluxer, Discord, Firefox and 1Password autostarted,
-  `vainfo` uses the `iHD` driver. Not done yet: `home-secrets-sync` and `mise install`, `/etc/restic/home.env` for
-  the daily backup, `fprintd-enroll`, the sudo approval key, Secure Boot ([install](install.md#4-after-the-first-boot)).
+  `vainfo` uses the `iHD` driver. After the first boot (2026-12-21): `mise install` (all tools present, `mise ls
+  --missing` empty; they start since nix-ld is on every machine, #65), `home-secrets-sync` wrote its eight files
+  (owner's output), `/etc/restic/home.env` (root 600, four values) and `/etc/ssh/agent-auth-keys` (root 644) written,
+  `fprintd-list` shows `left-index-finger` and `sudo` took it, `claude-sync status` works (this agent session moved
+  to the workstation through it). Not done yet: Secure Boot ([install](install.md#4-after-the-first-boot)).
 - [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
   only the primary user, port 22 open in the firewall). Applied 2026-12-20, `sshd` active: the owner logged in to
   `todd@localhost` with his key (`KEY LOGIN OK`); without a key, with a key that is not authorized, and as `root` the
@@ -181,8 +184,11 @@ A box is ticked only when it was verified; the line says how.
   own S3 bucket ([backup](../backup.md), trait `homeBackup`). First run on todds-desktop (2026-12-20): repository
   created, snapshot `2764d48f` of 349,154 files, 207.666 GiB (158.653 GiB stored) in 12:52, `restic check
   --read-data-subset=1%` reported `no errors were found`, unit `Result=success`. Restore test: `~/.config/fish` restored
-  from the snapshot and `diff -r` against the live directory found no difference. The workstation gets its own job when
-  its host is added.
+  from the snapshot and `diff -r` against the live directory found no difference. The workstation backs up to
+  `restic-todds-workstation`, the repository its pre-wipe snapshots went to: first run from NixOS (2026-12-21, started
+  by the owner, output shown to the agent) every step `status=0/SUCCESS`, snapshot `af743a87` of 130,159 files,
+  10.715 GiB (311.305 MiB newly stored) in 0:19; `forget` removed the same-day pre-install snapshot `d4379b3c` and
+  kept `815e9ad3` and `af743a87`; the 1% check passed.
 - [ ] Old dotfiles repository archived after the parity check is clean.
 
 ## Parity check
