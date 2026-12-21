@@ -44,6 +44,9 @@ in
       boot.lanzaboote = {
         enable = true;
         pkiBundle = "/var/lib/sbctl";
+        # comin adds a generation to the system profile for every deployment (nixos/modules/comin.nix); without a
+        # limit their signed images would fill the 4G ESP.
+        configurationLimit = 10;
       };
       environment.systemPackages = [ pkgs.sbctl ];
     })

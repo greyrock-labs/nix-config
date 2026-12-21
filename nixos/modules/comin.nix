@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # The cluster Prometheus scrapes comin's exporter (home-ops
   # kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml). Its scrapes leave from the
@@ -9,6 +14,23 @@ let
     "10.1.20.33"
   ];
   exporterPort = config.services.comin.exporter.port;
+
+  # comin records a switch in its own profile, /nix/var/nix/profiles/system-profiles/comin (hard-coded in comin),
+  # while lanzaboote makes boot entries only from /nix/var/nix/profiles/system-*-link, so with Secure Boot a reboot
+  # went back to the last generation built by hand. After a deployment from main that switched the running system to
+  # what comin's profile points at, this sets the system profile to it too and installs the boot entries again, so the
+  # deployed system is the default at the next boot. A testing-branch deployment (`test`, profile untouched), a failed
+  # one, or one already in the system profile does nothing. comin passes no out path to the hook, hence the links.
+  bootEntry = pkgs.writeShellScript "comin-boot-entry" ''
+    set -eu
+    [ "''${COMIN_STATUS:-}" != failed ] || exit 0
+    [ "''${COMIN_GIT_REF:-}" = origin/main ] || exit 0
+    out=$(${pkgs.coreutils}/bin/readlink -f /nix/var/nix/profiles/system-profiles/comin)
+    [ "$out" = "$(${pkgs.coreutils}/bin/readlink -f /run/current-system)" ] || exit 0
+    [ "$out" != "$(${pkgs.coreutils}/bin/readlink -f /nix/var/nix/profiles/system)" ] || exit 0
+    ${config.nix.package}/bin/nix-env --profile /nix/var/nix/profiles/system --set "$out"
+    "$out/bin/switch-to-configuration" boot
+  '';
 in
 {
   # The comin NixOS module itself comes from the comin flake input (flake.nix, mkHost).
@@ -31,6 +53,7 @@ in
           branches.main.name = "main";
         }
       ];
+      postDeploymentCommand = bootEntry;
       # Desktop notifications of each deployment, on machines with a graphical session.
       desktop.enable = config.mySystem.desktop.plasma.enable;
       # The exporter listens on every interface on port 4243 (comin's defaults); `exporter.openFirewall` stays

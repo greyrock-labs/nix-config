@@ -224,6 +224,12 @@ A box is ticked only when it was verified; the line says how.
   sits below NetworkManager. Desktops (trait `desktop`) now boot `linuxPackages_latest`
   (`mySystem.boot.latestKernel`, on by default for them; trait `server` keeps the LTS kernel), the same
   7.3 series CachyOS ran; whether 6 GHz returns on it is not yet verified after a reboot.
+- [ ] comin deployments boot after a reboot. With lanzaboote, comin's switches never reached the boot menu (comin's
+  own profile `system-profiles/comin` versus lanzaboote's `system-*-link`): on 2026-12-21 the workstation rebooted
+  into 6.18.68 although comin had deployed 7.3.9 (`comin-3-link`; system profile still at `system-11`). comin's
+  post-deployment hook now copies a switch from `main` into the system profile and installs the boot entries
+  (`nixos/modules/comin.nix`); it takes effect from the deployment after the one that installs it. Not yet verified:
+  after the next merge the system profile should point at comin's deployment and a reboot should run it.
 
 ## Parity check
 

@@ -30,7 +30,11 @@ A host with the `comin` trait (`nixos/modules/comin.nix`) runs [comin](https://g
 (`nixosConfigurations.<hostname>`) when it moves, so a merged pull request, including a Renovate one, is applied within
 minutes. It builds what `flake.lock` on `main` pins, mostly downloading it from the cache that CI fills, and never
 reboots: a new kernel or initrd takes effect at the next reboot, and `comin status` shows `Need to reboot: yes` until
-then. A failed build or switch leaves the running system as it was. `comin status` shows the deployed commit and the
+then. After a switch from `main`, comin's post-deployment hook also sets `/nix/var/nix/profiles/system` to the
+deployed system and runs its `switch-to-configuration boot`, because comin keeps its own profile
+(`system-profiles/comin`) and lanzaboote makes boot entries only from the system profile: without the hook a reboot
+started the last generation built by hand (seen 2026-12-21: comin had deployed kernel 7.3.9, the reboot came up on
+6.18.68). The boot menu keeps the newest 10 generations. A failed build or switch leaves the running system as it was. `comin status` shows the deployed commit and the
 last deployment; `journalctl -u comin` shows the runs; a machine that was asleep or off catches up at its next poll.
 Each host also follows its own `testing-<hostname>` branch: a commit pushed there (on top of `main`) is applied to that
 machine only, with `switch-to-configuration test` (gone after a reboot), and the machine returns to `main` once `main`
