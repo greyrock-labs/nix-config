@@ -19,8 +19,10 @@ engine="${CONTAINER_ENGINE:-podman}"
 
 # The arguments reach the container as "$@" of the inner shell, so nothing is re-parsed.
 # Forgejo Actions OIDC variables (set only in a job with `enable-openid-connect: true`) reach the container
-# so scripts/niks3-oidc-token.sh can mint the cache push token; `-e NAME` forwards a variable only if set.
+# so scripts/niks3-oidc-token.sh can mint the cache push token; NIX_BUILD_CORES and NIX_MAX_JOBS reach it for the
+# builds scripts/closure-diff.sh runs inside. `-e NAME` forwards a variable only if set.
 cid="$("$engine" create -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e NIKS3_SERVER_URL \
+  -e NIX_BUILD_CORES -e NIX_MAX_JOBS \
   -e NIX_CONFIG -v nix-store:/nix -v nix-cache:/root/.cache -w /src "$NIX_IMAGE" sh -c '
   git config --global --add safe.directory /src
   exec nix --extra-experimental-features "nix-command flakes" "$@"' sh "$@")"

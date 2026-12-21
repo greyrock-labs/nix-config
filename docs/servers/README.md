@@ -108,8 +108,9 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Builds and the binary cache
 
-- comin evaluates and builds on each machine; it downloads whatever the cache already has. CI should
-  build every host's closure and push it to niks3, so machines mostly download.
+- comin evaluates and builds on each machine; it downloads whatever the cache already has. CI builds
+  every host's closure (every name in `nixosConfigurations`, so a new host needs no CI change) and pushes it to niks3,
+  so machines mostly download ([cache](../cache.md)).
 - Everything from nixpkgs comes from cache.nixos.org, which the VPSs reach over the internet like any
   NixOS host. Only what this flake builds itself (dexd-technitium, Caddy with layer4, the system
   closures) is in niks3, which is reachable from the internal network only ([cache](../cache.md)). The
@@ -124,14 +125,20 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Updates and review
 
-- Renovate's lock file maintenance moves nixpkgs for every machine at once and never automerges. Before
-  servers are in the flake, CI must build every host on a lock PR and post the per-host version diff
-  (`nvd diff` or `nix store diff-closures`), so a lock PR can be reviewed per package.
+- Renovate's lock file maintenance moves nixpkgs for every machine at once and never automerges. On a pull
+  request that changes `flake.lock`, CI builds every host and posts one comment with each host's `nvd diff` against
+  where the branch leaves `main` (`scripts/flake-diff.sh`, `scripts/closure-diff-comment.py`), updated on every push,
+  so a lock PR can be reviewed per host and package.
 - Fluxer's image is pinned in a `.nix` file with a `# renovate:` comment, read by a new regex custom
   manager in `.renovaterc.json5`, and a package rule on `ghcr.io/fluxerapp/fluxer` with
   `automerge: false` (home-ops holds it back by path today: `docker/fluxer/**`).
-- CI capacity: the `Flake check` job builds only the desktop today, one at a time on the `nix` runner
-  label. Building seven more hosts needs that capacity checked in home-ops.
+- CI capacity: the `Flake check` job builds every host in one job, one job at a time on the `nix` runner label
+  (home-ops `kubernetes/apps/forgejo-runner`: the Docker sidecar is limited to 12 CPUs and 40 GiB, the store is one
+  persistent 120 GiB claim on `k8s-02`). Checked 2026-12-21 before adding the workstation: the claim's 7-day peak
+  use was 41 GiB (`kubelet_volume_stats_used_bytes`), the job's runs that built the desktop with a warm store took 28 to
+  83 s (`fjo run list`, PRs #94 to #100). Servers share nixpkgs with the desktops and have no desktop
+  environment, so each is expected to add little; measure as they are added. Look
+  again if a job nears its 90-minute timeout or the claim fills past `max-free`.
 
 ### Secrets
 
@@ -187,13 +194,13 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 3: CI builds every host's closure and posts the per-host version diff on lock PRs.** Today the `Flake check`
-job (`.forgejo/workflows/flake-check.yaml`, `scripts/ci-flake.sh`) builds only `todds-desktop`, one run at a time on
-the `nix` runner label, and pushes it to the cache. Make it build every configuration in `nixosConfigurations` (both
-desktops now, each server as it is added) and push each to the cache, and on Renovate's lock file PRs post a comment
-with each host's package changes against `main` (`nvd diff` or `nix store diff-closures`), so a lock PR can be reviewed
-per host and package. Check the `nix` label's capacity (defined in home-ops) before adding a build. Done when a lock
-PR (or a test PR that changes `flake.lock`) shows the per-host diff comment and CI built every host.
+**Step 4: package dexd-technitium in `pkgs/` and build it in CI.** Write `pkgs/dexd-technitium/package.nix` with
+`buildGoModule` from its source repository (pinned to a release tag and hash, in a form Renovate can maintain), and
+expose it in the flake's `packages`. Its `go.mod` asks for a newer Go patch release than nixpkgs has (see "What runs
+where"): check that first against the locked nixpkgs (`nix eval` of the Go version) and pick the fix (lower the
+directive in its repository, or wait). The `Flake check` job builds only host closures, so either make it build the
+flake's `packages` too or wire the package into a host first; decide by what is cheaper to keep. Done when CI builds
+the package and pushes it to the cache.
 
 ## Status
 
@@ -219,7 +226,14 @@ A box is ticked only when it was verified; the line says how.
   `todds-workstation.internal.greyrock.io:4243`, `comin_deployment_info` shows `status="done"` at `f3d2bb2…` on both,
   `/api/v1/rules` lists `CominDeploymentFailed` with health `ok`, state `inactive`; silence-operator logged
   `Successfully synced silence with Alertmanager` for `comin-target-down`.
-- [ ] CI builds every host's closure and posts the per-host version diff on lock PRs.
+- [x] CI builds every host's closure and posts the per-host version diff on lock PRs. 2026-12-21, #103: the `Flake
+  check` job on #103 (run 8609) logged `hosts: todds-desktop todds-workstation`, built both system closures and pushed
+  them (`Uploading 56 paths … (2654 already cached)`, the workstation's system among them). Test PR #104 (#103 plus
+  `flake.lock` with nixpkgs one nixos-unstable channel step back, `23bf328` → `0e38b80`; closed, not merged) built
+  both hosts on the older nixpkgs (run 8611, 4 min 45 s) and posted comment 16987 as `forgejo-actions` with a
+  `nvd diff` per host against `47aeab1` (for example `firefox 162.0.1 -> 162.0`, `xwayland 26.1.0 -> 24.1.15` on
+  both), so the job's automatic token may comment on a same-repository pull request. `scripts/flake-diff.sh HEAD~2` run
+  locally (2 min 21 s) printed both hosts' diff against `ce5bfbb` (`comin-boot-entry` added by #100).
 - [ ] dexd-technitium packaged in `pkgs/` and built.
 - [ ] Caddy with the layer4 module built with `withPlugins`.
 - [ ] Per-host AppRoles in OpenBao, and the vault-agent module rendering a test secret.

@@ -48,12 +48,13 @@ moves past it. Other branches and local checkouts are not applied; test those wi
 - All flake inputs go into one pull request (`.renovate/groups.json5`): each one rewrites
   `flake.lock`, so separate pull requests would conflict.
 - Flake input and lock file updates never automerge (`.renovate/autoMerge.json5`). The `Flake check` CI
-  job evaluates the configuration and, because `flake.lock` changed, builds the desktop; it does not boot it, so
-  the owner reviews these and decides. Other updates follow the shared preset (automerge once CI passes).
+  job evaluates the configuration and, because `flake.lock` changed, builds every host and comments on the pull
+  request with each host's package changes against `main` (`nvd diff`, one comment updated on each push); it does not
+  boot them, so the owner reviews these and decides. Other updates follow the shared preset (automerge once CI passes).
 - The `Docs check` job skips Renovate branches: a version bump documents nothing.
 
 ## Checking an update locally
 
 Run `scripts/flake-check.sh` on the Renovate branch (see [AGENTS.md](../AGENTS.md#validation)). To see
-what an input update changes in the built system, build the configuration on a machine with Nix and
-compare it with `nvd diff`.
+what an input update changes in the built systems, run `scripts/flake-diff.sh` on the branch: it builds every host
+before and after (mostly from the caches) and prints the same per-host `nvd diff` CI posts.

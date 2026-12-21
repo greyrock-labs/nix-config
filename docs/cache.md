@@ -18,8 +18,9 @@ from it before building anything themselves.
   `fallback = true`. If the server is unreachable Nix gives up on it after the connect timeout
   (observed: 15 s, then the cache is skipped for a minute) and uses its other caches; `fallback` makes a download that fails midway build locally
   instead of failing the build.
-- CI: the `Flake check` job (`.forgejo/workflows/flake-check.yaml`, which runs `scripts/ci-flake.sh`) builds the desktop's system
-  closure with the cache as an extra substituter when a pull request changes what the build reads, then pushes the result.
+- CI: the `Flake check` job (`.forgejo/workflows/flake-check.yaml`, which runs `scripts/ci-flake.sh`) builds every host's
+  system closure (every name in `nixosConfigurations`, in one `nix build`) with the cache as an extra substituter when a
+  pull request changes what the build reads, then pushes them all, so each machine's comin mostly downloads.
   `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on the `nix` runner
   label (defined in the home-ops repository), one at a time, capped at 8 cores and 2 parallel builds. The label keeps Docker's data, and with it the
   `nix-store` and `nix-cache` volumes, on one persistent claim (home-ops `forgejo-runner` README), so a job fetches and
@@ -50,6 +51,6 @@ The script logs the token's non-secret claims (`iss`, `aud`, `sub`, `repository`
 
 ## Running it locally
 
-`scripts/flake-build.sh [host]` builds without pushing (a local shell has no OIDC token). The
+`scripts/flake-build.sh [host...]` (every host when none is named) builds without pushing (a local shell has no OIDC token). The
 `nix-store` volume used by `scripts/nix-in-container.sh` keeps downloads between runs, and the `nix-cache` volume keeps
 Nix's git cache, so flake inputs are unpacked once.

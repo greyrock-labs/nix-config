@@ -9,7 +9,7 @@ on:
     branches:
       - main
 
-# One Nix job at a time across the repository: the `nix` runner label is sized for one desktop build, so queued runs
+# One Nix job at a time across the repository: the `nix` runner label is sized for one build job, so queued runs
 # wait instead of piling up. Runs are queued, not cancelled, so a push that supersedes
 # an earlier one still runs the earlier one first.
 concurrency:
@@ -19,10 +19,10 @@ concurrency:
 jobs:
   flake-check:
     # This job name is the required status check on main. It always runs; it evaluates unless only Markdown changed,
-    # and also builds the desktop and pushes it to the cache when the pull request changes what the build reads
-    # (scripts/ci-flake.sh).
+    # builds every host and pushes them to the cache when the pull request changes what the builds read, and when it
+    # changes flake.lock posts each host's package changes on the pull request (scripts/ci-flake.sh).
     name: Flake evaluates
-    # The `nix` runner label has a Docker daemon and the volume, memory and CPU a desktop build needs. It is defined
+    # The `nix` runner label has a Docker daemon and the volume, memory and CPU the builds need. It is defined
     # with the runner in the home-ops repository, which also documents its limits.
     runs-on: nix
     timeout-minutes: 90
@@ -48,4 +48,19 @@ jobs:
           NIX_CONFIG: |
             min-free = 20G
             max-free = 40G
+          # Written only when the pull request changes flake.lock (scripts/flake-diff.sh).
+          CLOSURE_DIFF_OUT: /tmp/closure-diff.md
         run: scripts/ci-flake.sh
+
+      - name: Post the package changes per host
+        env:
+          FORGEJO_API: ${{ forgejo.server_url }}/api/v1
+          FORGEJO_REPOSITORY: ${{ forgejo.repository }}
+          PR_NUMBER: ${{ forgejo.event.pull_request.number }}
+          FORGEJO_TOKEN: ${{ forgejo.token }}
+        run: |
+          if [ -s /tmp/closure-diff.md ]; then
+            python3 scripts/closure-diff-comment.py /tmp/closure-diff.md
+          else
+            echo "flake.lock unchanged: no package diff to post."
+          fi
