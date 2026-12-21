@@ -14,7 +14,7 @@ Last updated: 2026-12-20.
   desktop and the user environment. The separate dotfiles repository is retired once the flake
   reproduces it (parity check below).
 - A second machine, the workstation, is almost identical to the desktop; differences are host
-  traits (see [inventory](inventory.md#host-traits)). There are no servers in this repository.
+  traits (see [inventory](inventory.md#host-traits)).
 - The FFXIV install must keep working ([ffxiv](ffxiv.md)).
 
 ## Pages
