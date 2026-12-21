@@ -13,6 +13,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
 | dexd-technitium (`pkgs/dexd-technitium`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (Forgejo tags of `greyrock-labs/dexd-technitium`); the source hash and `vendorHash` are filled in by hand, as the file's comment says |
+| The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `mholt/caddy-l4`); `hash` is filled in by hand, as the file's comment says |
 
 Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs and Renovate cannot fill in a Nix hash, so a scheduled
 workflow keeps it current instead: `.forgejo/workflows/update-claude-desktop.yaml` runs
@@ -30,6 +31,11 @@ build of that pull request fails with a hash mismatch until someone fills them i
 steps are in the package's comment). Its `go.mod` asks for the newest Go patch release, which nixpkgs often lacks
 yet; the package lowers the directive to the minor release at build time (`postPatch`), so only a new Go minor that
 nixpkgs does not have stops it.
+
+Caddy with layer4 (`pkgs/caddy-l4`) is nixpkgs' `caddy` built with `caddy.withPlugins` and the `caddy-l4` plugin pinned to a
+release. Its one `hash` covers the vendored source of Caddy and the plugin together, so it changes when Renovate moves
+the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release: either pull request's
+`Flake check` build fails with a hash mismatch at this package until someone puts the printed hash in `package.nix`.
 
 ## How changes reach a machine
 

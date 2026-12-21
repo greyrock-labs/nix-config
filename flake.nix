@@ -74,6 +74,7 @@
         in
         {
           claude-desktop = pkgs.callPackage ./pkgs/claude-desktop/package.nix { };
+          caddy-l4 = pkgs.callPackage ./pkgs/caddy-l4/package.nix { };
           dexd-technitium = pkgs.callPackage ./pkgs/dexd-technitium/package.nix { };
           xivlauncher-rb = pkgs.callPackage ./pkgs/xivlauncher-rb/package.nix { };
         };

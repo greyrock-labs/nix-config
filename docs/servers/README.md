@@ -59,7 +59,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` | stable series (decision above) |
 | Traefik | dns, resolvers | `services.traefik` | |
 | Caddy | fluxer | `services.caddy` | |
-| Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs.caddy.withPlugins` | needs a pinned plugin version and hash; not built yet |
+| Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops runs builds `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
 | crowdsec-firewall-bouncer | same | `services.crowdsec-firewall-bouncer` | |
 | Gatus | resolvers, public-edge | `services.gatus` | |
@@ -85,7 +85,7 @@ Fedora greenboot health check are host configuration, written as modules.
 - `nixos/hosts/<host>/`: hardware, disks (disko), addresses, and the list of enabled features.
 - `nixos/modules/`: one module per service or feature, switched on by host traits. dns-01/02 and
   resolver-01/02 share their modules and differ only in values.
-- `pkgs/`: dexd-technitium and anything else nixpkgs lacks.
+- `pkgs/`: dexd-technitium, Caddy with layer4 and anything else nixpkgs lacks.
 
 ### Deployment: comin
 
@@ -195,13 +195,16 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 5: build Caddy with the layer4 module.** public-edge runs Caddy with `caddy-l4` today (home-ops
-`docker/public-edge/`: read its image or Dockerfile for the plugin and version it uses). Write it as a package in
-`pkgs/` with `pkgs.caddy.withPlugins` (`plugins` pinned to a released `caddy-l4` version, `hash` filled in from the
-first build), expose it in the flake's `packages` (CI then builds and caches it, as it does dexd-technitium), and
-make the version something Renovate can bump (a `# renovate:` comment the `pkgs/*/package.nix` regex manager in
-`.renovaterc.json5` reads, extended if the line does not match it). Check that the built binary lists the layer4
-module (`caddy list-modules`). Done when CI builds it and pushes it to the cache.
+**Step 6: per-host AppRoles and the vault-agent module.** Write `nixos/modules/vault-agent.nix`, switched on by a host
+trait: `services.vault-agent` with the `openbao` package, AppRole auto-auth from a root-only role ID and secret ID file
+placed at install (never in the repository; design under "Secrets" above), and templates that render each service's
+files before its unit starts. First read home-ops `.agents/instructions/openbao.instructions.md` (what the agent's
+policy may create, and what the owner must) and how home-ops gives each doco-cd host its AppRole today
+(`ansible/`, `/var/opt/doco-cd/openbao-approle`), and name the seven server AppRoles and their policies the same way,
+one per host. Prove the module on a NixOS machine that exists, `todds-workstation.internal.greyrock.io`, with an AppRole
+minted for that test only and a test secret path, rendering a file whose hash matches the stored value; remove the test
+AppRole and path afterwards. Done when the module is merged, the test render is verified and the server AppRoles exist
+(or the owner has the exact commands to create them, if the agent's policy cannot).
 
 ## Status
 
@@ -243,7 +246,15 @@ A box is ticked only when it was verified; the line says how.
   logged `packages: claude-desktop dexd-technitium xivlauncher-rb`, `built: …/1cccxhxs…-dexd-technitium-2.0.1` and
   `Uploading 1cccxhxskwl4jkgln7qpkvxy4a5vs7h7-dexd-technitium-2.0.1 (10.2MB)`;
   `https://niks3.greyrock.io/1cccxhxskwl4jkgln7qpkvxy4a5vs7h7.narinfo` answers 200.
-- [ ] Caddy with the layer4 module built with `withPlugins`.
+- [x] Caddy with the layer4 module built with `withPlugins`. 2026-12-21, #107: `pkgs/caddy-l4` is nixpkgs' Caddy 2.11.9
+  (the release home-ops runs, `ghcr.io/bjw-s-labs/caddy-l4:2.11.9`, whose Dockerfile builds `caddy-l4` unpinned) with
+  `caddy-l4` v0.1.3, the newest tag. `scripts/nix-in-container.sh shell .#packages.x86_64-linux.caddy-l4 -c caddy
+  list-modules --versions --skip-standard` listed 44 non-standard modules, all `layer4…` and `caddy.listeners.layer4` at
+  v0.1.3 (among them `layer4.handlers.proxy`, `layer4.matchers.tls` and `layer4.matchers.http`, which public-edge's
+  Caddyfile uses); `caddy version` printed `v2.11.9`. `Flake check` run 8624 logged `packages: caddy-l4 claude-desktop
+  dexd-technitium xivlauncher-rb`, `built: /nix/store/q1k836cql17vf76ssvx2p85m84ldkg08-caddy-2.11.9` and `Uploading
+  q1k836cql17vf76ssvx2p85m84ldkg08-caddy-2.11.9 (49.6MB)`; `https://niks3.greyrock.io/q1k836cql17vf76ssvx2p85m84ldkg08.narinfo`
+  answers 200.
 - [ ] Per-host AppRoles in OpenBao, and the vault-agent module rendering a test secret.
 - [ ] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR.
 - [ ] office-gw forward rule from each VPS tunnel to niks3, and the internal name resolving on the VPSs.
