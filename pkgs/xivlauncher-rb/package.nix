@@ -21,7 +21,10 @@
   copyDesktopItems,
   makeDesktopItem,
   makeWrapper,
-  useSteamRun ? true,
+  # Off, unlike nixpkgs' xivlauncher: inside steam-run's sandbox every program the game starts (JustBackup's 7zr.exe,
+  # Browsingway's renderer, dllhost) hangs at startup, and the game gets a Wine server apart from ACT's on the same
+  # prefix. Outside it the launcher finds the libraries it loads at run time through nix-ld (docs/migration/ffxiv.md).
+  useSteamRun ? false,
 }:
 
 let
@@ -99,7 +102,13 @@ buildDotnetModule rec {
       ''
     )
     + ''
-      wrapProgram $out/bin/XIVLauncher.Core --prefix GST_PLUGIN_SYSTEM_PATH_1_0 ":" "$GST_PLUGIN_SYSTEM_PATH_1_0"
+      # Without steam-run SDL fails with "No available video device"; nix-ld's library directory (the gaming
+      # module's programs.nix-ld.libraries) has the graphics libraries it loads at run time.
+      wrapProgram $out/bin/XIVLauncher.Core --prefix GST_PLUGIN_SYSTEM_PATH_1_0 ":" "$GST_PLUGIN_SYSTEM_PATH_1_0" ${
+        lib.optionalString (
+          !useSteamRun
+        ) ''--suffix LD_LIBRARY_PATH ":" "/run/current-system/sw/share/nix-ld/lib"''
+      }
       # the reference to aria2 gets mangled as UTF-16LE and isn't detectable by nix: https://github.com/NixOS/nixpkgs/issues/220065
       mkdir -p $out/nix-support
       echo ${aria2} >> $out/nix-support/depends

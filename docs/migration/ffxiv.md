@@ -18,6 +18,13 @@ The game is the one thing that must keep working through the migration.
 
 ## What NixOS must provide
 
+- The launcher runs outside steam-run (`useSteamRun ? false` in the package), as it did on CachyOS. Inside steam-run's
+  sandbox every program the game starts hung at startup with one thread and no CPU time: JustBackup's `7zr.exe` (no
+  backup since the install), Browsingway's renderer and CEF processes, `dllhost.exe` and `conhost.exe`. The same
+  `7zr.exe` started by hand inside the sandbox against the game's Wine server hung too, and outside it finished in
+  0.06 s; the game also had its own Wine server apart from ACT's on the one prefix. Launched outside the sandbox with
+  nix-ld's library directory on `LD_LIBRARY_PATH` (without it SDL fails with `No available video device`), the game
+  ran and JustBackup's 7-Zip compressed (2026-12-20).
 - The launcher itself. nixpkgs' `xivlauncher` is upstream; the RB build is a fork 274 commits
   ahead of it, so `pkgs/xivlauncher-rb/package.nix` is nixpkgs' derivation pointed at the fork
   (branch `RB-patched`, release `rb-v1.4.0.13`, with its `deps.json`). It is exposed as
