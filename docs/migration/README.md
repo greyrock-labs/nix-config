@@ -226,12 +226,14 @@ A box is ticked only when it was verified; the line says how.
   7.3 series CachyOS ran. Verified 2026-12-21 after `nixos-rebuild boot` and a reboot: `uname -r` 7.3.9, the
   root scan of 6215 MHz lists 5c:83:6c:fb:0e:d0 and two more 6 GHz APs, and `iw dev wlo1 link` shows "Grey Rock" on
   `freq: 6215.0` at 160 MHz, so the LTS driver was the cause.
-- [ ] comin deployments boot after a reboot. With lanzaboote, comin's switches never reached the boot menu (comin's
+- [x] comin deployments boot after a reboot. With lanzaboote, comin's switches never reached the boot menu (comin's
   own profile `system-profiles/comin` versus lanzaboote's `system-*-link`): on 2026-12-21 the workstation rebooted
   into 6.18.68 although comin had deployed 7.3.9 (`comin-3-link`; system profile still at `system-11`). comin's
   post-deployment hook now copies a switch from `main` into the system profile and installs the boot entries
-  (`nixos/modules/comin.nix`); it takes effect from the deployment after the one that installs it. Not yet verified:
-  after the next merge the system profile should point at comin's deployment and a reboot should run it.
+  (`nixos/modules/comin.nix`); it takes effect from the deployment after the one that installs it. Verified
+  2026-12-21 with the first deployment after it (#102): comin's profile, `/nix/var/nix/profiles/system` (new
+  `system-14`) and `/run/current-system` all point at the same system, and `sudo bootctl list` (owner) shows
+  "Generation 14 (Linux 7.3.9) (default)" booting that system's `init`. Not yet booted from, since no reboot was needed.
 - [x] comin's desktop notifications stay in Plasma's history (the bell). Without a desktop-entry hint Plasma 6.8.4
   dropped them once the popup closed: on 2026-12-21 test notifications sent with `notify-send -a comin` never reached
   the bell list, with or without a timeout, while the same with the hint `desktop-entry` naming an installed entry
