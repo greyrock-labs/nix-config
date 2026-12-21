@@ -187,15 +187,15 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 1: comin on the desktops.** nixpkgs has neither a comin package nor a module (checked
-2026-12-21), so comin comes in as a flake input (`github:nlewo/comin`) with its NixOS module. Add a
-`comin` module and trait, turn it on and `autoUpgrade` off for `todds-desktop` and
-`todds-workstation`, and update every doc that names `autoUpgrade` or `nixos-upgrade`
-(`docs/dependencies.md`, `docs/backup.md`, `docs/migration/inventory.md`, `docs/migration/README.md`,
-the module comments). Done when both desktops run comin, a merged change arrives without a reboot,
-and `comin status` shows the deployed commit. After step 1's pull request merges, each desktop switches
-at its next hourly `nixos-upgrade` run (or at once with `sudo systemctl start nixos-upgrade`); that
-last run installs comin and removes the timer.
+**Step 2: comin's exporter scraped by the cluster Prometheus, with an alert.** comin's exporter listens on
+`0.0.0.0:4243` on both desktops (`comin` journal: `http: starting the metrics server on 0.0.0.0:4243`), with the
+firewall closed (`services.comin.exporter.openFirewall` is false). Open the port for the scrape only (a
+`comin` module setting, not per host), add a `ScrapeConfig` in home-ops beside
+`kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/node-exporter.yaml` for
+`todds-desktop.internal.greyrock.io:4243` and `todds-workstation.internal.greyrock.io:4243`, and an alert for a
+failed deployment (`comin_deployment_info` carries the status) that does not fire while a desktop is asleep or off.
+Read the metric names from comin's source at the locked tag before writing the rule. Done when Prometheus shows both
+targets up and the rule loaded.
 
 ## Status
 
@@ -203,8 +203,15 @@ A box is ticked only when it was verified; the line says how.
 
 ### Before any host
 
-- [ ] comin module added; both desktops switched from `autoUpgrade` to comin; each desktop's
-  deployment shows in comin's status and a merged change arrives without a reboot.
+- [x] comin module added; both desktops switched from `autoUpgrade` to comin; each desktop's
+  deployment shows in comin's status and a merged change arrives without a reboot. 2026-12-21, #94: the owner
+  started the last `nixos-upgrade` run on each desktop, which installed comin and removed `nixos-upgrade.timer`
+  (`systemctl cat nixos-upgrade.timer` fails on both). comin then fetched `38c970e` (#94) from `origin/main` and
+  deployed it itself: `comin status` on both shows `Deployment succeeded`, `Operation switch`, `Commit ID 38c970e…`,
+  and `/run/current-system` is that deployment's outpath (on `todds-desktop` the same `c4i8yp6…` closure CI built and
+  pushed, so it came from the cache). No reboot: `/run/current-system` and `/run/booted-system` have the same kernel
+  and initrd. The `comin-desktop` notification user service starts with the graphical session; in sessions already
+  running at the switch it was started by hand (`systemctl --user is-active comin-desktop`: `active`).
 - [ ] comin's exporter scraped by the cluster Prometheus, with an alert.
 - [ ] CI builds every host's closure and posts the per-host version diff on lock PRs.
 - [ ] dexd-technitium packaged in `pkgs/` and built.
