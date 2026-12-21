@@ -131,11 +131,10 @@ A box is ticked only when it was verified; the line says how.
 - [x] Windows in the desktop's boot menu: copy its boot files to the NixOS ESP ([secure boot](secure-boot.md#windows-in-the-boot-menu)).
   Checked 2026-12-21: systemd-boot's `LoaderEntries` variable lists `auto-windows`, and `efibootmgr` has a Windows Boot
   Manager entry on the NixOS ESP's partition.
-- [ ] Hosts named after their owner, so a later `andys-desktop` is not confused with this one: the desktop's configuration
-  and hostname are `todds-desktop` (`nixos/hosts/todds-desktop`), the workstation's will be `todds-workstation`. The
-  desktop still runs as `desktop` until the owner rebuilds once by hand
-  (`sudo nixos-rebuild switch --flake .#todds-desktop`); until then its hourly auto-apply fails, because it looks up
-  `#desktop`, and leaves the running system as it was.
+- [x] Hosts named after their owner, so a later `andys-desktop` is not confused with this one: the desktop's configuration
+  and hostname are `todds-desktop` (`nixos/hosts/todds-desktop`), the workstation's `todds-workstation`. Checked
+  2026-12-21: the desktop's `hostname` is `todds-desktop`, its running system is `nixos-system-todds-desktop-…` and
+  its hourly `nixos-upgrade` last ended `Result=success`; the workstation's `hostname` is `todds-workstation`.
 - [x] Workstation host added (`nixos/hosts/todds-workstation`, [inventory](inventory.md#the-workstation)): Intel NUC,
   no NVIDIA (`mySystem.hardware.intel`: VA-API driver), traits `fingerprint`, `onePassword`,
   `autoUpgrade`, `homeBackup`, `sshServer`, `wakeOnLan`, `firefoxAutostart`; Secure Boot off until after install.
