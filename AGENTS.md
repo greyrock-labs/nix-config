@@ -16,9 +16,10 @@ the work up where the last one stopped. [docs/README.md](docs/README.md) indexes
 
 ## Project conventions
 
-- The repository is public. Never commit credentials, keys, tokens, resolved secrets, private
-  hostnames or addresses, or personal data. Secrets come from the owner's OpenBao; how a machine
-  fetches them is decided in [docs/migration/decisions.md](docs/migration/decisions.md).
+- The repository is public. Never commit credentials, keys, tokens, resolved secrets or personal
+  data. Internal hostnames and private addresses are not secret and may be committed, as in
+  home-ops. Secrets come from the owner's OpenBao; how a machine fetches them is decided in
+  [docs/migration/decisions.md](docs/migration/decisions.md).
 - Hosts are small: a host directory holds hardware and a list of enabled features, the features
   live in modules. Per-machine differences are explicit host traits, never hostname checks inside
   modules.

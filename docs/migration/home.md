@@ -15,7 +15,7 @@ home-manager writes itself (fish plugin snippets, generated completions, font an
 
 ## Personal data and secrets
 
-This repository is public, so no name, address, key, internal host name or secret is in it. The files that hold
+This repository is public, so no name, email address, key or secret is in it. The files that hold
 them are written by one command, `home-secrets-sync`, which the owner runs after logging in to OpenBao
 (`bao-login`; `BAO_ADDR` is set for every shell, so plain `bao` commands reach the server). It reads these paths (each has one consumer) and prints no value:
 
