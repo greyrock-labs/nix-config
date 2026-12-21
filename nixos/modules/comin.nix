@@ -1,4 +1,15 @@
 { config, lib, ... }:
+let
+  # The cluster Prometheus scrapes comin's exporter (home-ops
+  # kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml). Its scrapes leave from the
+  # address of the Talos node it runs on, so the port is open to the cluster nodes only (kerfuffle, k8s-02, k8s-03).
+  scrapers = [
+    "10.1.20.10"
+    "10.1.20.31"
+    "10.1.20.33"
+  ];
+  exporterPort = config.services.comin.exporter.port;
+in
 {
   # The comin NixOS module itself comes from the comin flake input (flake.nix, mkHost).
   config = lib.mkIf config.mySystem.traits.comin {
@@ -22,6 +33,12 @@
       ];
       # Desktop notifications of each deployment, on machines with a graphical session.
       desktop.enable = config.mySystem.desktop.plasma.enable;
+      # The exporter listens on every interface on port 4243 (comin's defaults); `exporter.openFirewall` stays
+      # false because it would open the port to everyone, and the rules below admit only the scrapers.
     };
+    # Run by the NixOS iptables firewall before its final refuse rule; the chain is rebuilt on every reload.
+    networking.firewall.extraCommands = lib.concatMapStrings (addr: ''
+      iptables -A nixos-fw -p tcp -s ${addr} --dport ${toString exporterPort} -j nixos-fw-accept
+    '') scrapers;
   };
 }

@@ -103,7 +103,7 @@ Fedora greenboot health check are host configuration, written as modules.
   their WireGuard tunnels, as node-exporter is today. Desktops also get comin's desktop notifications.
 - Module: `nixos/modules/comin.nix`, switched on by the `comin` trait; the comin NixOS module comes from the
   `comin` flake input, pinned to a release tag (Renovate's Nix manager moves it). Desktop notifications are on
-  where Plasma is. The exporter listens on port 4243 with the firewall closed until it is scraped. The desktops
+  where Plasma is. The exporter listens on port 4243; the firewall admits it from the cluster nodes only (Prometheus scrapes from its node's address), and home-ops `scrapeconfigs/comin.yaml` and `prometheusrules/comin.yaml` scrape it and alert on it. The desktops
   moved from the `autoUpgrade` trait (removed with `nixos/modules/autoupgrade.nix`) in the PR that added it.
 
 ### Builds and the binary cache
