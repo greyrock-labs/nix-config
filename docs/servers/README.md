@@ -187,15 +187,13 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 2: comin's exporter scraped by the cluster Prometheus, with an alert.** comin's exporter listens on
-`0.0.0.0:4243` on both desktops (`comin` journal: `http: starting the metrics server on 0.0.0.0:4243`), with the
-firewall closed (`services.comin.exporter.openFirewall` is false). Open the port for the scrape only (a
-`comin` module setting, not per host), add a `ScrapeConfig` in home-ops beside
-`kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/node-exporter.yaml` for
-`todds-desktop.internal.greyrock.io:4243` and `todds-workstation.internal.greyrock.io:4243`, and an alert for a
-failed deployment (`comin_deployment_info` carries the status) that does not fire while a desktop is asleep or off.
-Read the metric names from comin's source at the locked tag before writing the rule. Done when Prometheus shows both
-targets up and the rule loaded.
+**Step 3: CI builds every host's closure and posts the per-host version diff on lock PRs.** Today the `Flake check`
+job (`.forgejo/workflows/flake-check.yaml`, `scripts/ci-flake.sh`) builds only `todds-desktop`, one run at a time on
+the `nix` runner label, and pushes it to the cache. Make it build every configuration in `nixosConfigurations` (both
+desktops now, each server as it is added) and push each to the cache, and on Renovate's lock file PRs post a comment
+with each host's package changes against `main` (`nvd diff` or `nix store diff-closures`), so a lock PR can be reviewed
+per host and package. Check the `nix` label's capacity (defined in home-ops) before adding a build. Done when a lock
+PR (or a test PR that changes `flake.lock`) shows the per-host diff comment and CI built every host.
 
 ## Status
 
@@ -212,7 +210,15 @@ A box is ticked only when it was verified; the line says how.
   pushed, so it came from the cache). No reboot: `/run/current-system` and `/run/booted-system` have the same kernel
   and initrd. The `comin-desktop` notification user service starts with the graphical session; in sessions already
   running at the switch it was started by hand (`systemctl --user is-active comin-desktop`: `active`).
-- [ ] comin's exporter scraped by the cluster Prometheus, with an alert.
+- [x] comin's exporter scraped by the cluster Prometheus, with an alert. 2026-12-21, nix-config #96 and home-ops
+  #1834: the NixOS firewall admits port 4243 from the cluster nodes only (`nixos/modules/comin.nix`); comin deployed
+  #96 itself (`comin status` on `todds-workstation`: `Deployment succeeded`, commit `f3d2bb2…`). home-ops added
+  `scrapeconfigs/comin.yaml` (job `comin`), `prometheusrules/comin.yaml` (`CominDeploymentFailed`: a failed deployment,
+  evaluation or build; quiet while a host is not scraped) and a silence-operator silence for `TargetDown{job="comin"}`,
+  since the desktops sleep. Prometheus: `up{job="comin"}` is 1 for `todds-desktop.internal.greyrock.io:4243` and
+  `todds-workstation.internal.greyrock.io:4243`, `comin_deployment_info` shows `status="done"` at `f3d2bb2…` on both,
+  `/api/v1/rules` lists `CominDeploymentFailed` with health `ok`, state `inactive`; silence-operator logged
+  `Successfully synced silence with Alertmanager` for `comin-target-down`.
 - [ ] CI builds every host's closure and posts the per-host version diff on lock PRs.
 - [ ] dexd-technitium packaged in `pkgs/` and built.
 - [ ] Caddy with the layer4 module built with `withPlugins`.
