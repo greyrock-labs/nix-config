@@ -31,8 +31,40 @@ in
     };
   };
 
-  # Icons are looked up by name in ~/.local/share/icons, where the owner's icon files live (restored from the home
-  # archive; the launcher's own icon is `xivlauncher`).
+  # The installer downloaded the ACT and game icons from URLs that now return 404, which left empty files. Extract them
+  # instead from the executables (the 256x256 PNG in their icon resources), only when the icon is missing or empty and
+  # the executable is there. The restored copies of the installer's own desktop entries in ~/.local/share/applications
+  # shadow the ones below and point at the icon files by path, so they are removed.
+  home.activation.ffxivIcons = lib.mkIf traits.gaming (
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      ffxivIcon() {
+        dest="$HOME/.local/share/icons/hicolor/256x256/apps/$1.png"
+        if [ -s "$dest" ] || [ ! -f "$2" ]; then return 0; fi
+        tmp=$(mktemp -d)
+        ${pkgs.icoutils}/bin/wrestool -x --raw -t3 -o "$tmp" "$2" 2>/dev/null || true
+        best=""
+        for f in "$tmp"/*; do
+          [ -f "$f" ] || continue
+          [ "$(head -c 8 "$f" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || continue
+          if [ -z "$best" ] || [ "$(stat -c %s "$f")" -gt "$(stat -c %s "$best")" ]; then best=$f; fi
+        done
+        if [ -n "$best" ]; then run install -Dm644 "$best" "$dest"; fi
+        rm -rf "$tmp"
+      }
+      actDir=$(cat "$HOME/.xlcore/wineprefix/.ACT_Location" 2>/dev/null || true)
+      ffxivIcon act "$actDir/Advanced Combat Tracker.exe"
+      ffxivIcon ffxiv_icon "$HOME/.xlcore/ffxiv/boot/ffxivboot.exe"
+      old="$HOME/.local/share/icons/hicolor/200x200/apps/act.png"
+      if [ -f "$old" ] && [ ! -s "$old" ]; then run rm "$old"; fi
+      for n in game act both; do
+        f="$HOME/.local/share/applications/ffxiv-run-$n.desktop"
+        if [ -f "$f" ] && [ ! -L "$f" ]; then run rm "$f"; fi
+      done
+    ''
+  );
+
+  # Icons are looked up by name in ~/.local/share/icons/hicolor/256x256/apps (`act_ffxiv` was downloaded by the
+  # installer and comes back with the home archive; the launcher's own icon is `xivlauncher`).
   xdg.desktopEntries = lib.mkIf traits.gaming {
     ffxiv-run-game = {
       name = "Final Fantasy XIV";

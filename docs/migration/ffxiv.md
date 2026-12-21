@@ -50,7 +50,13 @@ The game is the one thing that must keep working through the migration.
   the ported environment file in clean shells gives the same 13 other exported variables (checked 2026-12-20). The
   Wine build name (`wine-xiv-staging-fsync-git-…`) is one variable at the top of `ffxiv-env-setup.sh.in`; change it when
   the launcher downloads a newer build. The three desktop entries (game, ACT, both) are declared as well and look their
-  icons up by name in `~/.local/share/icons` (the owner's icon files come back with the home archive). The upstream
+  icons up by name in `~/.local/share/icons/hicolor/256x256/apps`. `act_ffxiv.png` comes back with the home archive. The
+  installer's downloads of `act.png` and `ffxiv_icon.png` had failed (empty files in the archive; both source URLs return
+  404, checked 2026-12-20), so a home-manager activation step extracts them from `Advanced Combat Tracker.exe` and
+  `ffxivboot.exe` (the 256x256 PNG icon resource, via `wrestool`) when the file is missing or empty. It also removes
+  the installer's restored copies of the desktop entries in `~/.local/share/applications`, which shadowed the declared
+  ones and pointed at the empty files. A dry run of the step on the desktop selected the right two resources and
+  listed those removals (2026-12-20); the icons in the menu are not checked until the owner rebuilds. The upstream
   installer checkout `~/ffxiv-tools` (an Arch and Gentoo setup tool that generated these files) is not ported; it
   stays in the home archive.
 - The FFXIV KWin window rules (`kwinrulesrc`), a gaming-trait item in the dotfiles repository.
