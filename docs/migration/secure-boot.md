@@ -9,7 +9,7 @@ has its own keys. A machine is installed with the option off and turned on after
 Done on the desktop (2026-12-20): keys created, `sbctl verify` showed systemd-boot, `BOOTX64.EFI` and every
 generation's image signed (only the `kernel-*` file unsigned, as expected), `sbctl status` showed setup mode before
 `sbctl enroll-keys --microsoft`, and after switching it on `bootctl status` shows `Secure Boot: enabled (user)`.
-Not done yet: the Windows entry below.
+The Windows entry below is in place (`auto-windows` in systemd-boot's menu, checked 2026-12-21).
 
 Done on the workstation (2026-12-21; it has no Windows, so the Windows section does not apply): keys created,
 `sbctl verify` after the rebuild showed `BOOTX64.EFI`, systemd-boot and the three generations' images signed (only the
