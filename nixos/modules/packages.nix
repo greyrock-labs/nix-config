@@ -63,6 +63,11 @@
     texinfo
   ];
 
+  # mise downloads prebuilt tools (claude-sync, fjo, node and others) built for generic Linux; nix-ld lets them start.
+  # Without it the workstation, which lacks the gaming trait, refused them ("Could not start dynamically linked
+  # executable", 2026-12-21). nix-ld's base libraries come with it; the gaming trait adds the ones Wine needs.
+  programs.nix-ld.enable = true;
+
   fonts.packages = with pkgs; [
     cantarell-fonts
     dejavu_fonts

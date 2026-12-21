@@ -78,7 +78,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   `programs.zoxide` (the zoxide.fish plugin wrapped `zoxide init`). `catppuccin/fish` only installed theme
   files; the chosen colours live in `fish_variables`, which the home archive restores.
 - The tools listed in `home.packages` come from nixpkgs. The mise-managed tools without a nixpkgs package
-  (`kubectl-switch`, `fjo`, `rcp`, `claude-sync` and others) keep coming from mise once its config is ported.
+  (`kubectl-switch`, `fjo`, `rcp`, `claude-sync` and others) keep coming from mise once its config is ported. They are
+  prebuilt for generic Linux and start through `nix-ld`, which every machine enables (`nixos/modules/packages.nix`).
 
 ## VS Code extensions
 
