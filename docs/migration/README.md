@@ -200,7 +200,8 @@ A box is ticked only when it was verified; the line says how.
   by the owner, output shown to the agent) every step `status=0/SUCCESS`, snapshot `af743a87` of 130,159 files,
   10.715 GiB (311.305 MiB newly stored) in 0:19; `forget` removed the same-day pre-install snapshot `d4379b3c` and
   kept `815e9ad3` and `af743a87`; the 1% check passed.
-- [ ] Old dotfiles repository archived after the parity check is clean.
+- [x] Old dotfiles repository archived after the parity check is clean: the owner archived `greyrock-labs/dotfiles`
+  on Forgejo (2026-12-21); the API shows `archived: true`.
 
 ## Parity check
 
