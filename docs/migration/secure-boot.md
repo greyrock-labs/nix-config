@@ -1,9 +1,10 @@
 # Secure Boot
 
-The desktop boots through lanzaboote (`mySystem.boot.secureBoot.enable`, `nixos/modules/boot.nix`): it installs
+Both machines boot through lanzaboote (`mySystem.boot.secureBoot.enable`, `nixos/modules/boot.nix`): it installs
 systemd-boot and signs it and every generation's unified kernel image with the owner's keys in `/var/lib/sbctl`.
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
-are enrolled beside them, so Windows and the graphics card's option ROM still start.
+are enrolled beside them, so Windows and option ROMs (the desktop's graphics card, network boot) still start. Each machine
+has its own keys. A machine is installed with the option off and turned on afterwards with the steps below.
 
 Done on the desktop (2026-12-20): keys created, `sbctl verify` showed systemd-boot, `BOOTX64.EFI` and every
 generation's image signed (only the `kernel-*` file unsigned, as expected), `sbctl status` showed setup mode before
@@ -12,7 +13,7 @@ Not done yet: the Windows entry below.
 
 ## Turning it on
 
-The owner runs these on the desktop, in order. Each step is safe to stop after: until Secure Boot is switched on in
+The owner runs these on the machine, in order (`<host>` is `todds-desktop` or `todds-workstation`). Each step is safe to stop after: until Secure Boot is switched on in
 the firmware (step 5), the machine boots as before.
 
 1. Create the keys, once, before the first rebuild with lanzaboote (the rebuild fails without them and leaves the
@@ -25,14 +26,16 @@ the firmware (step 5), the machine boots as before.
 2. Rebuild, then check that everything except the `kernel-*` files is signed:
 
    ```fish
-   cd ~/src/greyrock-labs/nix-config; and git pull; and sudo nixos-rebuild switch --flake .#todds-desktop
+   cd ~/src/greyrock-labs/nix-config; and git pull; and sudo nixos-rebuild switch --flake .#<host>
    sudo sbctl verify
    ```
 
 3. Reboot into the firmware setup and put Secure Boot into setup mode: the firmware still holds the keys CachyOS
-   enrolled, whose private halves were not kept. On this board it is under Boot → Secure Boot (mode Custom, then
-   the key management entry that resets to setup mode or deletes all Secure Boot variables). Leave Secure Boot off,
-   save and boot NixOS.
+   enrolled, whose private halves were not kept. On the desktop's board it is under Boot → Secure Boot (mode Custom,
+   then the key management entry that resets to setup mode or deletes all Secure Boot variables). On the workstation
+   (Intel NUC 12, F2 at power-on) it is in the Secure Boot settings under Boot; the entry that clears the Secure Boot
+   data or keys is the one (menu names not recorded yet). Leave Secure Boot off, save and boot NixOS; `sudo sbctl
+   status` then shows `Setup Mode: Enabled`.
 
 4. Enroll the keys, with Microsoft's:
 
