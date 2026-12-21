@@ -173,8 +173,9 @@ A box is ticked only when it was verified; the line says how.
 - [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
   only the primary user, port 22 open in the firewall). Applied 2026-12-20, `sshd` active: the owner logged in to
   `todd@localhost` with his key (`KEY LOGIN OK`); without a key, with a key that is not authorized, and as `root` the
-  server answered `Permission denied (publickey)` and offered no password method. A login from another machine is
-  not tested yet.
+  server answered `Permission denied (publickey)` and offered no password method. Login from another machine: the agent
+  logged in to `todd@todds-desktop` from the workstation with tank's key (2026-12-21, after the hourly update applied
+  `nixos/keys/tank.pub`, #67); before that update the same key was refused (`Permission denied (publickey)`).
 - [ ] Wake-on-LAN on the desktop (trait `wakeOnLan`, `nixos/modules/wakeonlan.nix`: NetworkManager's global
   `ethernet.wake-on-lan = 64`, magic packet). Before (2026-12-20) the card's wakeup read `disabled` and the wired
   profile's wake-on-lan was `default` with no global value. Applied 2026-12-20: after `nmcli device reapply`,
