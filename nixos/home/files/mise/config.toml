@@ -4,7 +4,7 @@ disable_hints = ["*"]
 
 always_keep_install = false  # deleted on failure by default
 # On NixOS mise compiles every tool from source by default, and node then fails for want of a C compiler. The
-# precompiled binaries run through programs.nix-ld (nixos/modules/gaming.nix).
+# precompiled binaries run through programs.nix-ld (nixos/modules/packages.nix).
 all_compile = false
 
 idiomatic_version_file_enable_tools = ["node"]

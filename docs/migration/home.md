@@ -71,6 +71,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where
   the template tested for the 1Password binary.
+- `mise/config.toml`: adds `all_compile = false`, so mise installs precompiled tools (they run through `nix-ld`)
+  instead of compiling them, which fails without a C compiler.
 - `fish/functions/bao-login.fish`: the template set `BAO_ADDR` for itself only (`set -lx`); the variable is now set for
   every shell (`private.nix`), so the line is gone.
 - `fish/conf.d/memini.fish`: not ported; it was all comments and the service is no longer used.

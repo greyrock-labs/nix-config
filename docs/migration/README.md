@@ -90,7 +90,11 @@ A box is ticked only when it was verified; the line says how.
   for stated reasons (`eza.fish`, `config.fish`, `bao-login.fish`, `git/config`, `openrgb.service`, `claude-tank-setup`, see
   [home](home.md#deliberate-differences)), 8 absent on purpose (six written by `home-secrets-sync`, `memini.fish`,
   fisher's plugin list), 0 unexplained. The six synced files are compared by hash after the first sync, on the
-  installed machine. The workstation's parity is checked when its host exists.
+  installed machine. Workstation (2026-12-21, `scripts/home-parity.sh todds-workstation` on the installed machine): 117
+  identical, 6 differing for stated reasons (as the desktop, without `openrgb.service` (no `openrgb` trait) and with
+  `mise/config.toml`, changed after the desktop's run), 8 absent on purpose, 0 not ported. The six synced files,
+  compared by hash with chezmoi's rendering: four identical, `sops/age/keys.txt` and `.ssh/config` identical apart from
+  blank lines and trailing spaces.
 - [x] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
   gaming trait and the KWin window rules (`nixos/home/desktop.nix`); evaluated and built by CI, not launched.
