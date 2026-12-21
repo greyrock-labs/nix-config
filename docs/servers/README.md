@@ -174,6 +174,28 @@ Per host, copied off before the reinstall and restored before the host takes tra
 - The Prometheus scrape targets, Gatus checks, NetBox records and DNS names of each host stay; check
   each one still answers after the cutover.
 
+## How this work runs
+
+One step per session, to keep each session small:
+
+1. A new session reads `AGENTS.md`, this file (and [nas](nas.md) for NAS work) and does the step
+   named under "Next step", nothing beyond it.
+2. It ends by ticking what it verified (with the command and result), updating "Next step" and
+   "Last updated", and merging that with its change.
+3. Its last message gives the owner the prompt for the following session, in one code block.
+
+## Next step
+
+**Step 1: comin on the desktops.** nixpkgs has neither a comin package nor a module (checked
+2026-12-21), so comin comes in as a flake input (`github:nlewo/comin`) with its NixOS module. Add a
+`comin` module and trait, turn it on and `autoUpgrade` off for `todds-desktop` and
+`todds-workstation`, and update every doc that names `autoUpgrade` or `nixos-upgrade`
+(`docs/dependencies.md`, `docs/backup.md`, `docs/migration/inventory.md`, `docs/migration/README.md`,
+the module comments). Done when both desktops run comin, a merged change arrives without a reboot,
+and `comin status` shows the deployed commit. After step 1's pull request merges, each desktop switches
+at its next hourly `nixos-upgrade` run (or at once with `sudo systemctl start nixos-upgrade`); that
+last run installs comin and removes the timer.
+
 ## Status
 
 A box is ticked only when it was verified; the line says how.
