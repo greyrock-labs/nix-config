@@ -20,7 +20,8 @@ flake. Start at [migration/README.md](migration/README.md).
 ## Servers
 
 The plan, status and decisions for moving the home-ops docker hosts onto NixOS in this flake, and
-every machine onto comin: [servers/README.md](servers/README.md).
+every machine onto comin: [servers/README.md](servers/README.md). The NAS, from TrueNAS to NixOS, is a
+separate item: [servers/nas.md](servers/nas.md).
 
 ## Maintenance
 

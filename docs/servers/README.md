@@ -13,7 +13,8 @@ Last updated: 2026-12-21.
   package (Fluxer).
 - Every machine, the two desktops included, deploys the same way: comin pulls `main` from Forgejo and
   switches to it. `system.autoUpgrade` goes away.
-- Out of scope: the cluster nodes (they stay Talos) and the NAS (TrueNAS; a separate discussion).
+- The NAS (TrueNAS SCALE today) moves too, as a separate item with its own page: [nas](nas.md).
+- Out of scope: the cluster nodes (they stay Talos).
 
 ## Hosts
 
@@ -40,6 +41,8 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-21 | comin deploys every machine, servers and desktops; it replaces `system.autoUpgrade` | Pull from git (desktops that sleep catch up), per-host `testing-<hostname>` branches for staged rollouts, Prometheus status. comin never reboots (auto reboot is not a comin feature; it only reports that a reboot is needed), which the owner requires |
 | 2026-12-21 | numtide/nix-fleet is not used | Its roadmap calls the code proof-of-technology: artifact delivery and activation are at 0 %, no release, last commit 2025-12-22 (read 2026-12-21). Look again if it reaches a release |
 | 2026-12-21 | Kea follows nixpkgs' stable series | home-ops runs a 3.3 (development) release that Renovate moved it to; ISC says development releases are not for production, and nothing in the config needs 3.3 |
+| 2026-12-21 | Kea is not rolled back under doco-cd; it returns to stable with the dns host conversions | Owner: no need to roll back before the conversion |
+| 2026-12-21 | TrueNAS goes too: the NAS becomes a NixOS host, planned separately ([nas](nas.md)) | Owner |
 | 2026-12-21 | netboot.xyz is only the EFI file over TFTP; the menus come from boot.netboot.xyz | Running the full netboot.xyz locally is not wanted |
 | 2026-12-21 | Local hosts install from the NixOS installer; VPSs are replaced in place without booting an ISO | Owner's requirement for the VPSs; nixos-anywhere kexecs an installer from the running system |
 | 2026-12-21 | Internal hostnames and addresses may be committed | They are not secret; home-ops has them throughout ([decisions](../migration/decisions.md)) |
@@ -108,8 +111,11 @@ Fedora greenboot health check are host configuration, written as modules.
 - Everything from nixpkgs comes from cache.nixos.org, which the VPSs reach over the internet like any
   NixOS host. Only what this flake builds itself (dexd-technitium, Caddy with layer4, the system
   closures) is in niks3, which is reachable from the internal network only ([cache](../cache.md)). The
-  VPSs need a path to it over WireGuard, or they build those few derivations themselves on top of
-  dependencies from cache.nixos.org.
+  VPSs reach it over their WireGuard tunnels to `office-gw`, which forward only named destinations
+  today (home-ops `docs/network/tools/gen_office_gw.py`): each tunnel needs a forward rule to the
+  internal gateway on 443, made through the generator and NetBox, and `niks3.greyrock.io` must
+  resolve to the internal address on those hosts. comin itself does not need the tunnel:
+  `git.greyrock.io` is public.
   Evaluating the flake on a small VPS also needs memory: measure it on the first VPS.
 - comin has no mode that skips local evaluation yet (upstream pull request
   [#207](https://github.com/nlewo/comin/pull/207), unmerged when read).
@@ -173,8 +179,6 @@ A box is ticked only when it was verified; the line says how.
 
 ### Before any host
 
-- [ ] Kea in home-ops held to the stable series by a Renovate rule, and the running pair moved back
-  to it (a home-ops change, independent of this plan).
 - [ ] comin module added; both desktops switched from `autoUpgrade` to comin; each desktop's
   deployment shows in comin's status and a merged change arrives without a reboot.
 - [ ] comin's exporter scraped by the cluster Prometheus, with an alert.
@@ -182,7 +186,8 @@ A box is ticked only when it was verified; the line says how.
 - [ ] dexd-technitium packaged in `pkgs/` and built.
 - [ ] Caddy with the layer4 module built with `withPlugins`.
 - [ ] Per-host AppRoles in OpenBao, and the vault-agent module rendering a test secret.
-- [ ] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR, a path to niks3.
+- [ ] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR.
+- [ ] office-gw forward rule from each VPS tunnel to niks3, and the internal name resolving on the VPSs.
 
 ### Hosts, in order
 
@@ -193,13 +198,13 @@ state restored; every service checked (answers, scraped, its Gatus check green);
 - [ ] tailscale-exit-01
 - [ ] resolver-02
 - [ ] resolver-01
-- [ ] dns-02
+- [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
 - [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
 - [ ] public-edge
 - [ ] fluxer
 
 ### After
 
-- [ ] home-ops docs no longer describe Ansible or doco-cd for these hosts; the NAS is the only
-  doco-cd host left.
+- [ ] home-ops docs no longer describe Ansible or doco-cd for these hosts; once the NAS is done
+  ([nas](nas.md)), no doco-cd host is left.
 - [ ] This repository's README, `AGENTS.md` and `docs/README.md` describe servers as well as desktops.
