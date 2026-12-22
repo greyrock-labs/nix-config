@@ -4,6 +4,7 @@
     ./options.nix
     ./boot.nix
     ./disk-bios.nix
+    ./server.nix
     ./users.nix
     ./plasma.nix
     ./nvidia.nix
@@ -19,6 +20,8 @@
     ./packages.nix
     ./services.nix
     ./comin.nix
+    ./monitoring.nix
+    ./tailscale-router.nix
     ./openbao-agent.nix
     ./backup.nix
     ./ssh.nix

@@ -1,5 +1,5 @@
 {
-  description = "NixOS configuration for a desktop and a workstation";
+  description = "NixOS configuration for a desktop, a workstation and the home servers";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
@@ -103,6 +103,7 @@
       nixosConfigurations = {
         todds-desktop = mkHost { hostname = "todds-desktop"; };
         todds-workstation = mkHost { hostname = "todds-workstation"; };
+        tailscale-exit-01 = mkHost { hostname = "tailscale-exit-01"; };
       };
     };
 }

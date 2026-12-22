@@ -1,4 +1,4 @@
-{ ... }:
+{ config, ... }:
 {
   # Baseline for every machine. Features live in ./modules and are switched on per host.
 
@@ -25,7 +25,8 @@
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
 
-  networking.networkmanager.enable = true;
+  # Servers use systemd-networkd (nixos/modules/server.nix).
+  networking.networkmanager.enable = config.mySystem.traits.desktop;
 
   # Compressed swap in RAM, as on the CachyOS install; no swap partition.
   zramSwap.enable = true;

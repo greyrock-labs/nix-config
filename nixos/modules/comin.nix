@@ -6,16 +6,6 @@
   ...
 }:
 let
-  # The cluster Prometheus scrapes comin's exporter (home-ops
-  # kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml). Its scrapes leave from the
-  # address of the Talos node it runs on, so the port is open to the cluster nodes only (kerfuffle, k8s-02, k8s-03).
-  scrapers = [
-    "10.1.20.10"
-    "10.1.20.31"
-    "10.1.20.33"
-  ];
-  exporterPort = config.services.comin.exporter.port;
-
   # comin records a switch in its own profile, /nix/var/nix/profiles/system-profiles/comin (hard-coded in comin),
   # while lanzaboote makes boot entries only from /nix/var/nix/profiles/system-*-link, so with Secure Boot a reboot
   # went back to the last generation built by hand. After a deployment from main that switched the running system to
@@ -66,7 +56,7 @@ in
       # Desktop notifications of each deployment, on machines with a graphical session.
       desktop.enable = config.mySystem.desktop.plasma.enable;
       # The exporter listens on every interface on port 4243 (comin's defaults); `exporter.openFirewall` stays
-      # false because it would open the port to everyone, and the rules below admit only the scrapers.
+      # false because it would open the port to everyone; only the scrapers are admitted (below).
     };
     environment.systemPackages = lib.mkIf config.services.comin.desktop.enable [
       (pkgs.makeDesktopItem {
@@ -78,9 +68,9 @@ in
         noDisplay = true;
       })
     ];
-    # Run by the NixOS iptables firewall before its final refuse rule; the chain is rebuilt on every reload.
-    networking.firewall.extraCommands = lib.concatMapStrings (addr: ''
-      iptables -A nixos-fw -p tcp -s ${addr} --dport ${toString exporterPort} -j nixos-fw-accept
-    '') scrapers;
+    # The cluster Prometheus scrapes comin's exporter (home-ops
+    # kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml); its port is open to the
+    # scrapers only (nixos/modules/monitoring.nix).
+    mySystem.monitoring.ports = [ config.services.comin.exporter.port ];
   };
 }

@@ -50,6 +50,8 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-22 | The agent is nixpkgs' `services.openbao-agent`, not `services.vault-agent` with the `openbao` package | The same nixpkgs module (`vault-agent.nix`) with `openbao` as the default package and `bao agent` as the command; no package override needed |
 | 2026-12-22 | Each converted host keeps the AppRole home-ops made for it: AppRole `<host>`, policy `host-<host>` | One per host already, bound to the host's source address; a new `secret_id` is minted at install, so the Fedora host's credential is not carried over |
 | 2026-12-22 | The VPS disk is GPT with a 1 MiB BIOS boot partition (EF02) for GRUB, not MBR | resolver-01, resolver-02 and public-edge boot GPT from BIOS today, on the same RackNerd KVM as fluxer; disko writes a new table, so fluxer's MBR does not carry over; disko's MBR type (`table`) is legacy and warns when used |
+| 2026-12-22 | Servers share one baseline, `nixos/modules/server.nix` (trait `server`); the desktop modules (`services.nix`, `packages.nix`, `home.nix`, `time.nix` and NetworkManager in `global.nix`) apply only with trait `desktop` | Those modules applied to every machine (PipeWire, Bluetooth, Podman, fonts, home-manager with the desktop dotfiles); a server needs none of them. Both desktops' system derivations are unchanged by the split |
+| 2026-12-22 | Home servers keep their address from Kea's DHCP reservation, with DNS and NTP from the same lease; systemd-networkd, not NetworkManager | Owner: NTP comes from DHCP. tailscale-exit-01 runs this way on Fedora (`ipv4.method auto`, chrony's servers from `/run/chrony-dhcp`, 10.1.20.16 to .19). Not for dns-01/02, which run Kea themselves |
 | 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
 
 ## What runs where, and its NixOS replacement
@@ -107,7 +109,7 @@ Fedora greenboot health check are host configuration, written as modules.
   their WireGuard tunnels, as node-exporter is today. Desktops also get comin's desktop notifications.
 - Module: `nixos/modules/comin.nix`, switched on by the `comin` trait; the comin NixOS module comes from the
   `comin` flake input, pinned to a release tag (Renovate's Nix manager moves it). Desktop notifications are on
-  where Plasma is. The exporter listens on port 4243; the firewall admits it from the cluster nodes only (Prometheus scrapes from its node's address), and home-ops `scrapeconfigs/comin.yaml` and `prometheusrules/comin.yaml` scrape it and alert on it. The desktops
+  where Plasma is. The exporter listens on port 4243; the firewall admits it from the cluster nodes only (Prometheus scrapes from its node's address; the addresses and the rules are in `nixos/modules/monitoring.nix`, which node-exporter and smartctl-exporter use too), and home-ops `scrapeconfigs/comin.yaml` and `prometheusrules/comin.yaml` scrape it and alert on it. The desktops
   moved from the `autoUpgrade` trait (removed with `nixos/modules/autoupgrade.nix`) in the PR that added it.
 
 ### Builds and the binary cache
@@ -225,6 +227,43 @@ README says 1 GB): every VPS has more (2.05 GB on the three small ones, 4.09 GB 
 during the install, upstream's `docs/howtos/limited-ram.md` gives `--no-disko-deps`, which keeps disko's tools out of
 the in-memory installer.
 
+#### tailscale-exit-01
+
+`nixos/hosts/tailscale-exit-01/` (step 9, 2026-12-22), written from home-ops `ansible/tailscale-exit-01/playbook.yaml`
+and `docker/tailscale-exit-01/`, with facts read on the Fedora host over SSH as tank (`hostnamectl`, `lsblk`,
+`ls -l /dev/disk/by-id/`, `/sys/firmware/efi`, `/sys/bus/pci/devices`, `ip`, `nmcli`, `chronyc sources`, `tailscale
+debug prefs` in the container):
+
+| Part | Fedora today | NixOS |
+|---|---|---|
+| Disk | `/dev/nvme0n1`, WD_BLACK SN770 1TB, serial `24101J810574`; UEFI | `disko.nix`: `/dev/disk/by-id/nvme-WD_BLACK_SN770_1TB_24101J810574`, 1 GB ESP at `/boot` (systemd-boot, 10 entries), ext4 `/`; zram, no swap partition |
+| Network | NetworkManager, DHCP on `eno1` (ixgbe; `eno2` to `eno4` not cabled), reservation `10.1.20.20` | systemd-networkd, DHCPv4 and router advertisements on `eno1` (`mySystem.network.dhcpInterface`); DNS and NTP from the lease, systemd-resolved and timesyncd |
+| Tailscale | container `tailscale/tailscale`, host network, `TS_*` settings | `nixos/modules/tailscale-router.nix` (trait `tailscaleRouter`): `services.tailscale` with `useRoutingFeatures = "server"` (IPv4 and IPv6 forwarding), UDP 41641 open, and `tailscaled-set.service` running `tailscale set` with the same preferences (exit node, the seven home prefixes, source NAT, no stateful filtering, no Tailscale DNS or SSH, auto update off) |
+| Exporters | node-exporter (9100) and smartctl-exporter (9633) containers, ports open to all | `nixos/modules/monitoring.nix` (traits `nodeExporter`, `smartctlExporter`): the nixpkgs exporters on the same ports, open to the cluster nodes only; the scrape targets (`tailscale-exit-01.internal.greyrock.io:9100`, `:9633`) do not change |
+| Firewall | firewalld, public zone: ssh, dhcpv6-client, 41641/udp, 9100/tcp, forwarding | NixOS firewall: 22, 41641/udp, the exporters and comin (4243) from the cluster nodes; forwarding is not filtered |
+| sshd | `todd` with `todd.pub` and `tank.pub`, no root or password login, hybrid post-quantum key exchange only, 3 tries, 20 s grace | the same (`ssh.nix` and `server.nix`); passwordless sudo for `todd` |
+| Updates | rpm-ostree staged daily, weekly reboot, greenboot, doco-cd | comin (trait `comin`); no reboot timer (comin never reboots) |
+
+Evaluated: `scripts/flake-check.sh` checks it with the other configurations; the evaluated configuration has
+NetworkManager off, networkd and resolved on, `net.ipv4.conf.all.forwarding` and `net.ipv6.conf.all.forwarding` true,
+UDP 41641 and TCP 22 open, the exporter and comin rules for the three scrapers, no home-manager users and the LTS kernel.
+
+What the install still needs (step 10):
+
+- The disk is known (by-id path above); check its serial in the installer before disko runs ([install](../migration/install.md#what-gets-written)).
+- Tailscale state: stop the `tailscale` container (or the whole host) first so the node is not running twice, copy
+  `tailscaled.state` off as the home-ops README's Reinstall step 1 does (to dns-02, checksums compared), and after
+  `nixos-install` place it at `/mnt/var/lib/tailscale/tailscaled.state` (root, 0600) before the first boot, so
+  tailscaled starts as the existing node. Never log it in again: a new login is a new node, whose routes and exit node
+  need approval.
+- `ssh-keygen -R tailscale-exit-01.internal.greyrock.io` after the install (a new host key).
+- After the first boot: `tailscale status` shows the node at its old address (`100.96.213.69`), `tailscale debug prefs`
+  the advertised routes, `journalctl -u tailscaled` the netfilter mode it chose (the container forced nftables; NixOS
+  leaves it to tailscaled), and a remote device reaches a home address and uses the exit node. Prometheus
+  `up{instance=~"tailscale-exit-01.*"}` is 1 for node-exporter, smartctl-exporter and comin; smartctl-exporter reads the
+  NVMe (its `smartctl_device` metric names `nvme0`).
+- home-ops: the Prometheus `comin` scrape config lists only the desktops; add `tailscale-exit-01.internal.greyrock.io:4243`.
+
 ### State to carry over
 
 Per host, copied off before the reinstall and restored before the host takes traffic:
@@ -235,7 +274,9 @@ Per host, copied off before the reinstall and restored before the host takes tra
 - public-edge: CrowdSec state, Gatus data, Caddy certificates.
 - fluxer: the Fluxer data volume (PostgreSQL inside the container), CrowdSec state, Caddy
   certificates. The existing R2 backup is the second copy.
-- tailscale-exit-01: Tailscale's node state, so the node keeps its identity and approved routes.
+- tailscale-exit-01: Tailscale's node state, so the node keeps its identity and approved routes: the file
+  `/var/lib/docker/volumes/02-tailscale_state/_data/tailscaled.state` on Fedora becomes
+  `/var/lib/tailscale/tailscaled.state` (root, mode 0600) on NixOS ([below](#tailscale-exit-01)).
 
 ### home-ops side
 
@@ -261,13 +302,17 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 9: tailscale-exit-01's configuration.** Add `nixos/hosts/tailscale-exit-01/` (Supermicro A2SDi-4C-HLN4F on
-VLAN 20): hardware, disko layout, static address and the features it needs (Tailscale subnet router and exit node,
-node-exporter, smartctl-exporter, comin, sshd and the firewall), written from home-ops `ansible/tailscale-exit-01/`
-and `docker/tailscale-exit-01/`, with any new module under `nixos/modules/`. Done when `scripts/flake-check.sh`
-passes, the `Flake check` job builds and pushes its closure (it is in `nixosConfigurations`, so CI picks it up),
-and the docs say what the install still needs (the disk's real device path, the Tailscale state to carry over).
-Nothing is installed in this step.
+**Step 10: install tailscale-exit-01.** Its configuration is in `nixos/hosts/tailscale-exit-01/` (step 9); what the
+install needs is under [tailscale-exit-01](#tailscale-exit-01). Write the owner's commands (fish, one code block per
+step; the owner runs everything that needs `sudo`, the USB stick or the disk) for: copying `tailscaled.state` off to
+dns-02 with checksums, booting the NixOS installer on the board (USB or PXE through the BMC console), the disk check
+and disko with `nixos/hosts/tailscale-exit-01/disko.nix`, `nixos-install --flake …#tailscale-exit-01`, placing the
+state at `/mnt/var/lib/tailscale/tailscaled.state` before the first boot, and the checks after it (listed there). Add
+`tailscale-exit-01.internal.greyrock.io:4243` to home-ops `scrapeconfigs/comin.yaml` in a home-ops PR. The install
+wipes the disk and takes the exit node and the home routes away until the host is back: state the exact plan and wait
+for the owner's go before anything live. Done when the node is back with its old tailnet address and routes, a remote
+device uses it, and node-exporter, smartctl-exporter and comin are scraped; removing home-ops
+`docker/tailscale-exit-01` and `ansible/tailscale-exit-01` is the step after.
 
 ## Status
 
@@ -359,6 +404,17 @@ state restored; every service checked (answers, scraped, its Gatus check green);
 `docker/<host>` and `ansible/<host>` removed in a PR.
 
 - [ ] tailscale-exit-01
+  - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #116: `scripts/flake-check.sh` logged
+    `checking NixOS configuration 'nixosConfigurations.tailscale-exit-01'` and `all checks passed!`. `Flake check` run 8742
+    logged `hosts: tailscale-exit-01 todds-desktop todds-workstation`, `built:
+    /nix/store/d6zqyv4n2v3ybigm5gn3snwxccacsdnl-nixos-system-tailscale-exit-01-…` and `Uploading 89 paths … (637 already
+    cached)`, that system among them; `https://niks3.greyrock.io/d6zqyv4n2v3ybigm5gn3snwxccacsdnl.narinfo` answers 200.
+    Both desktops' system derivations are the same on `main` (929b1ff) and on the branch (`nix eval` of
+    `config.system.build.toplevel.drvPath`: `62h1rlj…-todds-desktop`, `lqj0zxm…-todds-workstation`). The disk's by-id
+    path is in `disko.nix`, read on the host.
+  - [ ] State copied off, installed, state restored
+  - [ ] Every service checked (Tailscale routes and exit node from a remote device, scraped, comin deploys)
+  - [ ] home-ops `docker/tailscale-exit-01` and `ansible/tailscale-exit-01` removed in a PR
 - [ ] resolver-02
 - [ ] resolver-01
 - [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
