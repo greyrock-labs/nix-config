@@ -31,7 +31,7 @@ Last updated: 2026-12-22.
 Each Fedora host's setup is documented in home-ops: `docker/<host>/README.md` (stacks) and
 `ansible/<host>/` (the host itself). The converted hosts' directories are removed; read them in home-ops' history:
 tailscale-exit-01 (#1858), resolver-02 (#1867), resolver-01 and the resolvers' shared `ansible/dns-upstream/` (#1870),
-dns-02 (#1875), dns-01 and the dns hosts' shared `ansible/dns/` (#1880). What `docker/dns-01/README.md` described of
+dns-02 (#1875), dns-01 and the dns hosts' shared `ansible/dns/` (#1880), public-edge (#1885). What `docker/dns-01/README.md` described of
 the pair (Technitium's settings, Kea, the NetBox syncs, blocking, backups, the unlocker) is home-ops
 `docs/network/dns-dhcp.md`.
 
@@ -72,7 +72,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
 | Caddy with the Cloudflare DNS provider | resolvers and dns (replacing Traefik, decisions above) | `services.caddy` with `pkgs/caddy-cloudflare` (`nixos/modules/resolver.nix`, `nixos/modules/dns`) (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` | |
-| Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`nixos/modules/public-edge.nix`, trait `publicEdge`) (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops runs builds `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
+| Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`nixos/modules/public-edge.nix`, trait `publicEdge`) (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops ran built `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
 | crowdsec-firewall-bouncer | same | `services.crowdsec-firewall-bouncer` | |
 | Gatus | resolvers, public-edge | `services.gatus` | |
@@ -1581,6 +1581,10 @@ minutes):
   nothing; the resolvers' Gatus keep their own heartbeats.
 - Alerts that fire meanwhile (no silences): `TargetDown` for `public-edge.internal.greyrock.io:9100` (node-exporter
   stops with Docker), and the cluster Gatus's `public-edge | ping` while the VPS reboots.
+- After it: `AlertmanagerFailedToSendAlerts` and `AlertmanagerClusterFailedToSendAlerts` (critical) for integration
+  `webhook`, receiver `gatus-heartbeat`: the Watchdog's pushes to this Gatus fail during the outage, and the rule's
+  15-minute `rate` keeps both firing until 15 minutes after the last failed push, then they resolve by themselves. On
+  2026-12-22 the last failure was at 22:13:22Z, both fired at 22:18:49Z and were resolved at 22:28:39Z.
 
 Read 2026-12-22, before the install, as tank, changing nothing (SSH to `todd@public-edge.vps.greyrock.io` port 22222):
 Fedora Linux 44 (IoT Edition); one disk, `vda` 35G (`vda1` 1M, `vda2` 1G swap, `vda3` 34G ext4); 1953 MiB, 1309 MiB
@@ -1711,10 +1715,11 @@ reuses the machine and the key, so no registration changes).
    `--no-disko-deps`; if the VPS does not answer after the kexec, RackNerd's VNC console shows the installer.
 
 6. Check the placed files in the installer, then boot the system. The installer answers on port 22 with the Fedora
-   host's key (Installing, above), which `known_hosts` has under `[public-edge.vps.greyrock.io]:22222`:
+   host's key (Installing, above), which `known_hosts` has under `[public-edge.vps.greyrock.io]:22222`. `-p 22` is needed:
+   the owner's `~/.ssh/config` sets port 22222 for this host, and without it the installer refuses the connection:
 
    ```fish
-   function inst; command ssh $O -o "HostKeyAlias=[public-edge.vps.greyrock.io]:22222" -o StrictHostKeyChecking=yes root@public-edge.vps.greyrock.io $argv; end
+   function inst; command ssh $O -p 22 -o "HostKeyAlias=[public-edge.vps.greyrock.io]:22222" -o StrictHostKeyChecking=yes root@public-edge.vps.greyrock.io $argv; end
    echo 'ls -ld /mnt /mnt/var/lib/private /mnt/var/lib/private/gatus /mnt/var/lib/wireguard /mnt/var/lib/openbao-agent/approle /mnt/var/lib/caddy/.local/share/caddy; ls -l /mnt/var/lib/wireguard /mnt/var/lib/openbao-agent/approle; find /mnt/var/lib/caddy \( ! -uid 239 -o ! -gid 239 \) -print | wc -l' | inst bash -s
    echo 'cd /mnt/var/lib && find caddy/.local/share/caddy private/gatus -type f -print0 | xargs -0 sha256sum' | inst bash -s | sums | diff - (localsums | psub); and echo state matches
    inst 'umount -R /mnt; reboot'
@@ -1729,7 +1734,7 @@ reuses the machine and the key, so no registration changes).
 
    ```fish
    ssh-keygen -R '[public-edge.vps.greyrock.io]:22222'
-   echo 'systemctl --failed --no-legend; systemctl is-active systemd-networkd openbao-agent-host caddy gatus crowdsec crowdsec-firewall-bouncer prometheus-node-exporter comin; systemctl show -p Result wg-home-endpoint; sudo wg show wg-home latest-handshakes; ip route show dev wg-home; ls /run/secrets; sudo ss -tlnp | grep -E ":(22|80|443|8080|8081|8443|22222|9100|4243) "; sudo ipset list countries-blocked | head -8; sudo cscli metrics show acquisition; sudo cscli scenarios list | grep gafam; free -m' | pe bash -s
+   echo 'systemctl --failed --no-legend; systemctl is-active systemd-networkd openbao-agent-host caddy gatus crowdsec crowdsec-firewall-bouncer prometheus-node-exporter comin; systemctl show -p Result wg-home-endpoint; sudo wg show wg-home latest-handshakes; ip route show dev wg-home; sudo ls /run/secrets; sudo ss -tlnp | grep -E ":(22|80|443|8080|8081|8443|22222|9100|4243) "; sudo ipset list countries-blocked | head -8; sudo cscli metrics show acquisition; sudo cscli scenarios list | grep gafam; free -m' | pe bash -s
    names > $XDG_RUNTIME_DIR/public-edge-names.after; diff $XDG_RUNTIME_DIR/public-edge-names.{before,after}; and echo names unchanged
    forge
    curl -sv -o /dev/null --resolve status-public-edge.greyrock.io:443:104.168.59.58 https://status-public-edge.greyrock.io/ 2>&1 | grep -E 'SSL connection using|subject:|issuer:|expire date:'
@@ -1922,10 +1927,17 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 28: public-edge's install.** Run [Install (step 28)](#install-step-28) at the owner's go, as tank: the owner
-mints the `secret_id` (step 1), the agent runs steps 2 to 9 and 11 and the cleanup in step 10, and the owner destroys
-the Fedora `secret_id`. Public traffic and Forgejo SSH are down from the Docker stop in step 3 until Caddy runs on
-NixOS. Tick the public-edge items in Status with what each step showed.
+**Step 29: fluxer's configuration in this flake.** Add `nixos/hosts/fluxer/`, written from home-ops `docker/fluxer/`
+and `ansible/fluxer/` with facts read on the Fedora host over SSH as tank, changing nothing (addresses, disk, firewall,
+listening ports, containers and volumes), as public-edge's was ([public-edge](#public-edge)): the VPS disk
+(`nixos/modules/disk-bios.nix`; fluxer's MBR does not carry over, [VPS readings](#vps-readings)) and static address;
+Caddy for `fluxer.cadshosting.com`; the Fluxer server in `virtualisation.oci-containers` with its image pinned for
+Renovate (a `# renovate:` comment, a regex custom manager and a package rule with `automerge: false`, [Updates and
+review](#updates-and-review)); CrowdSec with its firewall bouncer (Caddy's access logs as well as sshd), node-exporter
+and comin; the `wg-fluxer` tunnel to office-gw (`10.254.46.2`) with `10.1.25.42/32` for niks3; the OpenBao Agent with
+AppRole `fluxer`, and the backup to R2 and mail through Cloudflare if Fluxer keeps them (the fluxer item in Status lists
+the paths). Evaluate and build it in CI, record what was read under a new `#### fluxer`, and tick its configuration
+item. Nothing is installed in this step.
 
 ## Status
 
@@ -2542,7 +2554,7 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     value found` (`bao kv metadata get`; removed in step 14), `kv/ansible/` has no `dns-01/`, and `bao kv list
     kv/hosts/dns-01` gives the eight the NixOS host reads; `kv/shared/technitium` stays (the Technitium `admin` login
     `tech` uses), `kv/admin/approle/dns-01` stays (the NixOS host's AppRole record). Nothing was left to soft-delete.
-- [ ] public-edge
+- [x] public-edge
   - [x] Install runbook ([Install (step 28)](#install-step-28), step 27). 2026-12-22, read as tank, changing nothing:
     over SSH on port 22222 the Fedora host shows one disk `vda` 35G, Docker's containers and volumes, the 10 files of
     `03-caddy-l4_caddy-data/_data/caddy/` (the ACME account `acme@greyrock.io` and both certificates, `notAfter=Mar 12
@@ -2565,13 +2577,79 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     todds-desktop todds-workstation`, the same `built:` path and `Uploading 31 paths … (739 already cached)`;
     `https://niks3.greyrock.io/qfwdpsamq4da7m1p0dzxgjjz71aqks3h.narinfo` answers 200. The other seven hosts' `system.build.toplevel.drvPath` are the same on `main` and the branch. The checks on
     the generated configuration, the Caddyfile and the secrets are in [public-edge](#public-edge).
-  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
-    `gatus` (goes: the NixOS host does not read it) and `google-trust-services-eab` (kept: Caddy's account's key); `kv/ansible/public-edge/`
-    `doco-cd` (goes) and `wireguard-mikrotik` (kept: the tunnel key); `kv/shared/public-edge-acme` (also read by
-    fluxer: stays while it does); the Fedora `secret_id`. office-gw: `public edge: public-edge doco-cd to NAS OpenBao`
-    (kept if the NixOS agent logs in through it), `public-edge to envoy-external`, `to niks3 on envoy-internal`, the
-    drop rule and `wireguard public edge` stay; `gen_office_gw.py` also has `public edge: public-edge to attic on
-    builder`, which office-gw does not (`print` 2026-12-22): settle that difference.
+  - [x] State copied off, installed, state restored. 2026-12-22, run by the agent as tank at the owner's go ([Install
+    (step 28)](#install-step-28), steps 1 to 6). The owner minted the new `secret_id` (1 old accessor saved; `role_id`
+    and `secret_id` 36 bytes each). Step 2 at 22:06Z: the `names` loop through `104.168.59.58` gave the codes read in
+    step 27 for the envoy-external names plus `status.greyrock.io` 200 (a route added since), `status-public-edge`
+    200 and HTTP 301 to `https://git.greyrock.io/`; `forge` printed `Hi there, tank!`; all eight Gatus endpoints `true`
+    with 50 results; `main` (`0b001e0`) gives `ygzkwr2y…-nixos-system-public-edge`, narinfo 200 in niks3. Docker
+    stopped at 22:09:05Z (`inactive`; `lsblk` one disk `vda` 35G); the tar (4567040 bytes) has sha256 `81b332ec…` on the
+    workstation and on dns-02, and the Fedora checksums list 10 files. Unpacked, `state matches`, 7 Caddy files (no
+    `public-edge-doco-cd`), and the tunnel key's public key is `0QSthlXx…`. nixos-anywhere ended `installation
+    finished!` at about 22:12Z with `ygzkwr2y…` (the workstation fetched 673 paths from the caches, built 30 derivations
+    and copied the closure to the VPS). In the installer (`inst` needed `-p 22`, now in the runbook) the modes were as
+    expected, 0 paths under `/var/lib/caddy` not owned by 239:239, `state matches`; reboot at 22:12:51Z. SSH and
+    `status-public-edge` (200) answered at 22:13:20Z, so public traffic was down about 4 min 15 s.
+  - [x] Every service checked (public names, Forgejo SSH, the carried-over certificate, Gatus and the heartbeat,
+    CrowdSec, scraped, comin deploys). 2026-12-22, steps 7 and 9: `/run/current-system` is `ygzkwr2y…`; no failed units;
+    `systemd-networkd`, `openbao-agent-host`, `caddy`, `gatus`, `crowdsec`, `crowdsec-firewall-bouncer`,
+    `prometheus-node-exporter` and `comin` `active`; `wg-home-endpoint` `Result=success`, a handshake 78 s old; routes
+    `10.1.20.10`, `10.1.25.21`, `10.1.25.41`, `10.1.25.42` and `10.254.45.1` on `wg-home`, each `scope link src
+    10.254.45.2`; `/run/secrets` (`sudo ls`) holds `caddy-env`, `crowdsec-bouncer`, `crowdsec-lapi`, `gatus-env`; Caddy
+    on `*:22`, `*:80`, `*:443`, `127.0.0.1:8080` and `:8443`, Gatus on `127.0.0.1:8081`, sshd on 22222, node-exporter on
+    9100, comin on 4243; `countries-blocked` 23458 entries after `geo-block` ran at 22:15Z (`Result=success`);
+    `cscli metrics show acquisition` shows lines read from the sshd journal and `custom/gafam-asn` is enabled; 852 MiB
+    available. `diff` of the names before and after printed `names unchanged`; `forge` `Hi there, tank!`; the
+    certificate is TLS 1.3 with `X25519MLKEM768`, `CN=status-public-edge.greyrock.io`, issuer `C=US; O=Google Trust
+    Services; CN=WR1`, expire date `Mar 12 14:08:31 2027 GMT` (the carried-over one). Gatus: eight endpoints `true` with
+    50 results, `home_heartbeat` at 22:17:22Z. LAPI: machine `public-edge` heartbeat 22:14:25Z, bouncer
+    `public_edge@10.244.0.136` pull 22:14:52Z. `comin status`: `Deployment succeeded` at `0b001e0`. home-ops #1884
+    (merged `abcaeda3`, CI green: Docs check, Labeler, actionlint, yamllint, OpenBao host policies, Konflate, Kritika)
+    added `public-edge.internal.greyrock.io:4243` to the `comin` scrape config and the two monitoring docs that list its
+    targets (the Docs check failed on the first push without them). The agent then ran `flux reconcile` on the
+    `flux-system` source and `kube-prometheus-stack`, which home-ops `AGENTS.md` forbids after a merge (its webhook
+    applies it); the Kustomization shows `abcaeda3` applied and Ready. Prometheus: `up` 1 for
+    `public-edge.internal.greyrock.io:9100` and `:4243`, `comin_deployment_info` `status="done"` at `0b001e08…`. The
+    Watchdog's failed pushes during the outage raised `AlertmanagerFailedToSendAlerts` and
+    `AlertmanagerClusterFailedToSendAlerts` (webhook) until the 15-minute rate window passed; at 22:28:39Z only
+    `Watchdog` is active.
+  - [x] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). 2026-12-22, step 10. Fedora read
+    (`docker/public-edge/.doco-cd.yaml` `external_secrets`, the playbook's `kv:` lookups, `bao kv list`):
+    `kv/cluster/crowdsec`, `kv/cluster/gatus`, `kv/cluster/pushover`, `kv/cluster/pushover-gatus`,
+    `kv/hosts/public-edge/gatus`, `kv/hosts/public-edge/google-trust-services-eab`, `kv/shared/public-edge-acme`,
+    `kv/ansible/public-edge/doco-cd` and `wireguard-mikrotik`. The running agent's `host.json` and templates read
+    `kv/data/cluster/{crowdsec,gatus,pushover,pushover-gatus}`, `kv/data/hosts/public-edge/google-trust-services-eab`
+    and `kv/data/shared/public-edge-acme`; the tunnel key stays. The agent soft-deleted `kv/hosts/public-edge/gatus` and
+    `kv/ansible/public-edge/doco-cd` at 22:22:35Z (only home-ops `docker/public-edge/.doco-cd.yaml` and
+    `ansible/public-edge/playbook.yaml` named them; neither credential was issued elsewhere, so nothing was revoked),
+    then proved it safe: `systemctl restart openbao-agent-host` logged `authentication successful` and no error, no
+    failed units, the four `/run/secrets` files, the twelve names, `forge` and Gatus (`true=8`) as before. The owner
+    destroyed the Fedora `secret_id` by accessor; `bao list auth/approle/role/public-edge/secret-id` lists one accessor
+    (`ce997eab-…`), and after another restart the agent logged `authentication successful` (17:23:43 EST). office-gw
+    (`print stats where comment~"public"`, before step 3 and after the boot): `wireguard public edge` 22 to 23 packets,
+    `public-edge to envoy-external` 895515 to 895688, `public-edge doco-cd to NAS OpenBao` 65341 to 65362 (the NixOS
+    agent's logins), `public-edge to niks3 on envoy-internal` 1 to 2, `drop everything else` 73832 to 73838: all five
+    stay. No NAT rule; no `attic` rule (`count-only` 0), and the generator's attic line went in step 11. No doco-cd runs
+    (no Docker; `ss -tlnp`), and its name went in step 11; the owner checks the home-ops repository's webhooks for one
+    pointing at `public-edge-doco-cd.greyrock.io` (tank cannot list hooks). CrowdSec reuses the `public-edge` machine and
+    bouncer key, so no registration goes. `kv/shared/public-edge-acme` stays (also fluxer's), `kv/admin/approle/public-edge`
+    stays (the NixOS host's AppRole record).
+  - [x] home-ops `docker/public-edge` and `ansible/public-edge` removed in a PR (step 11). 2026-12-22, before it over SSH:
+    `NixOS 27.05`, no `docker`, `dockerd`, `containerd` or `podman`, no `/var/opt/doco-cd` or `/var/lib/docker`. home-ops
+    #1885 (merged `dd0e16c7`, CI green: Docs check, Labeler, actionlint, yamllint, OpenBao host policies, Konflate,
+    Kritika with no findings) removed both directories; added public-edge's entry (`cluster/crowdsec`, `cluster/gatus`,
+    `cluster/pushover`, `cluster/pushover-gatus`, `shared/public-edge-acme`) to `scripts/openbao/nixos_hosts.yaml`
+    (`host_policies.py --check` passed; `host-public-edge.hcl` changed only its header comment, so no reapply); removed
+    `public-edge-doco-cd.greyrock.io` from the `public-edge` DNSEndpoint, `172.18.0.1/32` and its comment from the
+    `crowdsec-lapi` SecurityPolicy, and the attic line from `gen_office_gw.py`; moved the EAB key command to
+    `docs/network/public-edge.md`, rewritten for the NixOS host, and updated `docs/{README,operations,overview,platform,runbooks}.md`,
+    `docs/monitoring/{README,alerting}.md`, `scripts/openbao/README.md` and the `add-docker-app` skill. `git grep
+    docker/public-edge` finds nothing; `ansible/public-edge` remains only in the OpenBao path of the tunnel key. After
+    Flux applied `dd0e16c` to `crowdsec` and `externaldns-cloudflare` by itself (both Ready): the live SecurityPolicy
+    lists `104.168.59.58/32`, `192.3.55.67/32`, `192.210.150.84/32`, `64.188.8.13/32`; `dig +short
+    @aida.ns.cloudflare.com public-edge-doco-cd.greyrock.io` answers nothing and `status-public-edge` still `104.168.59.58`;
+    the LAPI shows a `public-edge` heartbeat at 22:28:25Z and a bouncer pull at 22:28:32Z; `systemctl restart
+    openbao-agent-host` logged `authentication successful` (17:28:39 EST), no `denied`, the four `/run/secrets` files.
 - [ ] fluxer
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/fluxer/`
     `cloudflare-email` (Cloudflare SMTP credential: kept if Fluxer still sends mail from NixOS) and
