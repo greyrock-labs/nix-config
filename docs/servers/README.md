@@ -1513,8 +1513,9 @@ Per host, copied off before the reinstall and restored before the host takes tra
   logs in with. `host_policies.py --check` must pass and the policy's grants must stay the same (only its header
   comment changes, naming the new source).
 - Secrets a converted host no longer reads are cleaned up once its NixOS replacement serves traffic: the agent
-  soft-deletes each path (`bao kv delete`, with its own token) and, once that is proven safe (the host and everything
-  else still healthy), gives the owner the exact hard-delete commands (`bao kv metadata delete kv/<path>`). A Cloudflare API
+  soft-deletes each path (`bao kv delete`, with its own token) and proves that safe (the host and everything else still
+  healthy). Nobody hard-deletes by hand: home-ops' CronJob `security/openbao-kv-purge` deletes a path's metadata 30 days
+  after its soft delete, and until then `bao kv undelete` brings it back. A Cloudflare API
   token is also revoked in the Cloudflare dashboard, and a Technitium API token is deleted in dns-01's Technitium
   (user's sessions), before its path is soft-deleted. Google Trust Services EAB keys need nothing outside OpenBao:
   one already bound to an ACME account cannot register another. The host's section lists its paths.
@@ -1539,8 +1540,8 @@ resolver-02 is the worked example (its Status item and [Install (step 13)](#inst
    Technitium API tokens in dns-01's Technitium (user's sessions; the token then answers `invalid-token`), NetBox API
    tokens in NetBox. Check a credential the NixOS host keeps still works.
 5. Soft-delete with the agent's token, prove it safe (no failed units, the OpenBao agent without errors, the host's
-   services answering), then give the owner the hard-delete commands in one fish block and check `bao kv metadata get`
-   answers `No value found` for each.
+   services answering). No hard delete by hand: the purge CronJob removes the metadata 30 days later (home-ops side,
+   above).
 6. AppRole: the owner destroys the Fedora host's `secret_id` by accessor (Secrets, above); `bao list
    auth/approle/role/<host>/secret-id` then lists none of the saved accessors (normally only the NixOS host's is
    left), and `systemctl restart openbao-agent-host` logs `authentication successful`.

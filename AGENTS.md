@@ -23,10 +23,10 @@ for that work read [docs/servers/README.md](docs/servers/README.md) first. [docs
   [docs/migration/decisions.md](docs/migration/decisions.md).
 - No stale secrets: when a change leaves a secret with no reader (a stack, service or host removed or replaced), the
   same task cleans it up without being asked: revoke the credential where it was issued (Cloudflare tokens in the
-  Cloudflare dashboard by the owner, Technitium API tokens in its sessions), soft-delete the OpenBao path, and once
-  the soft delete is proven safe (everything that used it still healthy) give the owner the exact hard-delete
-  commands (`bao kv metadata delete kv/<path>`, one per path, one fish code block); record it in the status. Never
-  leave it as a leftover to mention.
+  Cloudflare dashboard by the owner, Technitium API tokens in its sessions), soft-delete the OpenBao path (mandatory), check
+  that everything that used it stays healthy, and record it in the status. Never leave it as a leftover to mention.
+  No hard delete by hand: home-ops' CronJob `security/openbao-kv-purge` deletes a path's metadata 30 days after its
+  soft delete (home-ops `scripts/openbao/README.md`, "Purge after 30 days").
 - Hosts are small: a host directory holds hardware and a list of enabled features, the features
   live in modules. Per-machine differences are explicit host traits, never hostname checks inside
   modules.
