@@ -1145,14 +1145,14 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 21: home-ops `docker/dns-02` removed.** In home-ops, one pull request removes `docker/dns-02` (doco-cd no longer
-runs there; its stacks name paths that are gone) and adds dns-02's entry to `scripts/openbao/nixos_hosts.yaml` with no
-shared path: the host reads only `kv/hosts/dns-02/` (`grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/dns/
-nixos/hosts/dns-02/` lists nothing outside it), and `host_policies.py` refuses an empty list today, so the same PR lets
-it accept one. `host_policies.py --check` must pass and `host-dns-02`'s grants stay the same (only its header comment
-names the new source). Every home-ops doc naming `docker/dns-02` is updated in the same PR; `ansible/dns` stays until
-dns-01 is converted. After the merge, check `host-dns-02` (`bao policy read` by the owner, or the generated file) and
-that dns-02's OpenBao agent still logs in (`systemctl restart openbao-agent-host`, `authentication successful`).
+**Step 22: dns-01's configuration in this flake.** Add `nixos/hosts/dns-01/` on the dns role, as dns-02's (its
+hardware and disk read on the host, its addresses `10.1.20.23` and Kea `10.1.20.29`, the Technitium cluster primary and
+Kea HA primary), with what only dns-01 runs as new host traits, never hostname checks: the netboot (netboot.xyz over
+TFTP for PXE clients, [What runs where](#what-runs-where-and-its-nixos-replacement)), the nightly Technitium backup to
+R2 and the OpenBao unseal (the NAS's transit unlocker). `mySystem.traits.dnsSync` is on (dns-sync moves with the
+cluster primary). Caddy gets its own new secrets, `kv/hosts/dns-01/cloudflare-caddy` and
+`kv/hosts/dns-01/google-trust-services-eab-caddy`, minted by the owner (never Traefik's, never dns-02's) and recorded as
+dns-02's were. Evaluated and built in CI; nothing is installed in this step.
 
 ## Status
 
@@ -1611,15 +1611,33 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     for each, and `bao kv list kv/hosts/dns-02` gives `cloudflare-caddy`, `google-trust-services-eab-caddy` and
     `kea-sync`. On dns-02, `rm -rv` removed `/var/lib/traefik` (20K, the carried-over `acme.json`) and the stale
     `/run/secrets/traefik-env` (the agent's last render; nothing removes a file whose template is gone).
-  - [ ] home-ops `docker/dns-02` removed in a PR (step 21; `ansible/dns` stays until dns-01 is converted).
+  - [x] home-ops `docker/dns-02` removed in a PR (step 21; `ansible/dns` stays until dns-01 is converted). 2026-12-22,
+    home-ops #1875 (merged `8e2458df`): removed `docker/dns-02` and dns-02 from `ansible/dns/inventory.yaml`, added
+    `dns-02: []` to `scripts/openbao/nixos_hosts.yaml` (`grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/dns/
+    nixos/hosts/dns-02/` lists only `kv/data/hosts/${host}/…`), and let `host_policies.py` accept an empty list.
+    `host_policies.py --check` passed locally and in CI (`Lint / OpenBao host policies` success, with Docs check,
+    yamllint, actionlint, Konflate `No rendered changes` and Kritika). `host-dns-02`'s header now names
+    `nixos_hosts.yaml`, and the generated file drops `kv/data/shared/technitium`, which only the Fedora stack's
+    `TECHNITIUM_ADMIN_PASSWORD` read (`nixos/modules/dns/default.nix` does not), so the grants are not unchanged: the
+    owner reapplies it (`scripts/openbao/apply.py policies`; the agent's token gets 403 on `sys/policies/acl`). Docs
+    naming `docker/dns-02` updated in the same PR (`docker/dns-01/README.md`, `docs/{README,operations,overview,platform,
+    runbooks}.md`, `scripts/openbao/README.md`, the add-docker-app skill). Cleanup checklist for what `docker/dns-02`
+    read: `kv/hosts/dns-02/cloudflare-traefik`, `technitium-dexd`, `google-trust-services-eab` and
+    `kv/ansible/dns-02/doco-cd` answer `No value found` (`bao kv metadata get`; removed in steps 19 and 20);
+    `kv/hosts/dns-02/kea-sync` stays (read by `nixos/modules/dns/default.nix`), `kv/shared/technitium` stays (home-ops
+    `docker/dns-01/.doco-cd.yaml` reads it); `bao kv list kv/hosts/dns-02` gives `cloudflare-caddy`,
+    `google-trust-services-eab-caddy` and `kea-sync`. After the merge, on dns-02 at 15:18:43 EST,
+    `systemctl restart openbao-agent-host` logged `authentication successful`, no errors; no failed units;
+    `/run/secrets/caddy-env` and `kea-sync-env` present; `caddy`, `kea-sync`, `kea-dhcp4-server` and
+    `technitium-dns-server` active.
 - [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-01/`
     `technitium-dexd` (Technitium token `dexd-dns-01`: delete, then the path; then the Technitium user `dexd` once no
     token is left), and, each kept only if the NixOS host reads it: `cloudflare-traefik` (Cloudflare token),
     `google-trust-services-eab`, `cloudflare-r2-technitium-backups` (R2 token), `technitium-backup` and
     `technitium-dns-sync` (Technitium tokens), `technitium-backups-age`, `kea-sync` and `netbox-dns-sync` (NetBox
-    tokens, webhook secrets); `kv/ansible/dns-01/doco-cd` (goes); `kv/shared/technitium` (stays while dns-02 or the
-    cluster reads it); the Fedora `secret_id`. office-gw: the `dns: … to dns-01` NAT rules stay (the address does not
+    tokens, webhook secrets); `kv/ansible/dns-01/doco-cd` (goes); `kv/shared/technitium` (stays: the
+    Technitium `admin` login `tech` uses; dns-02 no longer reads it); the Fedora `secret_id`. office-gw: the `dns: … to dns-01` NAT rules stay (the address does not
     change); `upstream dns: resolver-01 dexd to dns-01 Technitium API` goes with resolver-01 if not already gone.
 - [ ] public-edge
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
