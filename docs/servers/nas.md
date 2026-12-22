@@ -163,3 +163,6 @@ A box is ticked only when it was verified; the line says how.
 - [ ] Buckets copied from those files into Garage (`rclone copy`, `rclone check` clean) and every S3
   consumer moved to new keys and checked (Moving the buckets, step 5).
 - [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.
+- [ ] Cleaned up in the same session ([servers](README.md#how-this-work-runs)): `dexd-nas` and `kv/hosts/nas/technitium-dexd`,
+  the S3 keys the move replaced, and every other secret only the TrueNAS apps or Docker stacks read; Cloudflare tokens
+  revoked by the owner.

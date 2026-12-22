@@ -21,6 +21,10 @@ resolver-02 has a configuration, not yet installed): for that work read [docs/se
   data. Internal hostnames and private addresses are not secret and may be committed, as in
   home-ops. Secrets come from the owner's OpenBao; how a machine fetches them is decided in
   [docs/migration/decisions.md](docs/migration/decisions.md).
+- No stale secrets: when a change leaves a secret with no reader (a stack, service or host removed or replaced), the
+  same task cleans it up without being asked: revoke the credential where it was issued (Cloudflare tokens in the
+  Cloudflare dashboard by the owner, Technitium API tokens in its sessions), soft-delete the OpenBao path, give the
+  owner the `bao kv metadata delete` commands, and record it in the status. Never leave it as a leftover to mention.
 - Hosts are small: a host directory holds hardware and a list of enabled features, the features
   live in modules. Per-machine differences are explicit host traits, never hostname checks inside
   modules.

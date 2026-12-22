@@ -451,6 +451,9 @@ One step per session, to keep each session small:
 2. It ends by ticking what it verified (with the command and result), updating "Next step" and
    "Last updated", and merging that with its change.
 3. Its last message gives the owner the prompt for the following session, in one code block.
+4. Cleanup is part of the step that causes it, never a later one: secrets, tokens, router rules and records left
+   with no user are removed in the same session (the rule under "home-ops side", and `AGENTS.md`), and each host has
+   a "cleaned up" item below that is ticked only with what was removed and how that was checked.
 
 ## Next step
 
@@ -462,8 +465,8 @@ AppRole files with `--extra-files`, nixos-anywhere from the running Fedora host 
 `ansible/dns-upstream/README.md`), comin's deployment and memory use, and merge the home-ops `comin` scrape target.
 The owner mints the new `secret_id` for AppRole `resolver-02` and stores Caddy's Cloudflare token and EAB key (paths
 in that section), and runs, or asks the agent to run, the install; nothing
-is wiped before he says so. Done when resolver-02 serves home's lookups on NixOS and the Status lines below say how
-that was checked.
+is wiped before he says so. Done when resolver-02 serves home's lookups on NixOS, its "Cleaned up" item is done in
+the same session, and the Status lines below say how both were checked.
 
 ## Status
 
@@ -637,11 +640,18 @@ state restored; every service checked (answers, scraped, its Gatus check green);
   - [ ] State copied off, installed, state restored.
   - [ ] Every service checked (home resolves through it, Gatus green, CrowdSec reads and reports, scraped, comin deploys).
   - [ ] home-ops `docker/resolver-02` removed in a PR (`ansible/dns-upstream` stays until resolver-01 is converted).
-- [ ] resolver-01
-- [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
-- [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
-- [ ] public-edge
-- [ ] fluxer
+  - [ ] Cleaned up: the Fedora Traefik's Cloudflare token revoked (owner), `kv/hosts/resolver-02/cloudflare-traefik`
+    and `kv/hosts/resolver-02/google-trust-services-eab` soft-deleted and their metadata deleted (owner), and any
+    other path, token or rule only the Fedora host used.
+- [ ] resolver-01 (cleanup as for resolver-02, plus `ansible/dns-upstream` and the office-gw rules `upstream dns:
+  resolver-01 dexd to dns-01 Technitium API` and `upstream dns: resolver-02 dexd to dns-01 Technitium API`, unused
+  since dexd left the resolvers)
+- [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first; cleanup: its dexd token
+  `dexd-dns-02` and `kv/hosts/dns-02/technitium-dexd`, and every other secret only its Docker stacks read)
+- [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner; cleanup: `dexd-dns-01`, `kv/hosts/dns-01/technitium-dexd`,
+  the Technitium user `dexd` once no token is left, and every other secret only its Docker stacks read)
+- [ ] public-edge (cleanup: every secret only its Docker stacks read, Cloudflare tokens revoked)
+- [ ] fluxer (cleanup: every secret only its Docker stacks read, Cloudflare tokens revoked)
 
 ### After
 
