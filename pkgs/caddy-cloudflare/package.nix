@@ -1,5 +1,6 @@
 # Caddy with the Cloudflare DNS provider (https://github.com/caddy-dns/cloudflare), for the ACME DNS challenge on hosts
-# that serve nothing publicly: the resolvers' Caddy listens on their tunnel address only (nixos/modules/resolver.nix).
+# that serve nothing publicly: the resolvers' Caddy listens on their tunnel address only (nixos/modules/resolver.nix),
+# the dns hosts' on their first address at home (nixos/modules/dns/default.nix).
 # Caddy itself is nixpkgs' `caddy`, moved by lock file maintenance.
 #
 # To update: Renovate bumps `version` (github-tags, the regex manager in .renovaterc.json5). `hash` covers the vendored

@@ -67,8 +67,7 @@ options) and the images in home-ops `docker/<host>/`.
 |---|---|---|---|
 | Technitium DNS | dns, resolvers | `services.technitium-dns-server` | same version as deployed |
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
-| Traefik | dns | `services.traefik` (`nixos/modules/dns`) | `acme.json` carried over ([dns-02](#dns-02)) |
-| Caddy with the Cloudflare DNS provider | resolvers (replacing Traefik, decision above) | `services.caddy` with `pkgs/caddy-cloudflare` (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
+| Caddy with the Cloudflare DNS provider | resolvers and dns (replacing Traefik, decisions above) | `services.caddy` with `pkgs/caddy-cloudflare` (`nixos/modules/resolver.nix`, `nixos/modules/dns`) (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` | |
 | Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops runs builds `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
@@ -741,8 +740,9 @@ and `04-gatus_gatus-config` (`gatus.db` with `-wal` and `-shm`). Caddy's two pat
 `resolvectl dns`, `chronyc sources`, `firewall-cmd --list-all`, `ss -tulnp`, `docker ps`, `docker volume ls` with `du`,
 `free`). The role is `nixos/modules/dns/` (trait `dns`), shared with dns-01, which differs in the host file's values and
 adds traits: dns-sync (`nixos/modules/dns/dns-sync.nix`, trait `dnsSync`, written now: dns-02 never ran it), and netboot,
-the Technitium backup and the OpenBao unseal (not written yet). Kea's HA name, Traefik's names (`<host>.greyrock.io`,
-`<host>-kea-sync.greyrock.io`) and every `kv/hosts/<host>/` path come from the hostname.
+the Technitium backup and the OpenBao unseal (not written yet). Kea's HA name, Caddy's names (`<host>.greyrock.io`,
+`<host>-kea-sync.greyrock.io`) and every `kv/hosts/<host>/` path come from the hostname. dns-02 was installed with
+Traefik (step 19); Caddy replaced it in step 20.
 
 | Part | Fedora today | NixOS |
 |---|---|---|
@@ -751,7 +751,7 @@ the Technitium backup and the OpenBao unseal (not written yet). Kea's HA name, T
 | Technitium | container, host network, cluster secondary; DNS, console (5380) and cluster API (53443) on `10.1.20.25` | `services.technitium-dns-server` (`nixos/modules/dns`), started after the network is online; its settings, users, tokens, cluster membership and zones come with the carried-over state, so nothing applies settings (the cluster copies dns-01's) |
 | Kea | container from ISC's development series, hot-standby standby on `10.1.20.30` (`enp85s0/10.1.20.30`), configuration written by kea-sync into a shared volume | `services.kea.dhcp4` from nixpkgs (ISC's stable series, the decision above), `configFile` `/var/lib/kea/kea-dhcp4.conf`, which kea-sync writes; leases in `/var/lib/kea/kea-leases4.csv` (both releases' memfile schema is 3.0, `kea-dhcp4 -V`); control socket `/run/kea/kea4-ctrl-socket`. The base filled in with dns-02's values passes `kea-dhcp4 -t` on nixpkgs' Kea with both hooks loaded (in a container, interface `*`) |
 | kea-sync | Python container, `10.1.20.30:8090` | `kea-sync.service`: the same script and `kea-base.json` (`nixos/modules/dns/`, copied from home-ops), `python3` from nixpkgs, as Kea's user (DynamicUser `kea`, sharing `/var/lib/kea` and `/run/kea`), on `10.1.20.30:8090`; Kea starts once a configuration exists and is not restarted with kea-sync |
-| Traefik | container, `10.1.20.25:80` and `:443` published, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge, EC384), `pq-tls13` options, routers in labels | `services.traefik`: the same entry points, resolver and TLS options; routers `technitium` (`dns-02.greyrock.io`) and `kea-sync` (`dns-02-kea-sync.greyrock.io`, `/hook` only) in the dynamic configuration; `acme.json` carried over (ACME account and certificate); the token and EAB key from OpenBao (`traefik-env`, substituted with envsubst) |
+| Reverse proxy | Traefik container, `10.1.20.25:80` and `:443` published, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge, EC384), `pq-tls13` options, routers in labels | Caddy (`services.caddy` with `pkgs/caddy-cloudflare`, step 20; the first install ran `services.traefik` with the carried-over `acme.json`): `10.1.20.25:443` and `:80` (redirect to HTTPS) only, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge, P-384), TLS 1.3 with `x25519mlkem768` first, HTTP/1.1 and HTTP/2; `dns-02.greyrock.io` to the console (`10.1.20.25:5380`), `dns-02-kea-sync.greyrock.io` `/hook` only to kea-sync (`10.1.20.30:8090`), anything else aborted; its own ACME account in `/var/lib/caddy`, its own Cloudflare token and EAB key from OpenBao (`caddy-env`) |
 | Names at home | dexd container writing `dns-02.greyrock.io` and `dns-02-kea-sync.greyrock.io` (and TXT `a-` records) to dns-01's Technitium | none on the host: a DNSEndpoint in home-ops (Decisions), at the install |
 | Exporters | node-exporter (host network, 9100, open to all) and smartctl-exporter (9633 published) | `monitoring.nix` (traits `nodeExporter`, `smartctlExporter`): same ports, cluster nodes only; the scrape targets (`dns-02.internal.greyrock.io:9100`, `:9633`) do not change |
 | Firewall | firewalld public: ssh, dns, dhcp, dhcpv6-client, mdns, 9100/tcp; 53443 from `10.1.20.23`, 8005 from `10.1.20.23` and `10.1.20.29`; 80, 443 and 9633 through Docker | NixOS firewall: 22, 53 (TCP and UDP), 67/udp, 80, 443; 53443 from `10.1.20.23`; 8005 from `10.1.20.23` and `10.1.20.29`; the exporters and comin (4243) from the cluster nodes. mDNS is not opened: nothing on the host answers it |
@@ -783,11 +783,18 @@ What the install needs (the runbook, [Install (step 19)](#install-step-19), does
 
   | File (`/run/secrets/`) | Read by | From |
   |---|---|---|
-  | `traefik-env` | `traefik.service` | `kv/hosts/dns-02/cloudflare-traefik` `password` (`CF_DNS_API_TOKEN`), `kv/hosts/dns-02/google-trust-services-eab` `kid` and `hmac` |
+  | `caddy-env` | `caddy.service` | `kv/hosts/dns-02/cloudflare-caddy` `password` (`CF_DNS_API_TOKEN`), `kv/hosts/dns-02/google-trust-services-eab-caddy` `kid` and `hmac` (step 20; the install's Traefik read `traefik-env` from `kv/hosts/dns-02/cloudflare-traefik` and `google-trust-services-eab`) |
   | `kea-sync-env` | `kea-sync.service` | `kv/hosts/dns-02/kea-sync` `netbox_token` and `webhook_secret` |
 
-  The NixOS Traefik is the host's Traefik with the carried-over ACME account, so it keeps the Fedora Traefik's token and
-  EAB key: the same consumer on the same host, and the Fedora one stops before the NixOS one starts. Nothing reads
+  At the install the NixOS Traefik was the host's Traefik with the carried-over ACME account, so it kept the Fedora
+  Traefik's token and EAB key. Caddy cannot read `acme.json`, so it has its own two (step 20):
+
+  | Credential | Name at the issuer | Issuer (where it is revoked) | Stored at | Used by |
+  |---|---|---|---|---|
+  | Cloudflare API token, Zone DNS edit on `greyrock.io` | `caddy - dns-02` | Cloudflare dashboard, My Profile > API Tokens (owner) | `kv/hosts/dns-02/cloudflare-caddy#password` | dns-02's Caddy, the ACME DNS challenge (`caddy-env`) |
+  | Google Trust Services EAB key | none: Public CA keys have no label (`gcloud publicca external-account-keys create`, project `grey-rock-labs`) | Google Cloud Public CA, project `grey-rock-labs`; nothing to revoke: a key binds to the first ACME account registered with it and cannot register another | `kv/hosts/dns-02/google-trust-services-eab-caddy#kid`, `#hmac` | dns-02's Caddy, its ACME account (`caddy-env`) |
+
+  The same issuer, name and user are each path's custom metadata (`issuer`, `name`, `used_by`). Nothing reads
   `kv/shared/technitium` any more (Technitium took the admin password only at its first start; the login is in the
   state; the path stays for dns-01 and the cluster), `kv/hosts/dns-02/technitium-dexd` (dexd goes: delete Technitium
   session `dexd-dns-02`, then the path) or `kv/ansible/dns-02/doco-cd` (goes).
@@ -795,7 +802,8 @@ What the install needs (the runbook, [Install (step 19)](#install-step-19), does
   and the system's own network is in the host file, so the host keeps `10.1.20.25` and `10.1.20.30` throughout; no
   Kea lease is involved.
 - Technitium trusts `X-Forwarded-For` only from `172.16.0.0/12` (the container's `DNS_SERVER_WEB_SERVICE_REVERSE_PROXY_ADDRESSES`);
-  the NixOS Traefik connects from `10.1.20.25`, so the console sees that as the client until the setting includes it.
+  the NixOS reverse proxy (Traefik, then Caddy) connects from `10.1.20.25`, so the console sees that as the client until
+  the setting includes it.
 - home-ops, at the install: a DNSEndpoint for `dns-02.greyrock.io` and `dns-02-kea-sync.greyrock.io` (A `10.1.20.25`,
   label `dns-scope: internal`). As for the resolvers (home-ops #1860, #1862), dexd deletes its own records first (drop
   `dexd.enabled` from dns-02's Traefik), then the DNSEndpoint adds them, since external-dns does not take over records
@@ -819,7 +827,8 @@ What the install needs (the runbook, [Install (step 19)](#install-step-19), does
 
 #### Install (step 19)
 
-[Install (step 16)](#install-step-16) with this host's role. Every block runs from a desktop, in fish, where `nix` is
+[Install (step 16)](#install-step-16) with this host's role, as it ran with Traefik; Caddy replaced Traefik afterwards
+(step 20), so `traefik`, `/var/lib/traefik` and `traefik-env` below are gone. Every block runs from a desktop, in fish, where `nix` is
 installed; the agent runs them at the owner's go with tank's key. `on` (step 1) runs a command on a dns host as `todd`,
 whose login shell is fish, so POSIX scripts are piped to `bash -s`; nixos-anywhere gets the same key and options. dns-01
 serves DNS and DHCP alone from the `systemctl stop` in step 4 until dns-02's services answer after the first boot
@@ -1053,8 +1062,9 @@ with scope `dns-01`, dns-02 with none); dns-01's `/api/admin/cluster/state` show
 Per host, copied off before the reinstall and restored before the host takes traffic:
 
 - dns-01/02: Technitium config and zones, Kea leases (a peer can also resync from its partner in
-  hot-standby) and the last configuration kea-sync wrote, Traefik's `acme.json` ([dns-02](#dns-02)); on dns-01 also the
-  OpenBao unseal data.
+  hot-standby) and the last configuration kea-sync wrote ([dns-02](#dns-02); dns-02 also carried Traefik's `acme.json`,
+  unused since Caddy replaced Traefik in step 20, and dns-01 does not: its Caddy registers its own account); on dns-01
+  also the OpenBao unseal data.
 - resolvers: Technitium config, Gatus data; the WireGuard private key (CrowdSec needs none:
   [resolver-02](#resolver-02)).
 - public-edge: CrowdSec state, Gatus data, Caddy certificates.
@@ -1542,7 +1552,22 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     config; Prometheus has `up` 1 for `dns-02.internal.greyrock.io:9100`, `:9633` and `:4243`,
     `comin_deployment_info{commit_id="0671b83…",status="done"}`, and blackbox `probe_success` 1 for `10.1.20.25:53`
     (`dns_home`, `dns_home_public`).
-  - [ ] Caddy replaces Traefik (step 20, Decisions).
+  - [ ] Caddy replaces Traefik (step 20, Decisions). Configuration, 2026-12-22: `nixos/modules/dns/default.nix` runs
+    `services.caddy` with `pkgs/caddy-cloudflare` and secret `caddy-env`; Traefik, its `acme.json` tmpfiles rule and
+    `traefik-env` are gone, and dns-sync's route is a `mySystem.dns.webhooks` entry. `scripts/flake-check.sh` logged
+    `checking NixOS configuration 'nixosConfigurations.dns-02'` and `all checks passed!`; `scripts/flake-build.sh dns-02`
+    built `/nix/store/lipwdzqaqvh281b3yfa1npfn5q1g4msr-nixos-system-dns-02-…`. Evaluated: `services.traefik.enable`
+    false, no tmpfiles rule naming Traefik or Caddy, secrets `caddy-env` (units `caddy.service`) and `kea-sync-env`, TCP
+    22, 53, 80 and 443 open. The generated Caddyfile was read: `default_bind 10.1.20.25`, the Google Trust Services
+    directory with `acme_eab`, `key_type p384`, protocols `h1 h2`, and one `*.greyrock.io` site with the Cloudflare DNS
+    challenge, `protocols tls1.3`, `curves x25519mlkem768 x25519 secp256r1`, `dns-02.greyrock.io` to `10.1.20.25:5380`,
+    `dns-02-kea-sync.greyrock.io` with `path /hook` to `10.1.20.30:8090`, anything else `abort`. `caddy adapt --validate`
+    (the built `caddy-2.11.9` with the plugin, stand-in values for the three variables; the plugin refuses a stand-in
+    token that does not look like one) exits 0 with one server on `10.1.20.25:443`. With `dnsSync` switched on through
+    `extendModules` (not committed) the site also routes `dns-02-dns-sync.greyrock.io` `/hook` to `10.1.20.25:8091`. The
+    other five hosts' system derivations are the same on `main` (f0bc600) and on the branch (`nix eval` of
+    `config.system.build.toplevel.drvPath`: `0svljpd…-resolver-01`, `h3884si…-resolver-02`, `mkcc44v…-tailscale-exit-01`,
+    `g9dlhgi…-todds-desktop`, `lqj0zxm…-todds-workstation`); dns-02's moved from `828anmz…` to `zj86a16…`.
   - [x] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)) for the install (step 19); the Traefik
     secrets follow with Caddy (step 20). 2026-12-22: in dns-01's Technitium, as `admin`, `/api/admin/sessions/delete`
     removed `dexd-dns-02` (partial token `9d7a3992…`, `status ok`); `/api/admin/sessions/list` then lists only

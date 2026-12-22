@@ -22,7 +22,7 @@
 
         root = {
           size = "100%";
-          # One ext4 volume. The state to keep (Technitium, Kea's leases, Traefik's certificate) is carried over by
+          # One ext4 volume. The state to keep (Technitium, Kea's leases) is carried over by
           # hand; 64 GB of RAM and zram, so no swap partition.
           content = {
             type = "filesystem";

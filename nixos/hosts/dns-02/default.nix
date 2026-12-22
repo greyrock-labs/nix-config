@@ -14,7 +14,7 @@
 
     # Static, as Fedora's NetworkManager had it (home-ops ansible/dns/inventory.yaml and playbook.yaml, tag `network`;
     # read with ip -br a, ip route and resolvectl dns, 2026-12-22): Kea serves DHCP here, so the host never takes its own
-    # address from it. The first address is Technitium's and Traefik's, the second Kea's. DNS from both dns hosts; NTP
+    # address from it. The first address is Technitium's and Caddy's, the second Kea's. DNS from both dns hosts; NTP
     # from the four servers Kea hands every VLAN 20 client (kea-base.json). IPv6 from router advertisements, as before.
     network.static = {
       macAddress = "48:21:0b:5a:4a:ef";
