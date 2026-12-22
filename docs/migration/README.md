@@ -263,7 +263,7 @@ A box is ticked only when it was verified; the line says how.
   `InitializeSystemMemoryAllocations: 0`.
   Desktop verified 2026-12-21 after comin deployed #110 and a reboot: the six sysctls read 150, 0, 50, 10, 3 and 0,
   `zramctl` shows 30.5G (RAM 30Gi), THP defrag `[defer+madvise]`, `DefaultTimeoutStopUSec=10s` for system and user,
-  no watchdog module loaded, `InitializeSystemMemoryAllocations: 0`. Workstation not checked: it was asleep, and the owner chose not to wake it for this.
+  no watchdog module loaded, `InitializeSystemMemoryAllocations: 0`. Workstation verified 2026-12-22 after comin deployed it, without a reboot: the sysctls and both timeouts were live; the owner applied the boot-time parts by hand (THP defrag written to sysfs, `modprobe -r wdat_wdt`, the zram units restarted), after which THP defrag reads `[defer+madvise]`, no watchdog module is loaded and `zramctl` shows 62.3G (RAM 62Gi).
 
 ## Parity check
 
