@@ -1,16 +1,16 @@
 { ... }:
 {
-  # Upstream DNS resolver for home on a RackNerd VPS in Chicago, replacing the Fedora IoT host that home-ops runs
-  # (ansible/dns-upstream, docker/resolver-02). docs/servers/README.md has what the install still needs and the state
-  # to carry over.
+  # Upstream DNS resolver for home on a RackNerd VPS in Chicago. It replaced the Fedora IoT host home-ops ran with
+  # ansible/dns-upstream and docker/resolver-02 (removed in home-ops #1867); docs/servers/README.md has its install
+  # and the state carried over.
   imports = [ ./hardware.nix ];
 
   mySystem = {
     # GRUB on /dev/vda (BIOS), swap beside zram, one ext4 volume.
     disk.bios.enable = true;
 
-    # RackNerd has no DHCP: the address it assigned, as in home-ops ansible/dns-upstream/templates/resolver-02.nmconnection
-    # and read on the host (ip -br a, ip route, 2026-12-22). Quad9 for DNS (the module's default). No global IPv6
+    # RackNerd has no DHCP: the address it assigned, as the Fedora host had it (home-ops
+    # ansible/dns-upstream/templates/resolver-02.nmconnection, until #1867) and read on it (ip -br a, ip route, 2026-12-22). Quad9 for DNS (the module's default). No global IPv6
     # address today; router advertisements are accepted as on Fedora.
     network.static = {
       macAddress = "00:16:3c:97:22:4d";

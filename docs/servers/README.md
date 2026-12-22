@@ -171,7 +171,10 @@ Fedora greenboot health check are host configuration, written as modules.
   | fluxer | `fluxer` | `host-fluxer` | `10.254.46.2/32` |
   | tailscale-exit-01 | none while it has no secret; it would be `tailscale-exit-01`, policy `host-tailscale-exit-01` | | |
 
-  Each policy reads `kv/hosts/<host>/*` plus the shared paths the host's stacks use. The agent's own policy cannot
+  Each policy reads `kv/hosts/<host>/*` plus the shared paths the host's stacks use. Once a host runs NixOS, home-ops
+  takes those shared paths from its entry in `scripts/openbao/nixos_hosts.yaml` (the ones its secrets here read
+  outside `kv/hosts/<host>/`) instead of `docker/<host>/.doco-cd.yaml`; the policy still grants `kv/hosts/<host>/*`
+  itself (home-ops side, below). The agent's own policy cannot
   list, create or change AppRoles or policies (home-ops `.agents/instructions/openbao.instructions.md`); the owner does.
   The addresses are the ones measured from the doco-cd containers; check at each cutover that the NixOS host's
   requests arrive from the same one (a login from another address answers `permission denied`).
@@ -406,9 +409,9 @@ What the install needs (the runbook, [Install (step 13)](#install-step-13), does
   `systemctl show comin -p MemoryPeak` 943718400 (900 MiB) and 5 MiB of swap in use afterwards (`free -m`), so the
   evaluation fits in memory and the 4 GiB swap partition stays as it is.
 - home-ops: the `comin` scrape target `resolver-02.internal.greyrock.io:4243` (home-ops #1865, merged once the host
-  was up), and
-  `scripts/openbao/host_policies.py`'s source for `host-resolver-02` moved off `docker/resolver-02/.doco-cd.yaml`
-  before that directory is removed (home-ops side, below).
+  was up), and `scripts/openbao/host_policies.py`'s source for `host-resolver-02` moved off
+  `docker/resolver-02/.doco-cd.yaml` to `scripts/openbao/nixos_hosts.yaml` in the PR that removed that directory
+  (home-ops #1867).
 - Cleanup after the host serves traffic (home-ops side, below): revoke the Fedora Traefik's Cloudflare token in the
   Cloudflare dashboard (owner), then soft-delete `kv/hosts/resolver-02/cloudflare-traefik` and
   `kv/hosts/resolver-02/google-trust-services-eab`. resolver-01's same two paths follow at its conversion. Only the
@@ -563,10 +566,13 @@ Per host, copied off before the reinstall and restored before the host takes tra
   in a home-ops PR that also updates every doc naming them.
 - The Prometheus scrape targets, Gatus checks, NetBox records and DNS names of each host stay; check
   each one still answers after the cutover.
-- home-ops `scripts/openbao/host_policies.py` generates each `host-<host>` policy from `docker/<host>/.doco-cd.yaml`
-  and removes the policy of a host without one. Before a host's `docker/<host>` is removed, the policy's source has
-  to move (for example to a list of the paths the NixOS host's secrets read), or the next run deletes the policy
-  the converted host logs in with.
+- home-ops `scripts/openbao/host_policies.py` generates each `host-<host>` policy from `docker/<host>/.doco-cd.yaml`,
+  or for a NixOS host from its entry in `scripts/openbao/nixos_hosts.yaml` (home-ops #1867), and removes the policy of
+  a host with neither. Before a host's `docker/<host>` is removed, its entry goes into `nixos_hosts.yaml`: the shared
+  paths `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/ nixos/hosts/<host>/` lists besides `kv/hosts/<host>/*`,
+  in the same PR (the script refuses a host in both sources), or the next run deletes the policy the converted host
+  logs in with. `host_policies.py --check` must pass and the policy's grants must stay the same (only its header
+  comment changes, naming the new source).
 - Secrets a converted host no longer reads are cleaned up once its NixOS replacement serves traffic: the agent
   soft-deletes each path (`bao kv delete`, with its own token) and, once that is proven safe (the host and everything
   else still healthy), gives the owner the exact hard-delete commands (`bao kv metadata delete kv/<path>`). A Cloudflare API
@@ -624,18 +630,16 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 14: home-ops `docker/resolver-02` removed.** resolver-02 runs NixOS and serves home (Status, below), so its
-doco-cd stack directory goes, in a home-ops PR, as home-ops #1858 did for tailscale-exit-01 (home-ops side, above).
-First move `scripts/openbao/host_policies.py`'s source for `host-resolver-02` off `docker/resolver-02/.doco-cd.yaml`,
-or its next run deletes the policy the NixOS host logs in with: the paths the NixOS host reads are
-`kv/hosts/resolver-02/*` (`technitium`, `cloudflare-caddy`, `google-trust-services-eab-caddy`), `kv/cluster/crowdsec`,
-`kv/cluster/gatus`, `kv/cluster/pushover` and `kv/cluster/pushover-gatus` (`grep -rhoE 'secret "kv/data/[^"]+"'
-nixos/modules/`); `host_policies.py --check` must pass and a write run must leave `host-resolver-02` unchanged. Then
-remove `docker/resolver-02` and resolver-02's entries in `ansible/dns-upstream` (inventory host, its
-`templates/resolver-02.nmconnection`; the directory stays for resolver-01), and update every home-ops doc naming them
-(`grep -rn 'docker/resolver-02'`). Check over SSH as tank first that the host runs NixOS with no Docker or
-`/var/opt/doco-cd`, so removing the stack deletes nothing live. Done when merged, `host-resolver-02` still lets the
-host log in (restart `openbao-agent-host`: `authentication successful`), and the Status line says how it was checked.
+**Step 15: resolver-01's configuration.** Add `nixos/hosts/resolver-01/` (RackNerd VPS, New York) with the resolver
+role resolver-02 runs (`nixos/modules/resolver.nix`, `crowdsec.nix`, `geo-block.nix`, `wg-home.nix`, `openbao-agent.nix`,
+`disk-bios.nix`; [resolver-02](#resolver-02) lists every part), differing only in the host file's values, written from
+home-ops `ansible/dns-upstream/` (inventory host `resolver-01`, `templates/resolver-01.nmconnection`) and
+`docker/resolver-01/`, with facts read on the Fedora host over SSH as tank (`resolver-01.vps.greyrock.io`, user `todd`:
+`hostnamectl`, `ip -br link`, `ip -br a`, `ip route`, `lsblk`, `resolvectl dns`, `wg show wg-home`, `docker volume ls`
+with `du`, `free`) and the OpenBao agent with AppRole `resolver-01`. Done when `scripts/flake-check.sh` passes, the
+other hosts' system derivations are unchanged, the `Flake check` job builds and pushes its closure, and the docs say
+what the install still needs (state to carry over, Caddy's two new secrets for the owner to mint, the static
+network). Nothing is installed and nothing is removed in this step.
 
 ## Status
 
@@ -769,7 +773,7 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `kv/ansible/tailscale-exit-01/doco-cd` is gone: the agent soft-deleted it (2026-12-22 16:07 UTC), then the owner
     deleted its metadata; `bao kv metadata get kv/ansible/tailscale-exit-01/doco-cd` with the agent's token answers
     `No value found` (2026-12-22).
-- [ ] resolver-02
+- [x] resolver-02
   - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #120: `scripts/flake-check.sh` logged
     `checking NixOS configuration 'nixosConfigurations.resolver-02'` and `all checks passed!`. Evaluated (`nix eval`):
     no warnings; `boot.loader.grub.devices` `["/dev/vda"]`, `/` on `disk-main-root`, swap `disk-main-swap`; networkd
@@ -837,7 +841,28 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     at `5b7a993`, and `probe_success` 1 for blackbox's `dns_upstream` (`10.254.53.6:53`) and `wg_upstream`. public-edge's
     Gatus: `resolver-02 no public dns (tcp 53)`, `no public dns-over-tls (tcp 853)` and `not an open resolver (udp)`
     `true`.
-  - [ ] home-ops `docker/resolver-02` removed in a PR (`ansible/dns-upstream` stays until resolver-01 is converted).
+  - [x] home-ops `docker/resolver-02` removed in a PR (`ansible/dns-upstream` stays until resolver-01 is converted).
+    2026-12-22, home-ops #1867 (merged, `396aff16`): before it, over SSH as tank, the host showed `PRETTY_NAME="NixOS
+    27.05 (Axolotl)"`, no `docker`, `dockerd`, `containerd` or `podman` binary, no `docker*` or `containerd*` units,
+    no `/var/opt/doco-cd` or `/var/lib/docker` and no failed units, so removing the stack deleted nothing live. The PR
+    removed `docker/resolver-02`, resolver-02's inventory host and `templates/resolver-02.nmconnection` in
+    `ansible/dns-upstream` (its README now names resolver-01), and moved `host-resolver-02`'s source to the new
+    `scripts/openbao/nixos_hosts.yaml` (`cluster/crowdsec`, `cluster/gatus`, `cluster/pushover`,
+    `cluster/pushover-gatus`, matching `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/`); `host_policies.py
+    --check` exited 0, a write run printed `7 host policies` and left `host-resolver-02.hcl` unchanged, and against
+    `main` the policy differs only in line 1, its header comment (the owner's `scripts/openbao/apply.py plan policies`
+    shows that comment change; the grants are the same). After Kritika's review the script also refuses a malformed
+    host name or path (`''`, `*`, `cluster/*`, `cluster/../admin/x`, `cluster`, `cluster//gatus`, an empty list: exit 1
+    each on a scratch copy). Docs updated: `docs/overview.md`, `docs/operations.md`, `docs/platform.md`,
+    `docs/runbooks.md`, `docs/network/upstream-dns.md`, `docs/network/public-edge.md`, `docs/monitoring/README.md`,
+    `docs/monitoring/alerting.md`, `scripts/openbao/README.md`; `grep -rn 'docker/resolver-02\|resolver-02.nmconnection'`
+    finds nothing. All 7 checks passed (`OpenBao host policies` among them). After the merge, `systemctl restart
+    openbao-agent-host` (13:09:10 EST) logged `authentication successful` and `renewed auth token`, with no error or
+    permission denial, and the host has no failed units. Nothing was left without a user: `kv/hosts/resolver-02/` holds
+    `cloudflare-caddy`, `google-trust-services-eab-caddy` and `technitium`, `kv/ansible/resolver-02/` only
+    `wireguard-mikrotik` (both read by the NixOS host); no webhook could have reached the old doco-cd (it polled the
+    GitHub mirror, published no port, and firewalld opened only SSH and the tunnel's 53 and 443), and tank cannot list
+    home-ops hooks (`GET …/hooks`: 403).
   - [x] Cleaned up: the Fedora Traefik's Cloudflare token revoked (owner), `kv/hosts/resolver-02/cloudflare-traefik`
     and `kv/hosts/resolver-02/google-trust-services-eab` soft-deleted and their metadata deleted (owner), and any
     other path, token or rule only the Fedora host used. 2026-12-22: the owner revoked the Traefik token; with it the
@@ -854,9 +879,9 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     was removed over SSH as tank (`/ip firewall filter remove *38`); home-ops #1866 updated `router-baseline.md` and
     `upstream-dns.md`. Kept: `kv/ansible/resolver-02/wireguard-mikrotik` (the NixOS tunnel key), the rule `upstream dns:
     resolver-02 doco-cd to NAS OpenBao` (the NixOS agent's logins; its counter rose 96889 to 97011 after the boot) and
-    `kv/admin/approle/resolver-02` (the new `secret_id`). The only references left to the deleted paths are in home-ops
-    `docker/resolver-02/.doco-cd.yaml` and the `dns-upstream` playbook's doco-cd lookup, which nothing runs for
-    resolver-02; the next step removes them.
+    `kv/admin/approle/resolver-02` (the new `secret_id`). The last references to the deleted paths, home-ops
+    `docker/resolver-02/.doco-cd.yaml` and resolver-02's `dns-upstream` inventory entry (the playbook's doco-cd lookup),
+    went with home-ops #1867.
 - [ ] resolver-01
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/resolver-01/`
     `cloudflare-traefik` (Cloudflare token: revoke), `google-trust-services-eab` and `technitium` (kept: the NixOS host
