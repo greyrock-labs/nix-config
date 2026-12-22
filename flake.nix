@@ -111,6 +111,7 @@
         public-edge = mkHost { hostname = "public-edge"; };
         dns-01 = mkHost { hostname = "dns-01"; };
         dns-02 = mkHost { hostname = "dns-02"; };
+        fluxer = mkHost { hostname = "fluxer"; };
       };
     };
 }

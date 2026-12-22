@@ -31,5 +31,13 @@
       ],
       extractVersionTemplate: "^v?(?<version>.+)$",
     },
+    {
+      description: "Container image pinned in nixos/**/*.nix after a `# renovate:` comment (Fluxer's, in virtualisation.oci-containers)",
+      customType: "regex",
+      managerFilePatterns: ["/^nixos/.+\\.nix$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*image = \"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\";",
+      ],
+    },
   ],
 }

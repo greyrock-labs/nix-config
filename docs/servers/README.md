@@ -71,7 +71,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Technitium DNS | dns, resolvers | `services.technitium-dns-server` | same version as deployed |
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
 | Caddy with the Cloudflare DNS provider | resolvers and dns (replacing Traefik, decisions above) | `services.caddy` with `pkgs/caddy-cloudflare` (`nixos/modules/resolver.nix`, `nixos/modules/dns`) (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
-| Caddy | fluxer | `services.caddy` | |
+| Caddy | fluxer | `services.caddy` (`nixos/modules/fluxer`, trait `fluxer`) | nixpkgs' Caddy; HTTP and TLS-ALPN challenges, so no DNS provider |
 | Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`nixos/modules/public-edge.nix`, trait `publicEdge`) (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops ran built `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
 | crowdsec-firewall-bouncer | same | `services.crowdsec-firewall-bouncer` | |
@@ -85,7 +85,8 @@ options) and the images in home-ops `docker/<host>/`.
 | rclone backup | dns-01 | systemd timer with `rclone` (`nixos/modules/dns/technitium-backup.nix`, trait `technitiumBackup`) | |
 | netboot.xyz | dns-01 | dnsmasq, TFTP only, single port (`nixos/modules/dns/netboot.nix`, trait `netboot`), serving `pkgs/netbootxyz-snponly` | nixpkgs' `netbootxyz-efi` is the release's `netboot.xyz.efi`, not the `netboot.xyz-snponly.efi` Kea hands out, so the package fetches that file from the same release (decision below) |
 | dexd-technitium | none: the dns hosts and the resolvers use a DNSEndpoint (decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels, so converted hosts use a DNSEndpoint instead (decision above) |
-| Fluxer server | fluxer | `virtualisation.oci-containers` | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
+| Fluxer server | fluxer | `virtualisation.oci-containers` with podman, on the host's network (`nixos/modules/fluxer`) | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
+| Fluxer backup sweep (age, rclone to R2) | fluxer | systemd path, timer and service (`nixos/modules/fluxer`) | |
 | doco-cd | all | not needed | comin deploys |
 
 Firewall (firewalld today), NetworkManager or systemd-networkd, sshd, the geo-block timer and the
@@ -149,9 +150,10 @@ Fedora greenboot health check are host configuration, written as modules.
   request that changes `flake.lock`, CI builds every host and posts one comment with each host's `nvd diff` against
   where the branch leaves `main` (`scripts/flake-diff.sh`, `scripts/closure-diff-comment.py`), updated on every push,
   so a lock PR can be reviewed per host and package.
-- Fluxer's image is pinned in a `.nix` file with a `# renovate:` comment, read by a new regex custom
-  manager in `.renovaterc.json5`, and a package rule on `ghcr.io/fluxerapp/fluxer` with
-  `automerge: false` (home-ops holds it back by path today: `docker/fluxer/**`).
+- Fluxer's image is pinned with its tag and digest in `nixos/modules/fluxer/default.nix` after a `# renovate:` comment,
+  read by the regex custom manager for `nixos/**/*.nix` in `.renovaterc.json5`; a package rule on
+  `ghcr.io/fluxerapp/fluxer` in `.renovate/autoMerge.json5` sets `automerge: false`, as home-ops holds it back by path
+  (`docker/fluxer/**`).
 - CI capacity: the `Flake check` job builds every host in one job, one job at a time on the `nix` runner label
   (home-ops `kubernetes/apps/forgejo-runner`: the Docker sidecar is limited to 12 CPUs and 40 GiB, the store is one
   persistent 120 GiB claim on `k8s-02`). Checked 2026-12-21 before adding the workstation: the claim's 7-day peak
@@ -1837,6 +1839,112 @@ reuses the machine and the key, so no registration changes).
     After the merge, `pe sudo systemctl restart openbao-agent-host` logs `authentication successful` and no `denied`,
     and the four `/run/secrets` files are present.
 
+#### fluxer
+
+`nixos/hosts/fluxer/` and `nixos/modules/fluxer/` (trait `fluxer`), step 29, 2026-12-22. Written from home-ops
+`ansible/fluxer/` (playbook, `public.nmconnection`, `wg-home.conf.j2`, the `fluxer-backup-sweep` script and units,
+`geo-block.service.j2`) and `docker/fluxer/` (`01-crowdsec` to `05-exporters`, `.doco-cd.yaml`, the README). Facts were
+read on the Fedora host over SSH as tank (port 22) without changing anything: `hostnamectl`, `ip -br link`, `ip -br a`,
+`ip route`, `resolvectl dns`, `lsblk`, `sudo sfdisk -d /dev/vda`, `/proc/cmdline`, `free -m`, `nproc`, `sudo sshd -T`,
+`sudo firewall-cmd --list-all-zones`, `sudo ss -tulnp`, `sudo docker ps`, `docker volume ls` and `du`, `docker inspect
+fluxer` (user, mounts, environment names only, health check), `ss -tulnp` in the Fluxer container's network namespace
+(`nsenter`), `sudo wg show wg-home`, `/etc/wireguard/wg-home.conf` without its key, `sysctl net.core.rmem_max`,
+`journalctl -u fluxer-backup-sweep`, `docker logs fluxer` (the e-mail worker lines). The image's digest is the one
+ghcr.io answers for its tag (`docker-content-digest` of the manifest request, an OCI index). CrowdSec, the country
+blocks (the same seven countries as the playbook), comin and node-exporter are the modules the other VPSs use; CrowdSec's
+machine is `fluxer` and its bouncer key `bouncer_key_fluxer`, as in the containers.
+
+| Part | Fedora today | NixOS |
+|---|---|---|
+| Hardware, disk | KVM guest (i440FX + PIIX), 4 vCPUs, 3901 MiB, `/dev/vda` 60 GiB (MBR: 58 GiB ext4, 2 GiB swap not in use), interface `ens3` | `disk-bios.nix` (GPT; the MBR does not carry over); `hardware.nix` as public-edge's |
+| Network | static `192.3.55.67/25` via `192.3.55.1` on `ens3` (MAC `00:16:3c:d1:35:f6`), DNS Quad9, IPv6 auto (link-local only) | `mySystem.network.static` with these values |
+| Tunnel | wg-quick `wg-home`: `10.254.46.2/32`, MTU 1420, peer office-gw (`7II+pDSP…`, endpoint `home-wan.greyrock.io:51833`, keepalive 25), allowed IPs `10.254.46.1`, `10.1.20.10`, `10.1.25.21`, each a route `dev wg-home` | `wg-home.nix` with the same values; allowed IPs the same plus niks3 `10.1.25.42/32`, each a route (no `Table = off` here). `networking.hosts` maps `bao.greyrock.io` and `niks3.greyrock.io` |
+| Firewall | firewalld public: ssh, 80, 443, 443/udp, 7881, 7882/udp (and Fedora's `dhcpv6-client`, `mdns`); zone `wg-home`: node-exporter (9100) from kerfuffle only | TCP 22, 80, 443, 7881 and UDP 443, 7882 open; on `wg-home` 9100 and comin's 4243 from kerfuffle only (`monitoring.nix`); `wg-home` is not trusted |
+| sshd | port 22 (`sshd -T`), post-quantum key exchange only | port 22 (`ssh.nix`), `server.nix`'s hardening |
+| Caddy | container, 80, 443 and 443/udp published; `fluxer.cadshosting.com` to `fluxer:8080` with the static `/terms`, `/privacy`, `/guidelines` and `/legal/*`; `fluxer-doco-cd.greyrock.io` to doco-cd; access log `/var/log/caddy/access.log` (10 MiB, 5 kept) | `services.caddy` (nixpkgs' Caddy) with the same site block, upstream `127.0.0.1:8080`, the pages from `nixos/modules/fluxer/site/` (copied from `docker/fluxer/02-caddy/site/`; `03-fluxer/branding/` was mounted nowhere and is not copied); doco-cd's name goes; the access log in the same place, mode 0640 so the `caddy` group (CrowdSec) reads it |
+| Fluxer | container `ghcr.io/fluxerapp/fluxer:2026.1221.184102` (digest `sha256:169505f5…`), user 65532, on bridge `fluxer` (`192.168.250.0/29`) with Caddy, trusting that subnet's forwarded addresses; 7881/tcp and 7882/udp published; volume `fluxer-data` at `/var/lib/fluxer`; stop grace 130 s; health check `fluxerd health` | `virtualisation.oci-containers` (podman), the same image and environment, on the host's network: in its namespace only fluxerd's 8080 and LiveKit's 7881 and 7882 listen beyond loopback (the rest on 127.0.0.1, ports 14222 to 18094), so no NAT, and the INPUT chain's country blocks and CrowdSec bans cover voice too. `FLUXER_EDGE_TRUSTED_PROXIES` is `127.0.0.1/32` (Caddy); 8080 is closed in the firewall. Data at `/var/lib/fluxer` (65532, 0700); `--stop-timeout=130`, unit stop timeout 150 s |
+| `net.core.rmem_max` | 5000000 (LiveKit) | the same (`boot.kernel.sysctl`) |
+| Backup | Fluxer's daily 09:00 UTC backup into `backups/`; `fluxer-backup-sweep` (path unit plus hourly timer) encrypts each archive with age, uploads it to R2 `bonk-squad-fluxer` and pushes the cadshosting Gatus heartbeat; uploads on 20, 21 (twice) and 22 December | the same sweep, path unit and timer (`nixos/modules/fluxer/`), watching `/var/lib/fluxer/backups` |
+| Mail | Cloudflare Email Sending, `smtp.mx.cloudflare.net:465`, as `noreply@cadshosting.com`; Fluxer's e-mail worker lane runs | the same environment |
+| node-exporter | container, `10.254.46.2:9100` | `monitoring.nix` on 9100, plus comin on 4243; both reach kerfuffle over the tunnel |
+| CrowdSec, bouncer, country blocks | containers (agent: sshd journal and `/var/log/caddy/*.log`, collections `linux`, `sshd`, `iptables`, `caddy`, `custom/gafam-asn`; bouncer chains INPUT, FORWARD, DOCKER-USER) and `geo-block.timer` | `crowdsec.nix` plus the `caddy` collection, the Caddy log acquisition, group `caddy` and `/var/log/caddy` read-only; bouncer in INPUT and FORWARD; `geo-block.nix` |
+
+The R2 backup and the mail stay: the sweep uploaded every day it ran (`journalctl`), it is the only copy of Fluxer's data
+off the host, and Fluxer is set to deliver mail over SMTP (account e-mails), with its e-mail worker running.
+
+Checked on the evaluated configuration: open ports TCP `[22 80 443 7881]` and UDP `[443 7882]`, trusted only `lo`, sshd
+on `[22]`, the tunnel's allowed IPs `10.1.20.10/32`, `10.254.46.1/32`, `10.1.25.21/32`, `10.1.25.42/32` with
+`allowedIPsAsRoutes` true, the scrape rules for 9100 and 4243 from `10.1.20.10` on `wg-home`, the country-block rule,
+GRUB on `/dev/vda`, podman as the backend, the container unit's `TimeoutStopSec` 150, the CrowdSec acquisitions and
+collections, and secrets `caddy-env`, `crowdsec-bouncer`, `crowdsec-lapi`, `fluxer-backup-heartbeat`,
+`fluxer-backup-rclone`, `fluxer-env`. The generated Caddyfile was adapted with the host's Caddy (`caddy adapt`, test
+values for the environment): one server on `:443` for `fluxer.cadshosting.com`, the GTS issuer with EAB, and the access
+log writer `/var/log/caddy/access.log` with mode `0640`, 10 MB, 5 kept. No other host's system changed:
+`system.build.toplevel.drvPath` is the same on `main` and the branch for the eight existing hosts. The Renovate
+manager's pattern, run with Python's `re` on `nixos/modules/fluxer/default.nix`, gives depName
+`ghcr.io/fluxerapp/fluxer`, currentValue `2026.1221.184102` and the digest.
+
+Secrets. The host's policy `host-fluxer` already allows `kv/hosts/fluxer/*`:
+
+| File (`/run/secrets/`) | Read by | From |
+|---|---|---|
+| `caddy-env` | `caddy.service` | `kv/shared/public-edge-acme` `username` (the ACME account's e-mail, also public-edge's; not a credential); `kv/hosts/fluxer/google-trust-services-eab` `kid`, `hmac` (the key fluxer's account registered with) |
+| `fluxer-env` | `podman-fluxer.service` | `kv/hosts/fluxer/cloudflare-email` `credential` (Fluxer's Cloudflare Email Sending token) |
+| `fluxer-backup-rclone` | `fluxer-backup-sweep.service` | `kv/hosts/fluxer/cloudflare-r2-backups` `endpoint`, `access_key_id`, `secret_access_key`: a new R2 token, below |
+| `fluxer-backup-heartbeat` | `fluxer-backup-sweep.service` | `kv/cluster/gatus-fluxer-backup-heartbeat` `token` (the heartbeat's two ends: this sweep and the cluster's gatus-cadshosting, as with Ansible) |
+| `crowdsec-lapi`, `crowdsec-bouncer` | `crowdsec.service`, `crowdsec-firewall-bouncer.service` | `kv/cluster/crowdsec` `fluxer_machine_password`, `bouncer_key_fluxer` |
+
+The R2 token moves to a new path with a new credential. home-ops `host_policies.py` refuses any `kv/ansible/` path in a
+host policy, so the NixOS agent cannot read Ansible's `kv/ansible/fluxer/cloudflare-r2-fluxer-backups`, and copying the
+value to a new path is not allowed. The owner mints a new R2 token in step 30, before the install, with the same rights
+(Object Read & Write on `bonk-squad-fluxer` only, limited to `192.3.55.67`), and stores it at
+`kv/hosts/fluxer/cloudflare-r2-backups` (`endpoint`, `access_key_id`, `secret_access_key`), with the path's custom
+metadata. Its record:
+
+- **Name at the issuer:** set by the step 30 runbook's command and recorded there.
+- **Issuer:** Cloudflare, R2 API tokens (dashboard).
+- **Stored at:** `kv/hosts/fluxer/cloudflare-r2-backups#access_key_id`, `#secret_access_key` (and `#endpoint`, not a
+  credential).
+- **Used by:** fluxer's `fluxer-backup-sweep`.
+
+The old token is revoked in the Cloudflare dashboard and `kv/ansible/fluxer/cloudflare-r2-fluxer-backups` soft-deleted
+at the cleanup, once the new one has uploaded a backup.
+
+home-ops `scripts/openbao/nixos_hosts.yaml` entry, from `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/
+nixos/hosts/fluxer/` read against the evaluated templates (the modules build paths from the hostname). It goes in the
+PR that removes `docker/fluxer`:
+
+```yaml
+fluxer:
+  - cluster/crowdsec
+  - cluster/gatus-fluxer-backup-heartbeat
+  - shared/public-edge-acme
+```
+
+What the install needs (step 30 writes the runbook):
+
+- State, from `/var/lib/docker/volumes/` with Docker stopped:
+  - `fluxer-data` (76M: `postgres`, `objects`, `secrets.env`, `meilisearch`, `nats`, `valkey`, `VERSION` and the rest;
+    owner 65532, mode 0700) goes to `/var/lib/fluxer/` with its owner and modes. Take a Fluxer backup first and check
+    that the sweep uploaded it, as the home-ops reinstall did.
+  - `02-caddy_caddy-data` (96K: `caddy/acme`, `caddy/certificates`, `instance.uuid`) goes, from its `caddy/`, to
+    `/var/lib/caddy/.local/share/caddy/` (owner `caddy`). It keeps the ACME account bound to the EAB key.
+  - Not carried over: `01-crowdsec_crowdsec-config` (3.4M) and `01-crowdsec_crowdsec-db` (58M), because the
+    credentials come from OpenBao and the hub downloads again; `02-caddy_caddy-config` (12K, autosave);
+    `doco-cd_data` (92M); the Caddy access logs.
+- Files placed with `--extra-files`:
+  - The tunnel's private key at `/var/lib/wireguard/wg-home.key` (root, 0400), from `kv/ansible/fluxer/wireguard-mikrotik`
+    `private_key`. Its public key must be `i2kWJLlYiUyexz1WqSMR3HmBsteOCVaJUVkZ7bCDDUs=`, what `wg show wg-home` prints.
+  - The AppRole `role_id` and a new `secret_id` in `/var/lib/openbao-agent/approle/`.
+- The new R2 token at `kv/hosts/fluxer/cloudflare-r2-backups` (above), before the first boot.
+- podman pulls the Fluxer image from ghcr.io at the first start. Fluxer is down from the moment Docker stops until it
+  is healthy on NixOS; gatus-cadshosting's two Fluxer checks alert meanwhile.
+- home-ops at the install:
+  - the `comin` scrape target `fluxer.internal.greyrock.io:4243`;
+  - `fluxer-doco-cd.greyrock.io` goes with doco-cd;
+  - office-gw's rules, per the Cleanup checklist (`fluxer doco-cd to NAS OpenBao` carries the NixOS agent's logins);
+  - `nixos_hosts.yaml` gets the entry above.
+
 ### State to carry over
 
 Per host, copied off before the reinstall and restored before the host takes traffic:
@@ -1849,8 +1957,8 @@ Per host, copied off before the reinstall and restored before the host takes tra
   [resolver-02](#resolver-02)).
 - public-edge: Gatus data, and Caddy's ACME account and certificates ([public-edge](#public-edge)); CrowdSec needs
   none (credentials from OpenBao, as on the resolvers).
-- fluxer: the Fluxer data volume (PostgreSQL inside the container), CrowdSec state, Caddy
-  certificates. The existing R2 backup is the second copy.
+- fluxer: the Fluxer data volume (PostgreSQL inside the container) and Caddy's ACME account and certificates
+  ([fluxer](#fluxer)); CrowdSec needs none. The R2 backup is the second copy.
 - tailscale-exit-01: Tailscale's node state, so the node keeps its identity and approved routes: the file
   `/var/lib/docker/volumes/02-tailscale_state/_data/tailscaled.state` on Fedora becomes
   `/var/lib/tailscale/tailscaled.state` (root, mode 0600) on NixOS ([below](#tailscale-exit-01)).
@@ -1927,17 +2035,16 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 29: fluxer's configuration in this flake.** Add `nixos/hosts/fluxer/`, written from home-ops `docker/fluxer/`
-and `ansible/fluxer/` with facts read on the Fedora host over SSH as tank, changing nothing (addresses, disk, firewall,
-listening ports, containers and volumes), as public-edge's was ([public-edge](#public-edge)): the VPS disk
-(`nixos/modules/disk-bios.nix`; fluxer's MBR does not carry over, [VPS readings](#vps-readings)) and static address;
-Caddy for `fluxer.cadshosting.com`; the Fluxer server in `virtualisation.oci-containers` with its image pinned for
-Renovate (a `# renovate:` comment, a regex custom manager and a package rule with `automerge: false`, [Updates and
-review](#updates-and-review)); CrowdSec with its firewall bouncer (Caddy's access logs as well as sshd), node-exporter
-and comin; the `wg-fluxer` tunnel to office-gw (`10.254.46.2`) with `10.1.25.42/32` for niks3; the OpenBao Agent with
-AppRole `fluxer`, and the backup to R2 and mail through Cloudflare if Fluxer keeps them (the fluxer item in Status lists
-the paths). Evaluate and build it in CI, record what was read under a new `#### fluxer`, and tick its configuration
-item. Nothing is installed in this step.
+**Step 30: fluxer's install runbook.** Write `#### Install (step 30)` under [fluxer](#fluxer), as public-edge's
+[Install (step 28)](#install-step-28) was written in step 27, from what [fluxer](#fluxer) lists the install needs, with
+facts read on the Fedora host over SSH as tank (port 22), changing nothing: the Fluxer backup and its R2 upload checked
+before Docker stops, `fluxer-data` (owner 65532) and Caddy's data carried over with their owners and modes, the tunnel key
+from `kv/ansible/fluxer/wireguard-mikrotik` and the AppRole files placed with `--extra-files`, the owner's command that
+mints the new R2 token and stores it at `kv/hosts/fluxer/cloudflare-r2-backups` (with its record and the path's custom
+metadata), the new `secret_id`, the nixos-anywhere command, the checks after the boot (Fluxer's `/_health` and
+`/api/v1/_health`, voice on 7881/tcp and 7882/udp, the certificate, CrowdSec reading sshd and Caddy, the scrape, comin,
+a backup reaching R2 and the `fluxer backup` heartbeat) and the home-ops changes at the install. Tick the runbook item
+with what was read. Nothing is installed in this step.
 
 ## Status
 
@@ -2651,10 +2758,19 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     the LAPI shows a `public-edge` heartbeat at 22:28:25Z and a bouncer pull at 22:28:32Z; `systemctl restart
     openbao-agent-host` logged `authentication successful` (17:28:39 EST), no `denied`, the four `/run/secrets` files.
 - [ ] fluxer
+  - [ ] Install runbook (`#### Install (step 30)` under [fluxer](#fluxer), step 30).
+  - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, step 29: `scripts/flake-check.sh` logged `checking NixOS configuration
+    'nixosConfigurations.fluxer'` and `all checks passed!`; the eight other hosts' `system.build.toplevel.drvPath` are the
+    same on `main` and the branch (`nix eval` of every `nixosConfigurations.<host>` in each tree). `Flake check` run 8970
+    (#151) logged `hosts: dns-01 dns-02 fluxer public-edge resolver-01 resolver-02 tailscale-exit-01 todds-desktop
+    todds-workstation`, `built: /nix/store/qd5py4ydr0jh182w09nsr9gmr4k5swyy-nixos-system-fluxer-…` and `Uploading 66 paths
+    … (749 already cached)`; `https://niks3.greyrock.io/qd5py4ydr0jh182w09nsr9gmr4k5swyy.narinfo` answers 200. The checks
+    on the generated configuration, the Caddyfile, the Renovate pattern and the secrets are in [fluxer](#fluxer).
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/fluxer/`
-    `cloudflare-email` (Cloudflare SMTP credential: kept if Fluxer still sends mail from NixOS) and
-    `google-trust-services-eab`; `kv/ansible/fluxer/` `doco-cd` (goes), `cloudflare-r2-fluxer-backups` (R2 token: kept
-    only if the NixOS backup reads it) and `wireguard-mikrotik` (kept: the tunnel key); `kv/cluster/gatus-fluxer-backup-heartbeat`
+    `cloudflare-email` (Cloudflare SMTP credential: kept, Fluxer sends mail from NixOS, [fluxer](#fluxer)) and
+    `google-trust-services-eab`; `kv/ansible/fluxer/` `doco-cd` (goes), `cloudflare-r2-fluxer-backups` (R2 token: the
+    NixOS host cannot read `kv/ansible/`, so it gets a new token at `kv/hosts/fluxer/cloudflare-r2-backups` in step 30
+    and this one is revoked and soft-deleted, [fluxer](#fluxer)) and `wireguard-mikrotik` (kept: the tunnel key); `kv/cluster/gatus-fluxer-backup-heartbeat`
     (also read by the cluster's gatus-cadshosting: stays); the Fedora `secret_id`. office-gw: `fluxer: fluxer doco-cd to
     NAS OpenBao` (kept if the NixOS agent logs in through it), `to niks3 on envoy-internal`, the drop rule and
     `wireguard fluxer` stay.

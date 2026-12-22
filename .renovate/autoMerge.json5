@@ -14,5 +14,10 @@
       matchUpdateTypes: ["lockFileMaintenance"],
       automerge: false,
     },
+    {
+      description: "Fluxer's server image never automerges, as home-ops held it back (docker/fluxer/**): a backup restores only into the same Fluxer release or a later one",
+      matchPackageNames: ["ghcr.io/fluxerapp/fluxer"],
+      automerge: false,
+    },
   ],
 }

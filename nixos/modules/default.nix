@@ -25,6 +25,7 @@
     ./wg-home.nix
     ./resolver.nix
     ./public-edge.nix
+    ./fluxer
     ./dns
     ./dns/dns-sync.nix
     ./dns/netboot.nix

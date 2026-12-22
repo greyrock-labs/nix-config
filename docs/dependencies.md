@@ -16,6 +16,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `mholt/caddy-l4`); `hash` is filled in by hand, as the file's comment says |
 | The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); `hash` is filled in by hand, as the file's comment says |
 | netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); `hash` (of the release's `netboot.xyz-snponly.efi`) is filled in by hand, as the file's comment says |
+| Fluxer's server image (`ghcr.io/fluxerapp/fluxer`), run on fluxer in `virtualisation.oci-containers` | `image` in `nixos/modules/fluxer/default.nix` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest in `nixos/**/*.nix`; never automerges (`.renovate/autoMerge.json5`) |
 
 Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs and Renovate cannot fill in a Nix hash, so a scheduled
 workflow keeps it current instead: `.forgejo/workflows/update-claude-desktop.yaml` runs
@@ -63,7 +64,7 @@ moves past it. Other branches and local checkouts are not applied; test those wi
 
 - All flake inputs go into one pull request (`.renovate/groups.json5`): each one rewrites
   `flake.lock`, so separate pull requests would conflict.
-- Flake input and lock file updates never automerge (`.renovate/autoMerge.json5`). The `Flake check` CI
+- Flake input and lock file updates never automerge (`.renovate/autoMerge.json5`), and neither does Fluxer's image. The `Flake check` CI
   job evaluates the configuration and, because `flake.lock` changed, builds every host and comments on the pull
   request with each host's package changes against `main` (`nvd diff`, one comment updated on each push); it does not
   boot them, so the owner reviews these and decides. Other updates follow the shared preset (automerge once CI passes).
