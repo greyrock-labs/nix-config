@@ -564,8 +564,7 @@ hostname: Technitium's `dnsServerDomain` `resolver-01.vps.greyrock.io`, Caddy's 
 | Tunnel | `10.254.53.2/32`, office-gw `10.254.53.1`, endpoint `home-wan.greyrock.io:51831`, MTU 1420, keepalive 25, office-gw's public key `gD4kVXvy…`; the Fedora host's allowed IPs are the same six as resolver-02's (plus niks3 `10.1.25.42/32` on NixOS) |
 | OpenBao | AppRole `resolver-01`, policy `host-resolver-01`, bound to `10.254.53.2/32` |
 
-What the install still needs (the next step writes its runbook from [Install (step 13)](#install-step-13), with
-`resolver-01` and `10.254.53.2` for `resolver-02` and `10.254.53.6`):
+What the install needs (the runbook, [Install (step 16)](#install-step-16), does each):
 
 - State to carry over, from `/var/lib/docker/volumes/` with Docker stopped: `02-technitium_config` (23 MB) to
   `/var/lib/private/technitium-dns-server/`, and `04-gatus_gatus-config` (4.4 MB: `gatus.db`, `-wal`, `-shm`; not its
@@ -602,6 +601,135 @@ What the install still needs (the next step writes its runbook from [Install (st
   for resolver-02.
 - resolver-02 (NixOS since step 13) serves home while resolver-01 is down; check it answers from dns-01 and dns-02
   before stopping Docker.
+
+#### Install (step 16)
+
+[Install (step 13)](#install-step-13) with this host's values. Every block runs from a desktop, in fish, where `nix` is
+installed; the agent may run them at the owner's request with tank's key (the `ssh` options from `AGENTS.md`, and
+`-i <tank's key>` plus the same options as `--ssh-option` for nixos-anywhere). The outage lasts from the `systemctl
+stop` in step 2 until Technitium answers after the first boot; resolver-02 serves home meanwhile (step 1 checks it
+does). Read 2026-12-22, before the install: the tunnel key in OpenBao gives `6bPbx796…`, the public key the Fedora
+host's `wg show wg-home public-key` prints; the system on `main` (`k907bccm…-nixos-system-resolver-01`, `nix eval` of
+`toplevel.outPath`) is in niks3 (narinfo 200); from dns-01 and dns-02, `scripts/dns-query.py cloudflare.com
+10.254.53.6` gives `rcode 0 answers 2`; the Fedora host has one disk, `vda` 35G, and the volumes `02-technitium_config`
+and `04-gatus_gatus-config` (`gatus.db` with `-wal` and `-shm`). Caddy's two paths must exist and differ by sha256 of
+`password`, `kid` and `hmac` from the Traefik ones and from resolver-02's before step 2.
+
+1. Owner: note the Fedora host's `secret_id` accessors (destroyed in step 6), mint a new `secret_id` for AppRole
+   `resolver-01`, store both IDs in `kv/admin/approle/resolver-01` (a new version) and put them in the directory that
+   nixos-anywhere copies with `--extra-files`. Then check that resolver-02 answers home:
+
+   ```fish
+   set -x BAO_ADDR https://bao.greyrock.io
+   set D $XDG_RUNTIME_DIR/resolver-01-files
+   set A $D/var/lib/openbao-agent/approle
+   install -d -m 755 $D $D/var $D/var/lib; install -d -m 700 $D/var/lib/openbao-agent $A
+   bao list -format=json auth/approle/role/resolver-01/secret-id > $XDG_RUNTIME_DIR/resolver-01-old-accessors.json
+   bao read -field=role_id auth/approle/role/resolver-01/role-id > $A/role_id
+   bao write -f -field=secret_id auth/approle/role/resolver-01/secret-id > $A/secret_id
+   chmod 400 $A/role_id $A/secret_id
+   jq -n --rawfile r $A/role_id --rawfile s $A/secret_id '{role_id: ($r | rtrimstr("\n")), secret_id: ($s | rtrimstr("\n"))}' | bao kv put -mount=kv admin/approle/resolver-01 - >/dev/null
+   jq length $XDG_RUNTIME_DIR/resolver-01-old-accessors.json; wc -c $A/role_id $A/secret_id
+   ```
+
+   The accessor count is at least 1 and neither file is empty. resolver-02 must answer before resolver-01 stops: from
+   dns-01 and dns-02, `scripts/dns-query.py` (below) asked of `10.254.53.6` gives `rcode 0` with answers.
+
+2. Check the disk, stop Docker (this stops every container and doco-cd, so the state stays as copied), copy the
+   Technitium and Gatus state into a tar on the desktop and to dns-02, and compare the checksums:
+
+   ```fish
+   command ssh resolver-01.vps.greyrock.io 'lsblk -o NAME,SIZE,TYPE,FSTYPE; sudo systemctl stop docker.socket docker.service; systemctl is-active docker'
+   set T $XDG_RUNTIME_DIR/resolver-01-state.tar
+   command ssh resolver-01.vps.greyrock.io 'sudo tar -C /var/lib/docker/volumes -cf - --exclude=04-gatus_gatus-config/_data/config.yaml 02-technitium_config/_data 04-gatus_gatus-config/_data' > $T
+   command ssh resolver-01.vps.greyrock.io 'sudo sh -c "cd /var/lib/docker/volumes && find 02-technitium_config/_data 04-gatus_gatus-config/_data -name config.yaml -prune -o -type f -print | xargs sha256sum"' > $T.sums
+   command ssh dns-02.internal.greyrock.io 'sudo install -m 0600 /dev/stdin /root/resolver-01-state.tar' < $T
+   command ssh dns-02.internal.greyrock.io 'sudo sha256sum /root/resolver-01-state.tar'; sha256sum $T
+   ```
+
+   One disk, `vda`, 35G. `docker` is `inactive`. The two tar checksums must match.
+
+3. Unpack the state, place the tunnel key, and compare every file with the Fedora checksums:
+
+   ```fish
+   set P $D/var/lib/private
+   install -d -m 700 $P $P/technitium-dns-server $P/gatus $D/var/lib/wireguard
+   tar -C $P/technitium-dns-server --strip-components=2 -xf $T 02-technitium_config/_data
+   tar -C $P/gatus --strip-components=2 -xf $T 04-gatus_gatus-config/_data
+   bao kv get -field=private_key kv/ansible/resolver-01/wireguard-mikrotik | install -m 400 /dev/stdin $D/var/lib/wireguard/wg-home.key
+   nix shell nixpkgs#wireguard-tools -c wg pubkey < $D/var/lib/wireguard/wg-home.key
+   function sums; env LC_ALL=C sort -k2; end
+   function localsums; env -C $P sh -c 'find technitium-dns-server gatus -type f | xargs sha256sum' | sums; end
+   diff (string replace 02-technitium_config/_data technitium-dns-server < $T.sums | string replace 04-gatus_gatus-config/_data gatus | sums | psub) (localsums | psub); and echo state matches
+   ```
+
+   The public key is `6bPbx796qoyolRMPi6WedsNoXmXZt6Ufat1BCYAteFY=` and the last line prints `state matches`.
+
+4. Install, without the reboot (this wipes the disk):
+
+   ```fish
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#resolver-01 --target-host todd@resolver-01.vps.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
+   ```
+
+   The kexec installer keeps `192.210.150.84` (static, written back). If it runs out of memory, run it again with
+   `--no-disko-deps`; if the VPS does not answer after the kexec, RackNerd's VNC console shows the installer.
+
+5. Check the placed files in the installer, then boot the system:
+
+   ```fish
+   function inst; command ssh root@resolver-01.vps.greyrock.io $argv; end
+   inst 'ls -ld /mnt /mnt/var/lib/private /mnt/var/lib/wireguard /mnt/var/lib/openbao-agent/approle; ls -l /mnt/var/lib/wireguard /mnt/var/lib/openbao-agent/approle'
+   inst 'cd /mnt/var/lib/private && find technitium-dns-server gatus -type f | xargs sha256sum' | sums | diff - (localsums | psub); and echo state matches
+   inst 'umount -R /mnt; reboot'
+   ```
+
+   `/mnt` is `drwxr-xr-x`, the other three directories `drwx------ root root`, the key and both AppRole files
+   `-r-------- root root`, and the last line prints `state matches`. The kexec installer answers with the Fedora host's
+   key (Installing, above), so `inst` checks it against `known_hosts` instead of accepting any key.
+
+6. After the first boot (the host key is new), check every service, then clean up the copies:
+
+   ```fish
+   ssh-keygen -R resolver-01.vps.greyrock.io
+   command ssh resolver-01.vps.greyrock.io 'systemctl --failed --no-legend; systemctl is-active systemd-networkd openbao-agent-host technitium-dns-server technitium-settings caddy gatus crowdsec crowdsec-firewall-bouncer prometheus-node-exporter comin; sudo wg show wg-home latest-handshakes; sudo ipset list countries-blocked | head -8; sudo cscli metrics show acquisition; sudo cscli scenarios list | grep gafam; free -m'
+   for h in dns-01 dns-02; command ssh $h.internal.greyrock.io python3 - cloudflare.com 10.254.53.2 < scripts/dns-query.py; end
+   curl -sS -o /dev/null -w '%{http_code}\n' https://resolver-01.greyrock.io/; curl -sS -o /dev/null -w '%{http_code}\n' https://status-resolver-01.greyrock.io/
+   curl -sv -o /dev/null https://resolver-01.greyrock.io/ 2>&1 | grep -E 'SSL connection using|subject:|issuer:|expire date:'
+   curl -s https://status-resolver-01.greyrock.io/api/v1/endpoints/statuses | jq -r '.[] | "\(.key) \(.results[-1].success)"'
+   ```
+
+   Expected as in step 13: no failed units, every unit `active`, a handshake within two minutes, networks in
+   `countries-blocked` (2 minutes after boot), lines read for the sshd journal source, `custom/gafam-asn` listed,
+   `rcode 0` with answers from both dns hosts, `200` for both names, TLS 1.3 with `X25519MLKEM768`, subject
+   `CN=*.greyrock.io` and issuer `O=Google Trust Services`, and every Gatus endpoint `true`. On the cluster's LAPI,
+   machine `resolver-01` and bouncer `resolver_01` show a fresh heartbeat. Then the owner destroys the Fedora host's
+   `secret_id`, and the copies go:
+
+   ```fish
+   for a in (jq -r '.[]' $XDG_RUNTIME_DIR/resolver-01-old-accessors.json); bao write auth/approle/role/resolver-01/secret-id-accessor/destroy secret_id_accessor=$a; end
+   bao list auth/approle/role/resolver-01/secret-id
+   command ssh dns-02.internal.greyrock.io 'sudo rm -v /root/resolver-01-state.tar'
+   rm -r $D $T $T.sums $XDG_RUNTIME_DIR/resolver-01-old-accessors.json
+   ```
+
+   One accessor is left, the NixOS host's; `systemctl restart openbao-agent-host` logs `authentication successful`.
+
+7. comin: `comin status` shows `main` deployed. The agent merges the home-ops pull request that adds
+   `resolver-01.internal.greyrock.io:4243` to the `comin` scrape config, then checks Prometheus: `up` is 1 for
+   `resolver-01.internal.greyrock.io:9100` and `:4243`, `comin_deployment_info` shows `main`, and blackbox's
+   `dns_upstream` and `wg_upstream` probes for the host succeed. public-edge's Gatus checks for resolver-01 (`no public
+   dns`, `no public dns-over-tls`, `not an open resolver`) stay green.
+
+8. Cleanup the running host allows ([Cleanup checklist](#cleanup-checklist-every-host)): the owner revokes the Fedora
+   Traefik's Cloudflare token in the Cloudflare dashboard (the old value then answers `Invalid access token`, Caddy's
+   still lists the zone); the agent soft-deletes `kv/hosts/resolver-01/cloudflare-traefik`,
+   `kv/hosts/resolver-01/google-trust-services-eab` and `kv/ansible/resolver-01/doco-cd`, proves it safe (no failed
+   units, the agent without errors, home resolving, the console and Gatus answering) and gives the owner the
+   `bao kv metadata delete` commands; the agent removes office-gw's `upstream dns: resolver-01 dexd to dns-01
+   Technitium API` if its counter is flat (`/ip firewall filter print stats`, id read just before `remove`) and brings
+   home-ops `docs/network/router-baseline.md`, `docs/network/upstream-dns.md` and `docs/network/tools/gen_office_gw.py`
+   in line. home-ops `docker/resolver-01` and `ansible/dns-upstream` are removed in the next step, with resolver-01's
+   `nixos_hosts.yaml` entry.
 
 ### State to carry over
 
