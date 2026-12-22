@@ -271,9 +271,8 @@ in
       };
     };
 
-    # What docker/public-edge/.doco-cd.yaml read, but Pushover's application token, which the Fedora host shares with
-    # the resolvers and the cluster's gatus-cadshosting: this host has its own (kv/hosts/public-edge/pushover-gatus).
-    # GATUS_REMOTE_DDNS_HOSTNAME (kv/hosts/public-edge/gatus) is not read: the Gatus configuration never used it. The
+    # What docker/public-edge/.doco-cd.yaml read. Pushover's application token is the Gatus app's, which every Gatus
+    # uses (kv/cluster/pushover-gatus). GATUS_REMOTE_DDNS_HOSTNAME (kv/hosts/public-edge/gatus) is not read: the Gatus configuration never used it. The
     # host's policy host-public-edge allows kv/hosts/public-edge/*; the shared paths are in its entry in home-ops
     # scripts/openbao/nixos_hosts.yaml.
     mySystem.openbaoAgent.secrets = {
@@ -290,7 +289,7 @@ in
       gatus-env = {
         template = ''
           HEARTBEAT_TOKEN={{ with secret "kv/data/cluster/gatus" }}{{ index .Data.data "${key}_home_heartbeat_token" }}{{ end }}
-          PUSHOVER_TOKEN={{ with secret "kv/data/hosts/${config.networking.hostName}/pushover-gatus" }}{{ .Data.data.password }}{{ end }}
+          PUSHOVER_TOKEN={{ with secret "kv/data/cluster/pushover-gatus" }}{{ .Data.data.password }}{{ end }}
           PUSHOVER_USER_KEY={{ with secret "kv/data/cluster/pushover" }}{{ .Data.data.userkey_todd }}{{ end }}
         '';
         units = [ "gatus.service" ];

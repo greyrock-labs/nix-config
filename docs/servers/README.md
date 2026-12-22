@@ -1521,20 +1521,11 @@ Secrets. The host's policy `host-public-edge` already allows `kv/hosts/public-ed
 | File (`/run/secrets/`) | Read by | From |
 |---|---|---|
 | `caddy-env` | `caddy.service` | `kv/shared/public-edge-acme` `username` (the ACME account's e-mail, also fluxer's; not a credential, and it must match the carried-over account); `kv/hosts/public-edge/google-trust-services-eab` `kid`, `hmac` (the key that account registered with; public-edge's alone) |
-| `gatus-env` | `gatus.service` | `kv/cluster/gatus` `public_edge_home_heartbeat_token` (the heartbeat's two ends: Alertmanager and this Gatus); `kv/cluster/pushover` `userkey_todd` (the recipient, not a credential); `kv/hosts/public-edge/pushover-gatus` `password` (new, below) |
+| `gatus-env` | `gatus.service` | `kv/cluster/gatus` `public_edge_home_heartbeat_token` (the heartbeat's two ends: Alertmanager and this Gatus); `kv/cluster/pushover` `userkey_todd` (the recipient, not a credential); `kv/cluster/pushover-gatus` `password` (the Gatus application's token, which every Gatus uses) |
 | `crowdsec-lapi`, `crowdsec-bouncer` | `crowdsec.service`, `crowdsec-firewall-bouncer.service` | `kv/cluster/crowdsec` `public_edge_machine_password`, `bouncer_key_public_edge` (this host's machine and bouncer on the LAPI) |
 
-The Fedora host's Gatus reads Pushover's application token from `kv/cluster/pushover-gatus`, which resolver-01,
-resolver-02 and the cluster's gatus-cadshosting also read. The NixOS host gets its own application token, which the
-owner creates before the install:
-
-| Credential | Name at the issuer | Issuer (where it is revoked) | Stored at | Used by |
-|---|---|---|---|---|
-| Pushover application API token | `Gatus public-edge` | Pushover dashboard, Your Applications (owner) | `kv/hosts/public-edge/pushover-gatus#password` | public-edge's Gatus alerts (`gatus-env`) |
-
-The path's custom metadata holds the same issuer, name and user. The value must differ from `kv/cluster/pushover-gatus`
-`password` (compare by hash). Not read on NixOS: `kv/hosts/public-edge/gatus` (`home_heartbeat_ddns_hostname`;
-`docker/public-edge/04-gatus/config/config.yaml` never used `REMOTE_DDNS_HOSTNAME`), `kv/cluster/pushover-gatus`, and
+Not read on NixOS: `kv/hosts/public-edge/gatus` (`home_heartbeat_ddns_hostname`;
+`docker/public-edge/04-gatus/config/config.yaml` never used `REMOTE_DDNS_HOSTNAME`) and
 `kv/ansible/public-edge/doco-cd`. The cleanup at the install handles them.
 
 home-ops `scripts/openbao/nixos_hosts.yaml` entry, from `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/
@@ -1546,6 +1537,7 @@ public-edge:
   - cluster/crowdsec
   - cluster/gatus
   - cluster/pushover
+  - cluster/pushover-gatus
   - shared/public-edge-acme
 ```
 
@@ -1564,7 +1556,6 @@ What the install (step 28, runbook in step 27) needs:
     `kv/ansible/public-edge/wireguard-mikrotik` `private_key`. Its public key must be
     `0QSthlXxuG/55EhRmxk1kToluJ2rYeXO179tRUcriEs=`, what `wg show public-edge` prints.
   - The AppRole `role_id` and a new `secret_id` in `/var/lib/openbao-agent/approle/`.
-- The Pushover token above, stored before the install.
 - Public traffic stops from the moment Docker stops until Caddy runs on NixOS. Forgejo SSH, every public name and
   Alertmanager's heartbeat to this Gatus are all down during that time.
 - home-ops at the install:
@@ -1665,7 +1656,7 @@ One step per session, to keep each session small:
 
 **Step 27: public-edge's install runbook.** Write `#### Install (step 28)` under [public-edge](#public-edge), as
 [Install (step 23)](#install-step-23) was written for dns-01. It covers each item in "What the install needs" there: the
-owner's Pushover token stored first, the Fedora `secret_id` accessors saved, the tmpfs `--extra-files` tree (tunnel key,
+the Fedora `secret_id` accessors saved, the tmpfs `--extra-files` tree (tunnel key,
 AppRole files, the Caddy and Gatus state), nixos-anywhere, the checks of every public name, of Forgejo SSH through port 22
 and of the heartbeat, and the Cleanup checklist. Nothing is installed in this step.
 
@@ -2291,10 +2282,9 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `Flake check` run 8944 (#414) logged `hosts: dns-01 dns-02 public-edge resolver-01 resolver-02 tailscale-exit-01
     todds-desktop todds-workstation`, the same `built:` path and `Uploading 31 paths … (739 already cached)`;
     `https://niks3.greyrock.io/qfwdpsamq4da7m1p0dzxgjjz71aqks3h.narinfo` answers 200. The other seven hosts' `system.build.toplevel.drvPath` are the same on `main` and the branch. The checks on
-    the generated configuration, the Caddyfile and the secrets are in [public-edge](#public-edge). The owner's Pushover
-    token (`kv/hosts/public-edge/pushover-gatus`) is still to be stored before the install.
+    the generated configuration, the Caddyfile and the secrets are in [public-edge](#public-edge).
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
-    `gatus` (goes: the NixOS host does not read it) and `google-trust-services-eab` (kept: Caddy's account's key); `kv/cluster/pushover-gatus` (no longer read by public-edge, stays for the resolvers and gatus-cadshosting); `kv/ansible/public-edge/`
+    `gatus` (goes: the NixOS host does not read it) and `google-trust-services-eab` (kept: Caddy's account's key); `kv/ansible/public-edge/`
     `doco-cd` (goes) and `wireguard-mikrotik` (kept: the tunnel key); `kv/shared/public-edge-acme` (also read by
     fluxer: stays while it does); the Fedora `secret_id`. office-gw: `public edge: public-edge doco-cd to NAS OpenBao`
     (kept if the NixOS agent logs in through it), `public-edge to envoy-external`, `to niks3 on envoy-internal`, the
