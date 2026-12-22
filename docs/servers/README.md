@@ -371,7 +371,7 @@ from the first `systemctl stop` in step 1 until the first boot.
 |---|---|---|
 | Disk, boot | `/dev/vda`, GPT, BIOS, GRUB | `disk-bios.nix`: the same layout with 4 GiB swap; `hardware.nix` imports the QEMU guest profile |
 | Network | NetworkManager, static `64.188.8.13/24` via `64.188.8.1` on `ens3` (MAC `00:16:3c:97:22:4d`), DNS Quad9; IPv6 auto (link-local only, no global address) | systemd-networkd (`mySystem.network.static` in `server.nix`, matched by MAC): the same address, gateway and DNS, router advertisements accepted |
-| Tunnel | `wg-quick@wg-home`: `10.254.53.6/32`, endpoint `home-wan.greyrock.io:51832`, MTU 1420, keepalive 25, allowed IPs office-gw, dns-01, dns-02, kerfuffle, OpenBao, Internal | `wg-home.nix` (trait `wgHome`, networkd): the same, plus `10.1.25.42/32` (niks3), and `bao.greyrock.io` and `niks3.greyrock.io` in `/etc/hosts`; office-gw's public key in the host file |
+| Tunnel | `wg-quick@wg-home`: `10.254.53.6/32`, endpoint `home-wan.greyrock.io:51832`, MTU 1420, keepalive 25, allowed IPs office-gw, dns-01, dns-02, kerfuffle, OpenBao, Internal | `wg-home.nix` (trait `wgHome`, networkd): the same, plus `10.1.25.42/32` (niks3), and `bao.greyrock.io` and `niks3.greyrock.io` in `/etc/hosts`; office-gw's public key in the host file; `wg-home-endpoint` (a oneshot after the network is up, and a 5-minute timer) sets the endpoint to `home-wan.greyrock.io`'s IPv4 address, since networkd may take its AAAA record at boot (resolver-01's first boot) and never resolves it again |
 | Technitium | container, host network, DNS on the tunnel address, console on 127.0.0.1:5380; settings applied by Ansible's `technitium` tag | `services.technitium-dns-server` (`resolver.nix`, trait `resolver`); `technitium-settings.service` applies the tag's settings through the API after every start, logging in with `kv/hosts/resolver-02/technitium` |
 | Reverse proxy | Traefik container, `10.254.53.6:443`, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), Docker labels for the two routers | Caddy (`services.caddy` with `pkgs/caddy-cloudflare`): `10.254.53.6:443` only, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), TLS 1.3 with `x25519mlkem768` first as before, HTTP/1.1 and HTTP/2, a host matcher per name, anything else aborted; its own Cloudflare token and EAB key from OpenBao (`caddy-env`: `kv/hosts/resolver-02/cloudflare-caddy` `password`, `kv/hosts/resolver-02/google-trust-services-eab-caddy` `kid` and `hmac`) |
 | Gatus | container, 127.0.0.1:8080, heartbeat and dns-01/02 public-name checks, Pushover | `services.gatus` with the same configuration; tokens from OpenBao (`gatus-env`) |
@@ -698,7 +698,8 @@ and `04-gatus_gatus-config` (`gatus.db` with `-wal` and `-shm`). Caddy's two pat
    curl -s https://status-resolver-01.greyrock.io/api/v1/endpoints/statuses | jq -r '.[] | "\(.key) \(.results[-1].success)"'
    ```
 
-   Expected as in step 13: no failed units, every unit `active`, a handshake within two minutes, networks in
+   Expected as in step 13: no failed units, every unit `active`, a handshake within two minutes (`systemctl show
+   wg-home-endpoint -p Result` is `success`; on the first boot networkd had set the IPv6 endpoint, Status), networks in
    `countries-blocked` (2 minutes after boot), lines read for the sshd journal source, `custom/gafam-asn` listed,
    `rcode 0` with answers from both dns hosts, `200` for both names, TLS 1.3 with `X25519MLKEM768`, subject
    `CN=*.greyrock.io` and issuer `O=Google Trust Services`, and every Gatus endpoint `true`. On the cluster's LAPI,

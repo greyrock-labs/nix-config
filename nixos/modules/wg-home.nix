@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.mySystem.wgHome;
 in
@@ -85,6 +90,53 @@ in
 
     # The host is online once its public interface is; a tunnel that cannot reach home must not hold the boot.
     systemd.network.networks."40-wg-home".linkConfig.RequiredForOnline = "no";
+
+    # systemd-networkd resolves the endpoint once, when it sets the interface up, for any address family, and takes the
+    # first answer. home-wan.greyrock.io has an AAAA record as well, and the VPSs have no global IPv6 address: on
+    # resolver-01's first boot (2026-12-22) networkd took the IPv6 address and the tunnel never shook hands. networkd
+    # also never resolves the name again, so the tunnel would not follow a new WAN address. This sets the peer's
+    # endpoint to the name's IPv4 address once the network is up and every 5 minutes after.
+    systemd.services.wg-home-endpoint = {
+      description = "Set wg-home's endpoint to home-wan.greyrock.io's IPv4 address";
+      after = [
+        "network-online.target"
+        "systemd-networkd.service"
+      ];
+      wants = [ "network-online.target" ];
+      wantedBy = [ "multi-user.target" ];
+      path = [
+        pkgs.getent
+        pkgs.wireguard-tools
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        # The netdev may not exist yet right after networkd starts.
+        Restart = "on-failure";
+        RestartSec = "10s";
+      };
+      script = ''
+        if ! answer=$(getent ahostsv4 home-wan.greyrock.io); then
+          echo "home-wan.greyrock.io does not resolve to an IPv4 address" >&2
+          exit 1
+        fi
+        address=$(printf '%s\n' "$answer" | head -n 1 | cut -d ' ' -f 1)
+        case "$address" in
+          "" | *[!0-9.]*)
+            echo "unexpected answer for home-wan.greyrock.io: '$address'" >&2
+            exit 1
+            ;;
+        esac
+        wg set wg-home peer ${lib.escapeShellArg cfg.routerPublicKey} endpoint "$address:${toString cfg.port}"
+        echo "endpoint $address:${toString cfg.port}"
+      '';
+    };
+    systemd.timers.wg-home-endpoint = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnActiveSec = "5min";
+        OnUnitActiveSec = "5min";
+      };
+    };
 
     systemd.tmpfiles.rules = [ "d /var/lib/wireguard 0700 root root -" ];
   };
