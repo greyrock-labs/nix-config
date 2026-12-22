@@ -437,7 +437,8 @@ Per host, copied off before the reinstall and restored before the host takes tra
   to move (for example to a list of the paths the NixOS host's secrets read), or the next run deletes the policy
   the converted host logs in with.
 - Secrets a converted host no longer reads are cleaned up once its NixOS replacement serves traffic: the agent
-  soft-deletes each path (`bao kv delete`, with its own token) and the owner deletes the metadata. A Cloudflare API
+  soft-deletes each path (`bao kv delete`, with its own token) and, once that is proven safe (the host and everything
+  else still healthy), gives the owner the exact hard-delete commands (`bao kv metadata delete kv/<path>`). A Cloudflare API
   token is also revoked in the Cloudflare dashboard, and a Technitium API token is deleted in dns-01's Technitium
   (user's sessions), before its path is soft-deleted. Google Trust Services EAB keys need nothing outside OpenBao:
   one already bound to an ACME account cannot register another. The host's section lists its paths.
