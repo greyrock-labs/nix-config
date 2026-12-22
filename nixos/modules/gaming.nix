@@ -20,6 +20,28 @@ in
 
     programs.gamescope.enable = true;
 
+    # Taken from Jovian-NixOS (SteamOS on NixOS). Proton uses /dev/ntsync for Windows sync primitives when it exists;
+    # the kernel ships the module but nothing loads it on its own.
+    boot.kernelModules = [ "ntsync" ];
+
+    # SteamOS's kernel settings (holo-config-kernel, via Jovian). vm.max_map_count is left at the NixOS default
+    # (1048576), which is already high enough.
+    boot.kernel.sysctl = {
+      # A game that trips a split lock is not slowed down on purpose (the 9800X3D detects bus locks).
+      "kernel.split_lock_mitigate" = 0;
+      # Avoids connection failures on networks that block ICMP (ValveSoftware/SteamOS#1006).
+      "net.ipv4.tcp_mtu_probing" = 1;
+      # Games killed and restarted quickly can reuse their TCP port instead of waiting 60 seconds.
+      "net.ipv4.tcp_fin_timeout" = 5;
+    };
+
+    # The sched_ext scheduler SteamOS runs (scx_lavd, built for interactive and gaming loads). If it fails, the
+    # kernel falls back to its default scheduler by itself.
+    services.scx-loader = {
+      enable = true;
+      config.default_sched = "scx_lavd";
+    };
+
     # The launcher downloads its own Wine, DXVK and .NET builds, which are ordinary dynamically linked binaries that
     # expect a conventional library path; nix-ld provides one.
     programs.nix-ld = {
