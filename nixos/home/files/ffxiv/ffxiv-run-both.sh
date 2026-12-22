@@ -2,11 +2,10 @@
 # Starts ACT only after the game window is up (ACT crashed when it attached during game startup).
 
 . "$HOME/.local/share/ffxiv-tools/ffxiv-env-setup.sh"
+inhibit_idle "$@"
 cd "$WINEPREFIX" || exit 1
 "$XIVLAUNCHER_PATH" &
 LAUNCHER_PID=$!
-
-game_running() { ps -eo args | grep -F 'game\ffxiv_dx11.exe //' | grep -vqE 'grep|ps -eo'; }
 
 # 1. Wait for the game to start. Give up if the launcher closes without starting it.
 until game_running; do
@@ -47,3 +46,5 @@ while kill -0 "$ACT_PID" 2>/dev/null; do
     sleep 5
 done
 wait "$ACT_PID"
+# Hold the idle inhibitor while the game runs, also when ACT was closed first.
+while game_running; do sleep 10; done

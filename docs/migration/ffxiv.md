@@ -61,6 +61,18 @@ The game is the one thing that must keep working through the migration.
   --noincremental`, then a plasmashell restart; 2026-12-20). The upstream
   installer checkout `~/ffxiv-tools` (an Arch and Gentoo setup tool that generated these files) is not ported; it
   stays in the home archive.
+- Idle suspend while playing: KDE's power management suspended the desktop on idle with the game running
+  (`journalctl`: `suspend requested from client … org_kde_powerd` at 10:36 on 2026-12-22, game in Discord's log),
+  because Wine tells the desktop nothing and an AFK character or a controller is no keyboard or mouse input.
+  `ffxiv-run-game.sh` and `ffxiv-run-both.sh` re-run themselves under `systemd-inhibit --what=idle` (`inhibit_idle` in
+  `ffxiv-env-setup.sh.in`) and then wait until the game client is gone, also when the launcher or ACT closed first.
+  KDE honours a logind idle inhibitor: it appears in powerdevil's `ActiveInhibitions` after its 5-second delay
+  (checked 2026-12-22 with `busctl --user get-property org.kde.Solid.PowerManagement
+  /org/kde/Solid/PowerManagement/PolicyAgent org.kde.Solid.PowerManagement.PolicyAgent ActiveInhibitions`, which
+  listed `"idle" "Final Fantasy XIV" "The game is running"` for the ported `ffxiv-run-game.sh` with a stand-in launcher
+  while the real game ran). An `idle` inhibitor still lets a suspend asked for by hand go through. Starting
+  `XIVLauncher.Core` from its own menu entry bypasses the scripts and gets no inhibitor. Not yet checked: a full idle
+  timeout passing in a real session without a suspend.
 - The FFXIV KWin window rules (`kwinrulesrc`), a gaming-trait item in the dotfiles repository.
 
 ## Updating the launcher

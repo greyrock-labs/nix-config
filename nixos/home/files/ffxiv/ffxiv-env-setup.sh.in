@@ -20,3 +20,15 @@ export DXVK_FILTER_DEVICE_NAME="RTX 5090"
 
 # NVIDIA shader cache: raise the 1 GiB default to 10 GiB
 export __GL_SHADER_DISK_CACHE_SIZE=10737418240
+
+# True while the game client runs (the launcher can close once the game is up).
+game_running() { ps -eo args | grep -F 'game\ffxiv_dx11.exe //' | grep -vqE 'grep|ps -eo'; }
+
+# KDE suspended the desktop on idle with the game running: Wine does not tell the desktop that a game is up, and a
+# controller or an AFK character is no input. Re-run the calling script under a logind idle inhibitor, which KDE's
+# power management honours (it still allows a suspend asked for by hand). The script keeps it until the game exits.
+inhibit_idle() {
+    [ -n "$FFXIV_IDLE_INHIBITED" ] && return 0
+    export FFXIV_IDLE_INHIBITED=1
+    exec systemd-inhibit --what=idle --who="Final Fantasy XIV" --why="The game is running" "$0" "$@"
+}
