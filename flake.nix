@@ -105,6 +105,7 @@
         todds-desktop = mkHost { hostname = "todds-desktop"; };
         todds-workstation = mkHost { hostname = "todds-workstation"; };
         tailscale-exit-01 = mkHost { hostname = "tailscale-exit-01"; };
+        resolver-01 = mkHost { hostname = "resolver-01"; };
         resolver-02 = mkHost { hostname = "resolver-02"; };
       };
     };

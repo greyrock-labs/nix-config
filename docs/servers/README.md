@@ -544,6 +544,65 @@ system on `main` is in niks3.
    and blackbox's `dns_upstream` probe for the host succeeds. public-edge's Gatus checks `resolver-02 not an open
    resolver` and `no public dns` stay green.
 
+#### resolver-01
+
+`nixos/hosts/resolver-01/` (step 15, 2026-12-22): the role of [resolver-02](#resolver-02), every part in its table the
+same, with this host's values. Written from home-ops `ansible/dns-upstream/` (inventory host `resolver-01`,
+`templates/resolver-01.nmconnection`) and `docker/resolver-01/` (`git diff` against `docker/resolver-02/` as it was before
+home-ops #1867 changes only the host's name and tunnel address), with facts read on the Fedora host over SSH as tank
+(`hostnamectl`, `ip -br link`, `ip -br a`, `ip route`, `lsblk`, `lsmod`, `resolvectl dns`, `wg show wg-home`,
+`docker volume ls` and `du`, `free`, `/etc/wireguard/wg-home.conf` without its key). Modules derive the rest from the
+hostname: Technitium's `dnsServerDomain` `resolver-01.vps.greyrock.io`, Caddy's names `resolver-01.greyrock.io` and
+`status-resolver-01.greyrock.io` on `10.254.53.2:443`, Gatus's title, the heartbeat key
+`resolver_01_home_heartbeat_token`, CrowdSec's machine `resolver-01` and bouncer `resolver_01`, and every
+`kv/hosts/resolver-01/` path.
+
+| Value | resolver-01 |
+|---|---|
+| Hardware | KVM guest (i440FX + PIIX, SeaBIOS, no `/sys/firmware/efi`), 2 vCPUs, 1953 MiB, `/dev/vda` 35 GiB (GPT: 1 MiB BIOS boot, 1 GiB swap, 34 GiB ext4), interface `ens3` |
+| Network | static `192.210.150.84/25` via `192.210.150.1` on `ens3` (MAC `00:16:3c:d7:2b:b4`), DNS Quad9; IPv6 auto (link-local only) |
+| Tunnel | `10.254.53.2/32`, office-gw `10.254.53.1`, endpoint `home-wan.greyrock.io:51831`, MTU 1420, keepalive 25, office-gw's public key `gD4kVXvy…`; the Fedora host's allowed IPs are the same six as resolver-02's (plus niks3 `10.1.25.42/32` on NixOS) |
+| OpenBao | AppRole `resolver-01`, policy `host-resolver-01`, bound to `10.254.53.2/32` |
+
+What the install still needs (the next step writes its runbook from [Install (step 13)](#install-step-13), with
+`resolver-01` and `10.254.53.2` for `resolver-02` and `10.254.53.6`):
+
+- State to carry over, from `/var/lib/docker/volumes/` with Docker stopped: `02-technitium_config` (23 MB) to
+  `/var/lib/private/technitium-dns-server/`, and `04-gatus_gatus-config` (4.4 MB: `gatus.db`, `-wal`, `-shm`; not its
+  `config.yaml`) to `/var/lib/private/gatus/` (`/var/lib/private` mode 0700). Not carried over: `03-traefik_acme`
+  (24 KB; Caddy registers its own account), `01-crowdsec_crowdsec-config` (3 MB) and `01-crowdsec_crowdsec-db` (57 MB;
+  credentials from OpenBao, hub and GeoIP data download again), `doco-cd_data` (118 MB).
+- Caddy's two secrets, which the owner mints and stores before the install (read 2026-12-22: `bao kv list
+  kv/hosts/resolver-01` lists only `cloudflare-traefik`, `google-trust-services-eab` and `technitium`): a Cloudflare
+  API token with Zone DNS edit on `greyrock.io` in `kv/hosts/resolver-01/cloudflare-caddy` (`password`), and a new
+  Google Trust Services EAB key in `kv/hosts/resolver-01/google-trust-services-eab-caddy` (`kid`, `hmac`). Both must
+  differ from the Traefik ones (by hash) and from resolver-02's. The policy `host-resolver-01` already allows
+  `kv/data/hosts/resolver-01/*`.
+- Files placed with `--extra-files`: the tunnel's private key at `/var/lib/wireguard/wg-home.key` (root, 0400, from
+  `kv/ansible/resolver-01/wireguard-mikrotik` `private_key`; its public key must be `6bPbx796qoyolRMPi6WedsNoXmXZt6Ufat1BCYAteFY=`,
+  what `wg show wg-home` prints on the Fedora host), and the AppRole `role_id` and a new `secret_id` in
+  `/var/lib/openbao-agent/approle/` (Secrets, above; the Fedora `secret_id` accessors saved first).
+- The static network: the kexec installer writes back `192.210.150.84/25` and the default route as they are, and the
+  system's own network is in the host file, so the host answers on `192.210.150.84` throughout.
+- home-ops, before `docker/resolver-01` is removed: resolver-01's entry in `scripts/openbao/nixos_hosts.yaml`, in the
+  same PR that removes `docker/resolver-01` (and `ansible/dns-upstream`, no resolver being left on Fedora), so
+  `host_policies.py` keeps `host-resolver-01` with the same grants. The shared paths, from `grep -rhoE 'secret
+  "kv/data/[^"]+"' nixos/modules/ nixos/hosts/resolver-01/` (here read from the evaluated templates) besides
+  `kv/hosts/resolver-01/*`, are resolver-02's four:
+
+  ```yaml
+  resolver-01:
+    - cluster/crowdsec
+    - cluster/gatus
+    - cluster/pushover
+    - cluster/pushover-gatus
+  ```
+
+  Also the `comin` scrape target `resolver-01.internal.greyrock.io:4243` once the host is up, as home-ops #1865 did
+  for resolver-02.
+- resolver-02 (NixOS since step 13) serves home while resolver-01 is down; check it answers from dns-01 and dns-02
+  before stopping Docker.
+
 ### State to carry over
 
 Per host, copied off before the reinstall and restored before the host takes traffic:
@@ -630,16 +689,20 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 15: resolver-01's configuration.** Add `nixos/hosts/resolver-01/` (RackNerd VPS, New York) with the resolver
-role resolver-02 runs (`nixos/modules/resolver.nix`, `crowdsec.nix`, `geo-block.nix`, `wg-home.nix`, `openbao-agent.nix`,
-`disk-bios.nix`; [resolver-02](#resolver-02) lists every part), differing only in the host file's values, written from
-home-ops `ansible/dns-upstream/` (inventory host `resolver-01`, `templates/resolver-01.nmconnection`) and
-`docker/resolver-01/`, with facts read on the Fedora host over SSH as tank (`resolver-01.vps.greyrock.io`, user `todd`:
-`hostnamectl`, `ip -br link`, `ip -br a`, `ip route`, `lsblk`, `resolvectl dns`, `wg show wg-home`, `docker volume ls`
-with `du`, `free`) and the OpenBao agent with AppRole `resolver-01`. Done when `scripts/flake-check.sh` passes, the
-other hosts' system derivations are unchanged, the `Flake check` job builds and pushes its closure, and the docs say
-what the install still needs (state to carry over, Caddy's two new secrets for the owner to mint, the static
-network). Nothing is installed and nothing is removed in this step.
+**Step 16: resolver-01's install.** First write resolver-01's runbook, `#### Install (step 16)` under
+[resolver-01](#resolver-01), from [Install (step 13)](#install-step-13) with `resolver-01`, `10.254.53.2` and
+`192.210.150.84`, and check what it needs before anything stops: Caddy's two secrets exist in
+`kv/hosts/resolver-01/cloudflare-caddy` and `kv/hosts/resolver-01/google-trust-services-eab-caddy` and differ by hash
+from the Traefik ones and from resolver-02's (if not, stop and ask the owner to mint them), the tunnel key in
+`kv/ansible/resolver-01/wireguard-mikrotik` gives `6bPbx796qoyolRMPi6WedsNoXmXZt6Ufat1BCYAteFY=`, resolver-01's system
+on `main` is in niks3, and resolver-02 answers home from dns-01 and dns-02. Merge the runbook, then run it at the
+owner's request (the owner runs step 1, the AppRole `secret_id`, and the accessor destroy): carry over the state, install
+with nixos-anywhere, check every service, merge the home-ops `comin` scrape target
+`resolver-01.internal.greyrock.io:4243`, and run the [Cleanup checklist](#cleanup-checklist-every-host) items that
+need only the running host (the Fedora `secret_id`, the Traefik Cloudflare token revoked by the owner, then
+`kv/hosts/resolver-01/cloudflare-traefik`, `kv/hosts/resolver-01/google-trust-services-eab` and
+`kv/ansible/resolver-01/doco-cd` soft-deleted, office-gw's `upstream dns: resolver-01 dexd to dns-01 Technitium API`
+removed). home-ops `docker/resolver-01` and `ansible/dns-upstream` are not removed in this step.
 
 ## Status
 
@@ -883,6 +946,19 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `docker/resolver-02/.doco-cd.yaml` and resolver-02's `dns-upstream` inventory entry (the playbook's doco-cd lookup),
     went with home-ops #1867.
 - [ ] resolver-01
+  - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #131: `scripts/flake-check.sh`
+    logged `checking NixOS configuration 'nixosConfigurations.resolver-01'` and `all checks passed!`. Evaluated (`nix
+    eval`): no warnings; `boot.loader.grub.devices` `["/dev/vda"]`; networkd `10-wan` matches `00:16:3c:d7:2b:b4` with
+    `192.210.150.84/25` via `192.210.150.1` and Quad9; `wg-home` `10.254.53.2/32` with peer `gD4kVXvy…`,
+    `Endpoint home-wan.greyrock.io:51831` and seven allowed IPs (niks3 `10.1.25.42/32` among them); Caddy binds
+    `10.254.53.2` for `resolver-01.greyrock.io` and `status-resolver-01.greyrock.io`; Gatus title `Gatus (resolver-01)`;
+    the firewall's extra rules are the geo-block drop first, then 53 and 443 on `wg-home` and 9100 and 4243 from
+    `10.1.20.10`. The other four hosts' system derivations are the same on `main` and on the branch (`nix eval` of
+    `config.system.build.toplevel.drvPath`: `g9dlhgi…-todds-desktop`, `lqj0zxm…-todds-workstation`,
+    `mkcc44v…-tailscale-exit-01`, `4vp47px…-resolver-02`). `Flake check` run 8837 logged `hosts: resolver-01 resolver-02
+    tailscale-exit-01 todds-desktop todds-workstation`, `built:
+    /nix/store/k907bccmwl1b7a8i9nsham6y5zhbif4r-nixos-system-resolver-01-…` and `Uploading 25 paths … (754 already
+    cached)`; `https://niks3.greyrock.io/k907bccmwl1b7a8i9nsham6y5zhbif4r.narinfo` answers 200.
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/resolver-01/`
     `cloudflare-traefik` (Cloudflare token: revoke), `google-trust-services-eab` and `technitium` (kept: the NixOS host
     reads it); `kv/ansible/resolver-01/` `doco-cd` (goes) and `wireguard-mikrotik` (kept: the tunnel key); the Fedora
