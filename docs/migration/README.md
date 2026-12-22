@@ -241,13 +241,14 @@ A box is ticked only when it was verified; the line says how.
   through notify-send with `desktop-entry: comin`) and a hidden `comin.desktop` (`nixos/modules/comin.nix`). Verified
   the same day on the workstation: the patched binary's `comin desktop --test`, with that entry installed, left its
   notifications in the bell list (seen by the owner).
-- [ ] SteamOS gaming tuning from Jovian-NixOS in the gaming trait (`nixos/modules/gaming.nix`): the `ntsync` module
+- [x] SteamOS gaming tuning from Jovian-NixOS in the gaming trait (`nixos/modules/gaming.nix`): the `ntsync` module
   (on 2026-12-21 the desktop had no `/dev/ntsync`), SteamOS's sysctls (`kernel.split_lock_mitigate` 0,
   `net.ipv4.tcp_mtu_probing` 1, `net.ipv4.tcp_fin_timeout` 5; they were 1, 0 and 60) and `scx_lavd` through
   `services.scx-loader` (`/sys/kernel/sched_ext/state` was `disabled`; CachyOS ran no sched_ext scheduler here, only
   `ananicy-cpp`). Jovian's vendor kernel, Mesa and `dmemcg-booster` target AMD graphics and the Deck, so they are not
-  taken. Evaluated; tick after the desktop runs it: `/dev/ntsync` exists, the three sysctls read 0, 1 and 5, and
-  `/sys/kernel/sched_ext/root/ops` names `lavd`.
+  taken. Verified on the desktop 2026-12-21 after comin deployed #108 (`comin status`: deployment succeeded, switch):
+  `/dev/ntsync` exists (mode 666), `sysctl` reads 0, 1 and 5, `/sys/kernel/sched_ext/state` is `enabled` and
+  `/sys/kernel/sched_ext/root/ops` is `lavd_1.1.5_x86_64_unknown_linux_gnu`.
 
 ## Parity check
 
