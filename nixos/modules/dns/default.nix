@@ -17,7 +17,8 @@ in
   # The dns role of dns-01 and dns-02, the two NUCs on the Servers VLAN (20): Technitium (the two-node cluster, dns-01
   # primary), Kea DHCPv4 in hot-standby (dns-01 primary) with kea-sync building its configuration from NetBox, and
   # Caddy in front of the Technitium console and the sync webhooks. Written from home-ops ansible/dns/ and
-  # docker/dns-01, docker/dns-02 (01-traefik, 02-technitium, 05-kea; README in docker/dns-01; Caddy replaces Traefik,
+  # docker/dns-01, docker/dns-02 (01-traefik, 02-technitium, 05-kea; README in docker/dns-01; all removed in #1875 and
+  # #1880, its README now home-ops docs/network/dns-dhcp.md; Caddy replaces Traefik,
   # docs/servers/README.md, "Decisions"). dns-01 adds dns-sync
   # (./dns-sync.nix); its netboot, backup and OpenBao unseal are separate traits. dexd does not run here: a converted
   # host's names come from a DNSEndpoint in home-ops (docs/servers/README.md, "Decisions").
@@ -94,7 +95,7 @@ in
     # Technitium; its state (/var/lib/private/technitium-dns-server: settings, users and tokens, the cluster
     # configuration and its self-signed certificate, zones, apps with the query logs) is carried over from the Fedora
     # host's `technitium_config` volume. Its own settings bind DNS and the console to the first address only and send
-    # zone transfers from it (docker/dns-01/README.md, "After Technitium first starts"); the cluster copies the rest
+    # zone transfers from it (home-ops docs/network/dns-dhcp.md, "After Technitium first starts"); the cluster copies the rest
     # from dns-01. The address must exist before it starts.
     services.technitium-dns-server.enable = true;
     systemd.services.technitium-dns-server = {

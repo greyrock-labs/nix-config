@@ -1,7 +1,7 @@
 { ... }:
 {
   # The second DNS and DHCP server on the Servers VLAN (20): Technitium cluster secondary and Kea hot-standby, replacing
-  # the Fedora IoT host that home-ops runs (ansible/dns, inventory host dns-02; docker/dns-02). docs/servers/README.md
+  # the Fedora IoT host that home-ops ran (ansible/dns, inventory host dns-02; docker/dns-02; removed in #1875, #1880). docs/servers/README.md
   # has what the install needs and the state to carry over. dns-01 has the same role, its own values, and dns-sync,
   # netboot, the Technitium backup and the OpenBao unseal.
   imports = [

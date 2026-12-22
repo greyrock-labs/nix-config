@@ -29,9 +29,11 @@ Last updated: 2026-12-22.
 | fluxer | RackNerd VPS (Dallas) | Fluxer for `fluxer.cadshosting.com` | nixos-anywhere, in place |
 
 Each Fedora host's setup is documented in home-ops: `docker/<host>/README.md` (stacks) and
-`ansible/<host>/` (the host itself; dns-01 and dns-02 share `ansible/dns/`). The converted hosts' directories are
-removed; read them in home-ops' history: tailscale-exit-01 (#1858), resolver-02 (#1867), resolver-01 and the resolvers'
-shared `ansible/dns-upstream/` (#1870).
+`ansible/<host>/` (the host itself). The converted hosts' directories are removed; read them in home-ops' history:
+tailscale-exit-01 (#1858), resolver-02 (#1867), resolver-01 and the resolvers' shared `ansible/dns-upstream/` (#1870),
+dns-02 (#1875), dns-01 and the dns hosts' shared `ansible/dns/` (#1880). What `docker/dns-01/README.md` described of
+the pair (Technitium's settings, Kea, the NetBox syncs, blocking, backups, the unlocker) is home-ops
+`docs/network/dns-dhcp.md`.
 
 ## Decisions
 
@@ -82,7 +84,7 @@ options) and the images in home-ops `docker/<host>/`.
 | `dns-sync.py`, `kea-sync.py` | dns-sync on dns-01 only, kea-sync on both | systemd services with `python3`: `nixos/modules/dns/dns-sync.nix` (trait `dnsSync`) and `nixos/modules/dns` | the scripts and `kea-base.json` moved to `nixos/modules/dns/` |
 | rclone backup | dns-01 | systemd timer with `rclone` (`nixos/modules/dns/technitium-backup.nix`, trait `technitiumBackup`) | |
 | netboot.xyz | dns-01 | dnsmasq, TFTP only, single port (`nixos/modules/dns/netboot.nix`, trait `netboot`), serving `pkgs/netbootxyz-snponly` | nixpkgs' `netbootxyz-efi` is the release's `netboot.xyz.efi`, not the `netboot.xyz-snponly.efi` Kea hands out, so the package fetches that file from the same release (decision below) |
-| dexd-technitium | dns, until their conversion (resolvers: replaced by a DNSEndpoint, decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels, so converted hosts use a DNSEndpoint instead (decision above) |
+| dexd-technitium | none: the dns hosts and the resolvers use a DNSEndpoint (decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels, so converted hosts use a DNSEndpoint instead (decision above) |
 | Fluxer server | fluxer | `virtualisation.oci-containers` | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
 | doco-cd | all | not needed | comin deploys |
 
@@ -1567,12 +1569,18 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 25: home-ops removes `docker/dns-01` and `ansible/dns`.** As [Install (step 23)](#install-step-23), step 15
-describes, and as step 21 did for dns-02 (home-ops #1875): one home-ops pull request as tank removes `docker/dns-01` and
-`ansible/dns` (the last dns host), adds `dns-01: []` to `scripts/openbao/nixos_hosts.yaml` (dns-01 reads only
-`kv/hosts/dns-01/`), and updates every doc naming `docker/dns-01` or netboot.xyz's container in the same pull request;
-the owner then reapplies `host-dns-01` (`scripts/openbao/apply.py policies`), which drops `kv/data/shared/technitium`.
-Run the [Cleanup checklist](#cleanup-checklist-every-host) for what `docker/dns-01` read and tick the dns-01 item.
+**Step 26: public-edge's configuration in this flake.** Add `nixos/hosts/public-edge/`, written from home-ops
+`docker/public-edge/` and `ansible/public-edge/` with facts read on the Fedora host over SSH as tank, changing nothing
+(addresses, disk, firewall, listening ports, containers and volumes), as resolver-01's and dns-01's were: the VPS disk
+(`nixos/modules/disk-bios.nix`) and static address ([VPS readings](#vps-readings)); Caddy with the layer4 module
+(`pkgs/caddy-l4`) for `*.greyrock.io` and `*.cadshosting.com`; CrowdSec with its firewall bouncer, Gatus and
+node-exporter ([What runs where](#what-runs-where-and-its-nixos-replacement)); comin; the `wg-public-edge` tunnel to
+office-gw, which installs no routes (`Table = off`), so the host adds `10.1.25.42/32` with `src 10.254.45.2` and maps
+`niks3.greyrock.io` ([Builds and the binary cache](#builds-and-the-binary-cache)); the OpenBao agent with AppRole
+`public-edge` (bound to `10.254.45.2`). Every secret the NixOS host reads is listed, with the shared ones its
+`nixos_hosts.yaml` entry will need (`kv/shared/public-edge-acme` is also fluxer's); a credential the NixOS services
+need that the Fedora host shares with another consumer gets its own, minted by the owner and recorded as dns-01's were.
+Evaluated and built in CI; nothing is installed in this step.
 
 ## Status
 
@@ -1910,7 +1918,8 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `secret_id`; office-gw rules `upstream dns: resolver-01 dexd to dns-01 Technitium API` (unused since dexd left the
     resolvers: remove) and `upstream dns: resolver-01 doco-cd to NAS OpenBao` (kept: the NixOS agent logs in through
     it); home-ops `ansible/dns-upstream` (removed with `docker/resolver-01`, no resolver being left on Fedora).
-- [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
+- [x] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first; ticked in step 25, when
+  home-ops #1880 removed `ansible/dns`, the last part its items left open)
   - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #136: `scripts/flake-check.sh` logged
     `checking NixOS configuration 'nixosConfigurations.dns-02'` and `all checks passed!`. Evaluated (`nix eval`): no
     warnings; NetworkManager off; networkd `10-wan` matches `48:21:0b:5a:4a:ef` with `10.1.20.25/24`, `10.1.20.30/24`
@@ -2050,7 +2059,7 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `systemctl restart openbao-agent-host` logged `authentication successful`, no errors; no failed units;
     `/run/secrets/caddy-env` and `kea-sync-env` present; `caddy`, `kea-sync`, `kea-dhcp4-server` and
     `technitium-dns-server` active.
-- [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
+- [x] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
   - [x] Install runbook ([Install (step 23)](#install-step-23)). 2026-12-22, read as tank over SSH and the APIs,
     changing nothing: `nix eval` of dns-01's `toplevel.outPath` on `main` (`9d16e59`) gives
     `85jm1f54sq48c5zzb8dc5mkzkil8ka36-nixos-system-dns-01-…`, whose narinfo answers 200 in niks3; `lsblk` shows one disk,
@@ -2155,7 +2164,39 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     raised their counters (masquerade 126613 to 126614 and 75 to 76, dst-nat 128143 to 128144 and 80 to 81). No
     doco-cd listens on dns-01 (`ss -tlnp`). DNS: `dns-01-netboot.greyrock.io` removed (step 4). The `kv/admin/approle/dns-01`
     version written in step 1 is the new `secret_id`'s record.
-  - [ ] home-ops `docker/dns-01` and `ansible/dns` removed in a PR (step 25, [Install (step 23)](#install-step-23), step 15).
+  - [x] home-ops `docker/dns-01` and `ansible/dns` removed in a PR (step 25, [Install (step 23)](#install-step-23), step 15).
+    2026-12-22, home-ops #1880 (merged `23158e14`): removed `docker/dns-01` and `ansible/dns` (the last dns host) and
+    added `dns-01: []` to `scripts/openbao/nixos_hosts.yaml`. dns-01 reads only `kv/hosts/dns-01/`: `grep -rhoE 'secret
+    "kv/data/[^"]+"' nixos/modules/ nixos/hosts/dns-01/` gives only `kv/data/hosts/${host}/…` for the dns traits (the
+    `kv/cluster/` paths are `resolver.nix`'s and `crowdsec.nix`'s, traits dns-01 does not have;
+    `kv/data/hosts/dns-01/technitium` is the option example in `openbao-agent.nix`), and the running agent's `host.json` and templates on dns-01 read exactly the eight
+    `kv/data/hosts/dns-01/` paths under [dns-01](#dns-01). `host_policies.py --check` passed locally and in CI;
+    `host-dns-01` now names `nixos_hosts.yaml` and grants only `kv/data/hosts/dns-01/*` (it dropped
+    `kv/data/shared/technitium`). The still-true parts of `docker/dns-01/README.md` moved to the new home-ops
+    `docs/network/dns-dhcp.md`, rewritten for the NixOS units, and every reference to `docker/dns-01`, `ansible/dns` or
+    netboot.xyz's container now points there or here (`docs/{README,operations,overview,platform,runbooks}.md`,
+    `docs/backups/README.md`, `docs/monitoring/alerting.md`, `docs/network/{netbox,router-baseline}.md`,
+    `docker/nas/README.md` and `07-openbao/config.hcl`, `scripts/openbao/README.md`, `.renovaterc.json5`, the
+    `openbao.yaml` and `technitium-backup.yaml` alert comments with `alert-tests.yaml`, `scrapeconfigs/openbao.yaml`,
+    the external-dns HelmRelease's "use the Traefik routes" comment, the `dns-hosts` DNSEndpoint's comment);
+    `unlocker-init.sh` runs `bao` on the host (and `jq` in place of `python3`, which dns-01 lacks; both on its PATH),
+    `unlocker-restore-check.sh` takes the NAS OpenBao's image. `git grep` for `docker/dns-01`, `ansible/dns`,
+    `netbootxyz` and `09-openbao-unseal` then finds only this repository's package name in the new doc. CI green:
+    Docs check, Labeler, actionlint, yamllint, OpenBao host policies, Konflate, Kritika (its one finding, that the
+    certificate re-issue does not reinstall `static.key`, is not a defect: a re-issue does not change that key, which
+    stays in `/var/lib/openbao-unseal/`). The owner's `scripts/openbao/apply.py policies` from `23158e14` printed
+    `== policies: no change` and `policies: applied`, so the live `host-dns-01` equals the generated file. After it, on
+    dns-01, `systemctl restart openbao-agent-host` logged `authentication successful` (16:28:39 EST) and no error or
+    `denied`; no failed units; `/run/secrets` holds `caddy-env`, `dns-sync-env`, `kea-sync-env` and
+    `technitium-backup-env` (root, 0400). The agent writes only changed files, so to see a fresh render the agent
+    removed `/run/openbao-agent/staging/dns-sync-env` and restarted the agent: at 16:29:16 it logged `authentication
+    successful`, wrote the staging file and `/run/secrets/dns-sync-env` again with the same sha256 as before, and
+    `dns-sync` restarted (`listening on 10.1.20.23:8091`). Cleanup checklist for what `docker/dns-01` and the playbook
+    read (`external_secrets`, the playbook's `kv:kv:ansible/{{ inventory_hostname }}/doco-cd`): `kv/hosts/dns-01/`
+    `cloudflare-traefik`, `google-trust-services-eab`, `technitium-dexd` and `kv/ansible/dns-01/doco-cd` answer `No
+    value found` (`bao kv metadata get`; removed in step 14), `kv/ansible/` has no `dns-01/`, and `bao kv list
+    kv/hosts/dns-01` gives the eight the NixOS host reads; `kv/shared/technitium` stays (the Technitium `admin` login
+    `tech` uses), `kv/admin/approle/dns-01` stays (the NixOS host's AppRole record). Nothing was left to soft-delete.
 - [ ] public-edge
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
     `gatus` and `google-trust-services-eab` (each kept only if the NixOS host reads it); `kv/ansible/public-edge/`
