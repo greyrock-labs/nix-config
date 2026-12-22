@@ -77,6 +77,8 @@ in
       source = files + "/claude/ssh-identity-guard.sh";
       executable = true;
     };
+    # Read by ssh-identity-guard.sh (python3 comes from nixos/modules/packages.nix).
+    ".claude/hooks/shell-skeleton.py".source = files + "/claude/shell-skeleton.py";
     ".local/bin/claude-tank-setup" = {
       source = files + "/bin/claude-tank-setup";
       executable = true;

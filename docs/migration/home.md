@@ -56,6 +56,16 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   ssh, scp or sftp whose every target is network gear (the switches `*-c08zp`, `*-c08pf`, `*-crs309` and the router
   `office-gw`, with no jump host or proxy) may use the owner's login, because Claude has no key on them. Any other
   target keeps the tank-key rule.
+- `claude/ssh-identity-guard.sh` and `claude/shell-skeleton.py` (new, no dotfiles copy): the guard matched ssh and
+  git calls against the raw command text, so the word ssh or git inside a quoted string, a comment or a heredoc (a
+  jq or Nix expression, a PR body, a Python edit script) was blocked as a call, and so were `command -v ssh`,
+  `ssh -G` and `ls /bin/ssh`. It now matches against a skeleton `shell-skeleton.py` prints: quoted strings and
+  heredocs that only feed a program are left out, while `sh -c '...'`, `eval`, `rsync -e "ssh ..."`, `$(...)` inside
+  double quotes and a heredoc fed to a shell still count; a command it cannot parse is matched raw. A call behind
+  variable assignments (`FOO=1 ssh ...`, `env X=1 git push`) or a full path (`/run/current-system/sw/bin/ssh`) is
+  now caught, which the old patterns missed. Verified by replaying the ssh and git denials found in Claude Code
+  transcripts (the false ones now pass; every real call without tank's key or tgit is still blocked) and 45
+  crafted commands, all as expected.
 - The mise, sops, claude-sync and ssh files are written by `home-secrets-sync`, so the parity script listed them as
   not ported; they were compared by hash after a sync.
 - `autostart/`: Nextcloud, Fluxer, Discord, 1Password (1Password trait) and Firefox (trait `firefoxAutostart`, the

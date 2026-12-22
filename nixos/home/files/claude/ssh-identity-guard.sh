@@ -11,6 +11,10 @@ deny() {
   jq -n --arg r "BLOCKED (identity rule, enforced): $1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
+# Match calls against the command's skeleton (shell-skeleton.py): quoted strings, comments and heredocs
+# that only feed a program are left out, so the word ssh or git in a jq or Nix expression, a commit
+# message or a Python edit script is not a call. If it cannot parse the command, match the raw text.
+sk="$(printf '%s' "$cmd" | python3 -I "$HOME/.claude/hooks/shell-skeleton.py" 2>/dev/null)" || sk="$cmd"
 KEYRE='bao-claude-code/tank_key([[:space:]"'"'"']|$)'
 
 # ---- 1. ssh / scp / sftp / rsync -e ssh ----
@@ -46,12 +50,12 @@ switch_only() {
     done
     [ "$t" = ssh ] && [ $n = 0 ] && return 1
   done <<EOS
-$(printf '%s' "$cmd" | tr ';&|()`' '\n\n\n\n\n\n')
+$(printf '%s' "$sk" | tr ';&|()`' '\n\n\n\n\n\n')
 EOS
   [ $found = 1 ]
 }
-pos='(^|[;&|(`]|/usr/bin/|/bin/|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup) )[[:space:]]*(ssh|scp|sftp)([[:space:]]|$)'
-if { printf '%s' "$cmd" | grep -Eq "$pos" || printf '%s' "$cmd" | grep -Eq 'rsync .* -e[ =]*"?ssh'; } && ! switch_only; then
+pos='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?(ssh|scp|sftp)([[:space:]]|$)'
+if { printf '%s' "$sk" | grep -Eq "$pos" || printf '%s' "$sk" | grep -Eq 'rsync .* -e[ =]*ssh'; } && ! switch_only; then
   missing=""
   for need in 'ControlMaster=no' 'ControlPath=none' 'IdentityAgent=none' 'IdentitiesOnly=yes'; do
     printf '%s' "$cmd" | grep -q -- "$need" || missing="$missing -o $need"
@@ -65,9 +69,9 @@ if { printf '%s' "$cmd" | grep -Eq "$pos" || printf '%s' "$cmd" | grep -Eq 'rsyn
 fi
 
 # ---- 2. git that commits or touches a remote must go through tgit ----
-stripped="$(printf '%s' "$cmd" | sed -E 's#[^[:space:]"'"'"']*bao-claude-code/tgit#TGIT#g')"
+stripped="$(printf '%s' "$sk" | sed -E 's#[^[:space:]"'"'"']*bao-claude-code/tgit#TGIT#g')"
 sub='(commit|commit-tree|merge|rebase|cherry-pick|revert|tag|am|push|pull|fetch|clone|ls-remote|submodule|remote[[:space:]]+update)'
-gitre='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env) )[[:space:]]*(/usr/bin/|/bin/)?git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*[[:space:]]+'"$sub"'([[:space:]]|$)'
+gitre='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*[[:space:]]+'"$sub"'([[:space:]]|$)'
 if printf '%s' "$stripped" | grep -Eq "$gitre"; then
   deny "git commit/merge/rebase/tag/push/pull/fetch/clone must run as tank through the wrapper: \$XDG_RUNTIME_DIR/bao-claude-code/tgit <args> (e.g. tgit commit -m ...). It sets tank's identity, signs with tank's signing key and uses tank's ssh key or fjo token. Plain git would use Todd's identity, signing key, agent or repo config. If tgit is missing, run ~/.local/bin/claude-tank-setup; if that fails, stop and tell Todd."
 fi
