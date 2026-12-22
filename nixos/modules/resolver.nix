@@ -37,8 +37,8 @@ let
 in
 {
   # An upstream DNS resolver for home (resolver-01, resolver-02): Technitium recursing from the root for dns-01 and
-  # dns-02, reached over the VPS's tunnel only, with its console and a Gatus behind Traefik on the tunnel address.
-  # Written from home-ops ansible/dns-upstream/ and docker/<host>/ (02-technitium, 03-traefik, 04-gatus); the tunnel
+  # dns-02, reached over the VPS's tunnel only, with its console and a Gatus behind Caddy on the tunnel address.
+  # Written from home-ops ansible/dns-upstream/ and docker/<host>/ (02-technitium, 03-traefik, 04-gatus; Caddy replaces Traefik); the tunnel
   # is nixos/modules/wg-home.nix, CrowdSec nixos/modules/crowdsec.nix, the country blocks nixos/modules/geo-block.nix.
   # dexd does not run here: docs/servers/README.md, "Decisions".
   options.mySystem.traits.resolver = lib.mkEnableOption "an upstream DNS resolver for home, over the VPS's tunnel";
@@ -62,7 +62,7 @@ in
         # kerfuffle: Alertmanager's Watchdog heartbeat to Gatus.
         "10.1.20.10"
       ];
-      description = "Home addresses that may reach Traefik (443) on the tunnel address.";
+      description = "Home addresses that may reach Caddy (443) on the tunnel address.";
     };
   };
 
@@ -84,12 +84,12 @@ in
       interface = "wg-home";
     };
 
-    # Technitium and Traefik listen on the tunnel address only, which exists once systemd-networkd has set the tunnel
+    # Technitium and Caddy listen on the tunnel address only, which exists once systemd-networkd has set the tunnel
     # up; binding an address the host does not have yet lets them start in any order.
     boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
 
     # On the public address only SSH is open (nixos/modules/ssh.nix). On the tunnel: DNS from the home resolvers,
-    # Traefik from Internal and from Alertmanager; the exporters and comin from Prometheus (nixos/modules/monitoring.nix).
+    # Caddy from Internal and from Alertmanager; the exporters and comin from Prometheus (nixos/modules/monitoring.nix).
     # Nothing answers DNS on the public address even if Technitium's own bind or ACL were wrong.
     networking.firewall.extraCommands = lib.concatStrings (
       lib.concatMap (src: [
@@ -103,7 +103,7 @@ in
 
     # Recursive resolver; its state (/var/lib/private/technitium-dns-server: settings, the admin login, the cache) is
     # carried over from the Fedora host's `technitium_config` volume. The console listens on 127.0.0.1:5380, behind
-    # Traefik.
+    # Caddy.
     services.technitium-dns-server.enable = true;
 
     # Applies technitiumSettings after every start of Technitium and whenever the admin password changes, so the
@@ -149,75 +149,55 @@ in
       '';
     };
 
-    # The console (https://<host>.greyrock.io) and Gatus (https://status-<host>.greyrock.io) on the tunnel address,
-    # with a *.greyrock.io certificate from Google Trust Services (DNS challenge at Cloudflare). The ACME account and
-    # certificate (acme.json) are carried over, so no new EAB key is needed. Both names point at the tunnel address in
-    # dns-01's Technitium.
-    services.traefik = {
+    # The console (https://<host>.greyrock.io) and Gatus (https://status-<host>.greyrock.io) behind Caddy on the tunnel
+    # address, with a *.greyrock.io certificate from Google Trust Services (DNS challenge at Cloudflare, through the
+    # plugin in pkgs/caddy-cloudflare). TLS 1.3 only, hybrid post-quantum key exchange first, as Traefik had it on
+    # Fedora; HTTP/1.1 and HTTP/2 only (UDP 443 is not open). Both names point at the tunnel address in dns-01's
+    # Technitium (home-ops DNSEndpoint `resolvers`). Caddy keeps its ACME account and certificate in /var/lib/caddy.
+    services.caddy = {
       enable = true;
-      environmentFiles = [ secrets.traefik-env.path ];
-      staticConfigOptions = {
-        entryPoints.websecure = {
-          address = "${address}:443";
-          http.tls = {
-            certResolver = "gts";
-            domains = [ { main = "*.greyrock.io"; } ];
-            options = "pq-tls13@file";
-          };
-        };
-        certificatesResolvers.gts.acme = {
-          caServer = "https://dv.acme-v02.api.pki.goog/directory";
-          email = "acme@greyrock.io";
-          keyType = "EC384";
-          storage = "${config.services.traefik.dataDir}/acme.json";
-          dnsChallenge = {
-            provider = "cloudflare";
-            resolvers = [
-              "1.1.1.1:53"
-              "8.8.8.8:53"
-            ];
-          };
-          # Filled in from the environment file by envsubst before Traefik starts.
-          eab = {
-            kid = "\${GTS_EAB_KID}";
-            hmacEncoded = "\${GTS_EAB_HMAC}";
-          };
-        };
-      };
-      dynamicConfigOptions = {
-        http = {
-          routers = {
-            technitium = {
-              rule = "Host(`${host}.greyrock.io`)";
-              entryPoints = [ "websecure" ];
-              service = "technitium";
-            };
-            gatus = {
-              rule = "Host(`status-${host}.greyrock.io`)";
-              entryPoints = [ "websecure" ];
-              service = "gatus";
-            };
-          };
-          services = {
-            technitium.loadBalancer.servers = [ { url = "http://127.0.0.1:5380"; } ];
-            gatus.loadBalancer.servers = [ { url = "http://127.0.0.1:${toString gatusPort}"; } ];
-          };
-        };
-        # TLS 1.3 only, hybrid post-quantum key exchange first.
-        tls.options.pq-tls13 = {
-          minVersion = "VersionTLS13";
-          curvePreferences = [
-            "X25519MLKEM768"
-            "X25519"
-            "CurveP256"
-          ];
-        };
-      };
+      package = pkgs.callPackage ../../pkgs/caddy-cloudflare/package.nix { };
+      environmentFile = secrets.caddy-env.path;
+      email = "acme@greyrock.io";
+      acmeCA = "https://dv.acme-v02.api.pki.goog/directory";
+      # The EAB key binds to the first ACME account registered with it, so Caddy has its own (secret caddy-env).
+      globalConfig = ''
+        acme_eab {
+          key_id {$GTS_EAB_KID}
+          mac_key {$GTS_EAB_HMAC}
+        }
+        key_type p384
+        default_bind ${address}
+        auto_https disable_redirects
+        servers {
+          protocols h1 h2
+        }
+      '';
+      extraConfig = ''
+        *.greyrock.io {
+          tls {
+            dns cloudflare {$CF_DNS_API_TOKEN}
+            resolvers 1.1.1.1 8.8.8.8
+            protocols tls1.3
+            curves x25519mlkem768 x25519 secp256r1
+          }
+
+          @technitium host ${host}.greyrock.io
+          handle @technitium {
+            reverse_proxy 127.0.0.1:5380
+          }
+
+          @gatus host status-${host}.greyrock.io
+          handle @gatus {
+            reverse_proxy 127.0.0.1:${toString gatusPort}
+          }
+
+          handle {
+            abort
+          }
+        }
+      '';
     };
-    # The carried-over acme.json arrives owned by root; Traefik needs it as its own, mode 0600.
-    systemd.tmpfiles.rules = [
-      "z ${config.services.traefik.dataDir}/acme.json 0600 traefik traefik -"
-    ];
 
     # Alertmanager's Watchdog heartbeat over the tunnel, and whether dns-01 and dns-02 resolve outside names, with
     # Pushover alerts (docker/<host>/04-gatus/config/config.yaml). This VPS resolves through Quad9, so it still alerts
@@ -287,20 +267,22 @@ in
       };
     };
 
-    # The paths and keys home-ops' docker/<host>/.doco-cd.yaml read; the host's policy host-<host> allows them.
+    # The paths and keys home-ops' docker/<host>/.doco-cd.yaml read, plus Caddy's own two under kv/hosts/<host>/ (the
+    # Fedora Traefik's token and EAB key are its alone); the host's policy host-<host> allows kv/hosts/<host>/*.
     mySystem.openbaoAgent.secrets = {
       technitium-admin = {
         template = ''{{ with secret "kv/data/hosts/${host}/technitium" }}{{ .Data.data.password }}{{ end }}'';
         units = [ "technitium-settings.service" ];
       };
-      # Read by systemd (EnvironmentFile), so root-only.
-      traefik-env = {
+      # Read by systemd (EnvironmentFile), so root-only. A Cloudflare token with Zone DNS edit on greyrock.io, and a
+      # Google Trust Services EAB key that no ACME account has used yet.
+      caddy-env = {
         template = ''
-          CF_DNS_API_TOKEN={{ with secret "kv/data/hosts/${host}/cloudflare-traefik" }}{{ .Data.data.password }}{{ end }}
-          {{ with secret "kv/data/hosts/${host}/google-trust-services-eab" }}GTS_EAB_KID={{ .Data.data.kid }}
+          CF_DNS_API_TOKEN={{ with secret "kv/data/hosts/${host}/cloudflare-caddy" }}{{ .Data.data.password }}{{ end }}
+          {{ with secret "kv/data/hosts/${host}/google-trust-services-eab-caddy" }}GTS_EAB_KID={{ .Data.data.kid }}
           GTS_EAB_HMAC={{ .Data.data.hmac }}{{ end }}
         '';
-        units = [ "traefik.service" ];
+        units = [ "caddy.service" ];
       };
       gatus-env = {
         template = ''

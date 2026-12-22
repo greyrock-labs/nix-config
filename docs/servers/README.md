@@ -52,7 +52,8 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-22 | The VPS disk is GPT with a 1 MiB BIOS boot partition (EF02) for GRUB, not MBR | resolver-01, resolver-02 and public-edge boot GPT from BIOS today, on the same RackNerd KVM as fluxer; disko writes a new table, so fluxer's MBR does not carry over; disko's MBR type (`table`) is legacy and warns when used |
 | 2026-12-22 | Servers share one baseline, `nixos/modules/server.nix` (trait `server`); the desktop modules (`services.nix`, `packages.nix`, `home.nix`, `time.nix` and NetworkManager in `global.nix`) apply only with trait `desktop` | Those modules applied to every machine (PipeWire, Bluetooth, Podman, fonts, home-manager with the desktop dotfiles); a server needs none of them. Both desktops' system derivations are unchanged by the split |
 | 2026-12-22 | Home servers keep their address from Kea's DHCP reservation, with DNS and NTP from the same lease; systemd-networkd, not NetworkManager | Owner: NTP comes from DHCP. tailscale-exit-01 runs this way on Fedora (`ipv4.method auto`, chrony's servers from `/run/chrony-dhcp`, 10.1.20.16 to .19). Not for dns-01/02, which run Kea themselves |
-| 2026-12-22 | dexd does not run on the resolvers; their two records stay in dns-01's Technitium as dexd left them | dexd-technitium reads only Docker labels (`internal/source`, v2.0.1 and `main`; no other source) and the NixOS hosts run no Docker. Each resolver's records (`<host>.greyrock.io`, `status-<host>.greyrock.io` → its tunnel address) never change, and only their own owner's dexd deletes them (TXT `dexd-technitium/owner=dexd-<host>`). dns-01/02 and the NAS need dexd with a non-Docker source (for example a file of names) before their conversion |
+| 2026-12-22 | A converted host's internal names are a DNSEndpoint in home-ops, labelled `dns-scope: internal`, written to dns-01's Technitium by the cluster's Technitium external-dns; dexd goes with Docker | dexd-technitium reads only Docker labels (`internal/source`, v2.0.1 and `main`) and most converted hosts run no Docker. The Technitium external-dns already reads every DNSEndpoint (sources `crd`, `gateway-httproute`, `service`); the Cloudflare instance skips those labelled `dns-scope: internal` (`--label-filter=dns-scope!=internal`, home-ops #1859; before it, all 3 DNSEndpoints and 64 HTTPRoutes matched the filter and none carried the label, and after it the instance logged no deletes and its 22 source endpoints and the 20 public answers at Cloudflare were unchanged). The resolvers' names moved first (home-ops #1860, #1862: `kubernetes/apps/network/external-dns/technitium/resolvers-dnsendpoint.yaml`); dns-01/02 and the NAS follow at their conversion |
+| 2026-12-22 | Caddy, not Traefik, serves the resolvers' console and Gatus | Owner's preference. Caddy has no DNS providers built in: `pkgs/caddy-cloudflare` is nixpkgs' Caddy with `caddy-dns/cloudflare` (`caddy.withPlugins`), for the Google Trust Services certificate's DNS challenge. Caddy cannot read Traefik's `acme.json`, so it registers its own ACME account with a new EAB key |
 | 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
 
 ## What runs where, and its NixOS replacement
@@ -64,7 +65,8 @@ options) and the images in home-ops `docker/<host>/`.
 |---|---|---|---|
 | Technitium DNS | dns, resolvers | `services.technitium-dns-server` | same version as deployed |
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` | stable series (decision above) |
-| Traefik | dns, resolvers | `services.traefik` | |
+| Traefik | dns | `services.traefik` | |
+| Caddy with the Cloudflare DNS provider | resolvers (replacing Traefik, decision above) | `services.caddy` with `pkgs/caddy-cloudflare` (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` | |
 | Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops runs builds `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
@@ -78,7 +80,7 @@ options) and the images in home-ops `docker/<host>/`.
 | `dns-sync.py`, `kea-sync.py` | dns | systemd services with `python3` | scripts move from home-ops |
 | rclone backup | dns-01 | systemd timer with `rclone` | |
 | netboot.xyz | dns-01 | `services.atftpd` or `services.tftpd` | `netbootxyz-efi` lacks `netboot.xyz-snponly.efi`, which Kea hands out: fetch it in `pkgs/` or change Kea's `boot-file-name` |
-| dexd-technitium | dns (resolvers: not run, decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels: a non-Docker source is needed before a host without Docker runs it |
+| dexd-technitium | dns, until their conversion (resolvers: replaced by a DNSEndpoint, decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels, so converted hosts use a DNSEndpoint instead (decision above) |
 | Fluxer server | fluxer | `virtualisation.oci-containers` | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
 | doco-cd | all | not needed | comin deploys |
 
@@ -92,7 +94,7 @@ Fedora greenboot health check are host configuration, written as modules.
 - `nixos/hosts/<host>/`: hardware, disks (disko), addresses, and the list of enabled features.
 - `nixos/modules/`: one module per service or feature, switched on by host traits. dns-01/02 and
   resolver-01/02 share their modules and differ only in values.
-- `pkgs/`: dexd-technitium, Caddy with layer4 and anything else nixpkgs lacks.
+- `pkgs/`: dexd-technitium, Caddy with layer4, Caddy with the Cloudflare DNS provider and anything else nixpkgs lacks.
 
 ### Deployment: comin
 
@@ -120,7 +122,7 @@ Fedora greenboot health check are host configuration, written as modules.
   flake's `packages` (so dexd-technitium is cached before any host uses it) and pushes them to niks3,
   so machines mostly download ([cache](../cache.md)).
 - Everything from nixpkgs comes from cache.nixos.org, which the VPSs reach over the internet like any
-  NixOS host. Only what this flake builds itself (dexd-technitium, Caddy with layer4, the system
+  NixOS host. Only what this flake builds itself (dexd-technitium, the two Caddy builds, the system
   closures) is in niks3, which is reachable from the internal network only ([cache](../cache.md)). The
   VPSs reach it over their WireGuard tunnels to `office-gw`, which forward only named destinations:
   office-gw accepts new TCP 443 to envoy-internal (`10.1.25.42`, where `niks3.greyrock.io` is served) from
@@ -366,28 +368,33 @@ from the first `systemctl stop` in step 1 until the first boot.
 | Network | NetworkManager, static `64.188.8.13/24` via `64.188.8.1` on `ens3` (MAC `00:16:3c:97:22:4d`), DNS Quad9; IPv6 auto (link-local only, no global address) | systemd-networkd (`mySystem.network.static` in `server.nix`, matched by MAC): the same address, gateway and DNS, router advertisements accepted |
 | Tunnel | `wg-quick@wg-home`: `10.254.53.6/32`, endpoint `home-wan.greyrock.io:51832`, MTU 1420, keepalive 25, allowed IPs office-gw, dns-01, dns-02, kerfuffle, OpenBao, Internal | `wg-home.nix` (trait `wgHome`, networkd): the same, plus `10.1.25.42/32` (niks3), and `bao.greyrock.io` and `niks3.greyrock.io` in `/etc/hosts`; office-gw's public key in the host file |
 | Technitium | container, host network, DNS on the tunnel address, console on 127.0.0.1:5380; settings applied by Ansible's `technitium` tag | `services.technitium-dns-server` (`resolver.nix`, trait `resolver`); `technitium-settings.service` applies the tag's settings through the API after every start, logging in with `kv/hosts/resolver-02/technitium` |
-| Traefik | container, `10.254.53.6:443`, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), Docker labels for the two routers | `services.traefik`: the same entry point, resolver and TLS options; the two routers in its file provider; Cloudflare token and EAB key from OpenBao (`traefik-env`) |
+| Reverse proxy | Traefik container, `10.254.53.6:443`, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), Docker labels for the two routers | Caddy (`services.caddy` with `pkgs/caddy-cloudflare`): `10.254.53.6:443` only, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), TLS 1.3 with `x25519mlkem768` first as before, HTTP/1.1 and HTTP/2, a host matcher per name, anything else aborted; its own Cloudflare token and EAB key from OpenBao (`caddy-env`: `kv/hosts/resolver-02/cloudflare-caddy` `password`, `kv/hosts/resolver-02/google-trust-services-eab-caddy` `kid` and `hmac`) |
 | Gatus | container, 127.0.0.1:8080, heartbeat and dns-01/02 public-name checks, Pushover | `services.gatus` with the same configuration; tokens from OpenBao (`gatus-env`) |
-| dexd | container writing the two records to dns-01 from Traefik's labels | not run (Decisions) |
+| Names at home | dexd container writing the two records to dns-01 from Traefik's labels | none on the host: the `resolvers` DNSEndpoint in home-ops (Decisions); dexd is already gone from both Fedora resolvers |
 | CrowdSec | agent and firewall bouncer containers reporting to the cluster LAPI; sshd journal, `custom/gafam-asn`, home-WAN whitelist | `crowdsec.nix` (trait `crowdsec`): `services.crowdsec` without a local API, the same collections, parser, scenario and whitelist; `services.crowdsec-firewall-bouncer` in iptables mode on INPUT and FORWARD; machine password and bouncer key from `kv/cluster/crowdsec` |
 | Geo-block | ipset `countries-blocked` (RU IL IR CN KP BY CU) from ipdeny.com, timer at boot and Sundays 03:00 | `geo-block.nix` (trait `geoBlock`): the same set and schedule; the drop rule is first in the NixOS firewall's input chain |
 | Firewall | firewalld: public SSH only; `wg-home` zone: 53 from dns-01, dns-02, kerfuffle; 443 from Internal and kerfuffle; 9100 from kerfuffle | NixOS firewall: 22; on `wg-home` only, the same 53 and 443 rules, and 9100 and comin's 4243 from kerfuffle (`mySystem.monitoring.interface`) |
 | Exporters | node-exporter container on the tunnel address | `services.prometheus.exporters.node` (trait `nodeExporter`) |
-| Secrets | doco-cd's OpenBao agent, AppRole `resolver-02` | `openbao-agent.nix`, the same AppRole and the paths `.doco-cd.yaml` read (the `technitium-dexd` token is no longer used) |
+| Secrets | doco-cd's OpenBao agent, AppRole `resolver-02` | `openbao-agent.nix`, the same AppRole, the paths `.doco-cd.yaml` read except Traefik's, and Caddy's own two (the `technitium-dexd` token is no longer used) |
 | Updates | rpm-ostree, Sunday 04:00 reboot, doco-cd | comin; no reboot |
 
 The locked nixpkgs has Technitium 15.6.2, Gatus 5.38.0, node-exporter 1.13.1 and the bouncer 0.0.38, as deployed;
-Traefik 3.8.0 and CrowdSec 1.8.2 (3.8.3 and 1.8.3 deployed) (`nix eval` of each package's `version`, 2026-12-22).
+CrowdSec 1.8.2 (1.8.3 deployed) (`nix eval` of each package's `version`, 2026-12-22). Caddy is nixpkgs' 2.11.9 with
+`caddy-dns/cloudflare` 0.2.4 (`caddy list-modules --skip-standard --versions` printed `dns.providers.cloudflare v0.2.4`).
 
 What the install (next step) still needs:
 
 - State to carry over, from the Docker volumes in `/var/lib/docker/volumes/`, with the containers stopped:
   `02-technitium_config` (23 MB; settings, the admin login, zones and the cache) to
   `/var/lib/private/technitium-dns-server/`; `04-gatus_gatus-config` (`gatus.db` with its `-wal` and `-shm`, 4.4 MB) to
-  `/var/lib/private/gatus/`; `03-traefik_acme` (`acme.json`, the ACME account and certificate, so no new EAB key) to
-  `/var/lib/traefik/acme.json` (a tmpfiles rule gives it to `traefik`, mode 0600). `/var/lib/private` must be mode 0700;
+  `/var/lib/private/gatus/`. Traefik's `acme.json` is not carried over: Caddy registers its own ACME account and gets
+  its certificate at first start. `/var/lib/private` must be mode 0700;
   systemd gives a DynamicUser's state directory to the service user at start. CrowdSec's volumes are not needed (its
   credentials come from OpenBao; the hub and GeoIP data download again).
+- Caddy's two secrets, minted by the owner and stored before the install: a Cloudflare API token with Zone DNS edit on
+  `greyrock.io` in `kv/hosts/resolver-02/cloudflare-caddy` (`password`), and a new Google Trust Services EAB key in
+  `kv/hosts/resolver-02/google-trust-services-eab-caddy` (`kid`, `hmac`). The policy `host-resolver-02` already allows
+  `kv/data/hosts/resolver-02/*`.
 - Files placed with `--extra-files`: the tunnel's private key at `/var/lib/wireguard/wg-home.key` (root, 0400, from
   `kv/ansible/resolver-02/wireguard-mikrotik` `private_key`; OpenBao is reached only through the tunnel), and the
   AppRole `role_id` and a new `secret_id` in `/var/lib/openbao-agent/approle/` (Secrets, above).
@@ -406,7 +413,7 @@ Per host, copied off before the reinstall and restored before the host takes tra
 
 - dns-01/02: Technitium config and zones, Kea leases (a peer can also resync from its partner in
   hot-standby); on dns-01 also the OpenBao unseal data.
-- resolvers: Technitium config, Gatus data, Traefik's `acme.json`; the WireGuard private key (CrowdSec needs none:
+- resolvers: Technitium config, Gatus data; the WireGuard private key (CrowdSec needs none:
   [resolver-02](#resolver-02)).
 - public-edge: CrowdSec state, Gatus data, Caddy certificates.
 - fluxer: the Fluxer data volume (PostgreSQL inside the container), CrowdSec state, Caddy
@@ -441,11 +448,12 @@ One step per session, to keep each session small:
 
 **Step 13: resolver-02's install.** Write the install runbook for resolver-02 under [resolver-02](#resolver-02),
 as [Install (step 10)](#install-step-10) did for tailscale-exit-01, from "What the install still needs" there: stop the
-containers, copy the Technitium, Gatus and Traefik state off (checksums compared), place the state, the tunnel key and the
+containers, copy the Technitium and Gatus state off (checksums compared), place the state, the tunnel key and the
 AppRole files with `--extra-files`, nixos-anywhere from the running Fedora host (`resolver-02.vps.greyrock.io`, user
 `todd`, tank's key with the `ssh` options from `AGENTS.md`), then check every service (the checks in home-ops
 `ansible/dns-upstream/README.md`), comin's deployment and memory use, and merge the home-ops `comin` scrape target.
-The owner mints the new `secret_id` for AppRole `resolver-02` and runs, or asks the agent to run, the install; nothing
+The owner mints the new `secret_id` for AppRole `resolver-02` and stores Caddy's Cloudflare token and EAB key (paths
+in that section), and runs, or asks the agent to run, the install; nothing
 is wiped before he says so. Done when resolver-02 serves home's lookups on NixOS and the Status lines below say how
 that was checked.
 
@@ -588,12 +596,27 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `10-wan` matches `00:16:3c:97:22:4d` with `64.188.8.13/24` via `64.188.8.1` and Quad9; netdev `wg-home` with the
     peer's seven allowed IPs and `Endpoint home-wan.greyrock.io:51832`, its key through `LoadCredential`; the firewall's
     extra rules are the geo-block drop first, then 53 and 443 on `wg-home` from the sources above and 9100 and 4243 from
-    `10.1.20.10`. The generated Traefik, Gatus and CrowdSec files were built and read. The other three hosts' system
+    `10.1.20.10`. The generated Traefik, Gatus and CrowdSec files were built and read (Traefik since replaced by Caddy, the
+    next item). The other three hosts' system
     derivations are the same on `main` and on the branch (`62h1rlj…-todds-desktop`, `lqj0zxm…-todds-workstation`,
     `mkcc44v…-tailscale-exit-01`). `Flake check` run 8765 logged `hosts: resolver-02 tailscale-exit-01 todds-desktop
     todds-workstation`, `built: /nix/store/728zfpjawnzlk1lm1xwzzzlrpbqiky0z-nixos-system-resolver-02-…` and `Uploading 116
     paths … (664 already cached)`, that system among them; `https://niks3.greyrock.io/728zfpjawnzlk1lm1xwzzzlrpbqiky0z.narinfo`
     answers 200.
+  - [x] Names at home from a DNSEndpoint instead of dexd. 2026-12-22, home-ops #1860 (merged `e080064c`: `dexd.enabled`
+    removed from Traefik on both resolvers) and #1862 (merged `83d8c647`: DNSEndpoint `resolvers`, label `dns-scope:
+    internal`; both `05-dexd` stacks and `DEXD_TECHNITIUM_TOKEN` removed). After #1860 each dexd logged `deleted=2`
+    and `dig @10.1.20.23` answered nothing for `resolver-01.greyrock.io`, `status-resolver-01.greyrock.io`,
+    `resolver-02.greyrock.io` and `status-resolver-02.greyrock.io` and their `a-` TXT records. After #1862 `docker
+    inspect dexd` fails on both hosts; dns-01 and dns-02 answer `10.254.53.2` and `10.254.53.6` for those names with TXT
+    `k8s.main.a-<name>` `resource=crd/network/resolvers`; `dig @aida.ns.cloudflare.com` answers nothing for them;
+    `https://resolver-02.greyrock.io/` answers 200.
+  - [x] Caddy replaces Traefik in the configuration. 2026-12-22: `pkgs/caddy-cloudflare` built (`caddy version`
+    `v2.11.9`, `dns.providers.cloudflare v0.2.4`); resolver-02 evaluates with no warnings; its generated Caddyfile was
+    built, read and adapted by that Caddy with stand-in values (`caddy adapt`, exit 0): one server on
+    `10.254.53.6:443`, protocols `h1` `h2`, redirects off, TLS policy `protocol_min` `tls1.3` with curves
+    `x25519mlkem768`, `x25519`, `secp256r1`, and `*.greyrock.io` from the GTS directory with the Cloudflare DNS
+    challenge, EAB and key type `p384`.
   - [ ] State copied off, installed, state restored.
   - [ ] Every service checked (home resolves through it, Gatus green, CrowdSec reads and reports, scraped, comin deploys).
   - [ ] home-ops `docker/resolver-02` removed in a PR (`ansible/dns-upstream` stays until resolver-01 is converted).

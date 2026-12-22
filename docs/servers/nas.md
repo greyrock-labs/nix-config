@@ -54,7 +54,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | S3 service | `services.garage`, with garage-ui | see "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
 | Traefik | `services.traefik` | TrueNAS-run services in its file provider go away |
-| dexd | our package (`pkgs/`, shared with the dns hosts) | reads only Docker labels today: needs a non-Docker source first ([servers](README.md#decisions)) |
+| dexd | not run | its names become a DNSEndpoint in home-ops, as the resolvers' did ([servers](README.md#decisions)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | add a ZFS exporter or node-exporter's ZFS collector |
 | CoolerControl | `programs.coolercontrol` | |
 | zot | not in nixpkgs | package it (Go) or run its image with `virtualisation.oci-containers` |
@@ -141,8 +141,8 @@ like). None of these consumers is known to depend on it; the checks in step 5 co
   on the boot NVMe and importing them.
 - **Install:** on the boot NVMe only (disko must name it by its stable device id); the data disks are
   not touched. The owner boots the NixOS installer from USB.
-- **Order:** after the other hosts, so comin, the openbao-agent module, the dexd package and the CI host
-  builds are proven first.
+- **Order:** after the other hosts, so comin, the openbao-agent module, the DNSEndpoint names and the CI
+  host builds are proven first.
 
 ## Status
 
