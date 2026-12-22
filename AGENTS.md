@@ -117,7 +117,7 @@ the work up where the last one stopped. Servers are planned, not yet here: for t
 ## Validation
 
 `nix` is not assumed on the machine an agent runs on. Evaluate and check the flake with
-`scripts/flake-check.sh` (evaluates every configuration, `nix flake check --no-build`) and
+`scripts/flake-check.sh` (evaluates every configuration and the flake's `checks`, `nix flake check --no-build`) and
 `scripts/flake-build.sh [host...]` (builds the named hosts' system closures; when none is named, every host and every package in the
 flake's `packages`; heavier). `scripts/flake-diff.sh [base-ref]` prints each host's package changes (`nvd diff`) between where the branch
 leaves `origin/main` and the working tree. All three run `nix` through

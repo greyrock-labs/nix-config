@@ -3,6 +3,7 @@
   imports = [
     ./options.nix
     ./boot.nix
+    ./disk-bios.nix
     ./users.nix
     ./plasma.nix
     ./nvidia.nix

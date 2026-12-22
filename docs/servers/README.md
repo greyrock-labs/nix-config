@@ -49,6 +49,7 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-21 | Internal hostnames and addresses may be committed | They are not secret; home-ops has them throughout ([decisions](../migration/decisions.md)) |
 | 2026-12-22 | The agent is nixpkgs' `services.openbao-agent`, not `services.vault-agent` with the `openbao` package | The same nixpkgs module (`vault-agent.nix`) with `openbao` as the default package and `bao agent` as the command; no package override needed |
 | 2026-12-22 | Each converted host keeps the AppRole home-ops made for it: AppRole `<host>`, policy `host-<host>` | One per host already, bound to the host's source address; a new `secret_id` is minted at install, so the Fedora host's credential is not carried over |
+| 2026-12-22 | The VPS disk is GPT with a 1 MiB BIOS boot partition (EF02) for GRUB, not MBR | resolver-01, resolver-02 and public-edge boot GPT from BIOS today, on the same RackNerd KVM as fluxer; disko writes a new table, so fluxer's MBR does not carry over; disko's MBR type (`table`) is legacy and warns when used |
 | 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
 
 ## What runs where, and its NixOS replacement
@@ -189,8 +190,35 @@ Fedora greenboot health check are host configuration, written as modules.
 - VPSs: nixos-anywhere from a workstation against the running Fedora IoT host. It kexecs into an
   installer in memory, partitions with disko and installs the host's configuration; no ISO is booted.
   RackNerd has no DHCP, so the static address is in the host configuration before the first boot.
-  Check first: each VPS's memory against the kexec installer's needs, and a disko layout that boots
-  on its BIOS and MBR disk (Fedora IoT boots it with GRUB today).
+- VPS disk: `nixos/modules/disk-bios.nix` (`mySystem.disk.bios.enable`; `device`, default `/dev/vda`;
+  `swapSize`, default `4G`): GRUB on GPT with a 1 MiB BIOS boot partition (EF02) first, a swap partition beside zram,
+  and one ext4 volume for `/` (label `nixos`, `/boot` on it). disko points `boot.loader.grub.devices` at the disk. No
+  host uses it yet; the flake's `checks` (`disk-bios-system`, `disk-bios-disko`) evaluate it in a minimal server, so
+  `scripts/flake-check.sh` and CI catch it breaking. The swap is larger than Fedora's 1 GiB because the 2 GiB VPSs
+  evaluate the flake themselves (comin); set it from the first VPS's measured evaluation.
+
+#### VPS readings
+
+Read 2026-12-22 over SSH as tank (`/proc/meminfo`, `free`, `nproc`, `lsblk`, `sudo sfdisk -d /dev/vda`, `blkid`,
+`/sys/firmware/efi`, `/proc/cmdline`, `systemd-detect-virt`, `/proc/sys/kernel/kexec_load_disabled`,
+`/sys/kernel/security/lockdown`). All four are KVM guests with one virtio disk `/dev/vda` (no by-id name with a
+serial), boot from BIOS (no `/sys/firmware/efi`) with GRUB, allow kexec (`kexec_load_disabled` 0, lockdown `none`),
+and run zram swap beside the disk swap.
+
+| VPS | Memory (`MemTotal`) | CPUs | Disk | Partition table today | GRUB root |
+|---|---|---|---|---|---|
+| `resolver-01.vps.greyrock.io` | 2000600 kB (1953 MiB) | 2 | 37580963840 B (35 GiB) | GPT: 1 MiB BIOS boot (EF02), 1 GiB swap, 34 GiB ext4 | `(hd0,gpt3)` |
+| `resolver-02.vps.greyrock.io` | 2000596 kB (1953 MiB) | 2 | 37580963840 B (35 GiB) | same as resolver-01 | `(hd0,gpt3)` |
+| `public-edge.vps.greyrock.io` | 2000600 kB (1953 MiB) | 2 | 37580963840 B (35 GiB) | same as resolver-01 | `(hd0,gpt3)` |
+| `fluxer.vps.greyrock.io` | 3994916 kB (3901 MiB) | 4 | 64424509440 B (60 GiB) | MBR (`dos`): 58 GiB ext4 (bootable), 2 GiB swap (not in use) | `(hd0,msdos1)` |
+
+The three GPT disks' partition names are disko's (`disk-main-boot`, `disk-main-swap`, `disk-main-root`), and every VPS
+has an ISO labelled `nixos-minimal-26.11-x86_64` in its CD drive (`/dev/sr0`).
+
+nixos-anywhere's kexec installer needs at least 1.5 GB of RAM, excluding swap (upstream `docs/requirements.md`; its
+README says 1 GB): every VPS has more (2.05 GB on the three small ones, 4.09 GB on fluxer). If the small ones run short
+during the install, upstream's `docs/howtos/limited-ram.md` gives `--no-disko-deps`, which keeps disko's tools out of
+the in-memory installer.
 
 ### State to carry over
 
@@ -228,12 +256,12 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 7: VPS checks.** For each VPS (`resolver-01.vps.greyrock.io`, `resolver-02.vps.greyrock.io`,
-`public-edge.vps.greyrock.io`, `fluxer.vps.greyrock.io`), read its memory, disk, partition table and boot mode (BIOS or
-UEFI, GRUB on MBR today) over SSH with tank's key, and compare the memory with what nixos-anywhere's kexec installer
-needs (from its upstream documentation). Write a disko layout for a BIOS and MBR disk in this flake (a module the VPS
-hosts will share, not yet used by any host) and evaluate it. Done when the readings and the installer's requirement are
-recorded here per VPS, the layout is merged, and the Status item is ticked; nothing is installed.
+**Step 8: niks3 from the VPSs.** Each VPS reaches the binary cache over its WireGuard tunnel to `office-gw`: add a
+forward rule from each tunnel (resolver-01, resolver-02, public-edge, fluxer) to the internal gateway on 443 through
+home-ops `docs/network/tools/gen_office_gw.py` and NetBox, and make `niks3.greyrock.io` resolve to the internal
+address on those hosts (Builds and the binary cache, above). Done when, from each VPS, `curl
+https://niks3.greyrock.io/nix-cache-info` answers 200 over the tunnel, recorded here, and the Status item is ticked.
+Any office-gw change is a live change: state it and wait for the owner's go before applying it.
 
 ## Status
 
@@ -296,7 +324,15 @@ A box is ticked only when it was verified; the line says how.
   `openbao-secret-openbao-agent-test` is `active`. Afterwards the branch was deleted (comin keeps the testing
   deployment until `main` moves; it returned with this PR's merge), the agent soft-deleted the path, and the owner
   deleted the test AppRole, policy, the path's metadata and the files.
-- [ ] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR.
+- [x] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR. 2026-12-22: the readings and the
+  installer's requirement are under "VPS readings" (every VPS has more than the 1.5 GB it needs). The layout is GPT
+  with a BIOS boot partition, not MBR (decision above): `nixos/modules/disk-bios.nix`. `scripts/flake-check.sh`
+  logged `checking derivation checks.x86_64-linux.disk-bios-system` and `…disk-bios-disko`, each `derivation
+  evaluated to`, and `all checks passed!`. Evaluated in a minimal server with the module: `boot.loader.grub.devices`
+  is `["/dev/vda"]`, GRUB on and systemd-boot off, `/` is `/dev/disk/by-partlabel/disk-main-root` (ext4), swap is
+  `disk-main-swap` plus zram, and disko's create script runs `sgdisk --clear "/dev/vda"`, then `--new=1:0:+1M
+  --typecode=1:EF02`, `--new=2:0:+4G --typecode=2:8200` and the root partition. Both desktops' system derivations are
+  unchanged (same `drvPath` before and after). Nothing was installed.
 - [ ] office-gw forward rule from each VPS tunnel to niks3, and the internal name resolving on the VPSs.
 
 ### Hosts, in order

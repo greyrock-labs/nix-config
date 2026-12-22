@@ -44,22 +44,38 @@
 
       # One helper builds every machine from the same base modules; a host directory only adds
       # hardware and the list of features it enables.
-      mkHost =
-        { hostname }:
+      mkSystem =
+        modules:
         nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit inputs; };
           modules = [
             ./nixos/global.nix
             ./nixos/modules
-            ./nixos/hosts/${hostname}
             home-manager.nixosModules.home-manager
             inputs.disko.nixosModules.disko
             inputs.lanzaboote.nixosModules.lanzaboote
             inputs.comin.nixosModules.default
-            { networking.hostName = hostname; }
-          ];
+          ]
+          ++ modules;
         };
+      mkHost =
+        { hostname }:
+        mkSystem [
+          ./nixos/hosts/${hostname}
+          { networking.hostName = hostname; }
+        ];
+
+      # A server with the BIOS disk layout (nixos/modules/disk-bios.nix), which no host uses yet. `nix flake check
+      # --no-build` (scripts/flake-check.sh, CI) evaluates its system and disko script; nothing builds them.
+      diskBiosCheck = mkSystem [
+        {
+          networking.hostName = "disk-bios-check";
+          mySystem.traits.server = true;
+          mySystem.disk.bios.enable = true;
+          system.stateVersion = "26.11";
+        }
+      ];
     in
     {
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt-tree;
@@ -78,6 +94,11 @@
           dexd-technitium = pkgs.callPackage ./pkgs/dexd-technitium/package.nix { };
           xivlauncher-rb = pkgs.callPackage ./pkgs/xivlauncher-rb/package.nix { };
         };
+
+      checks.${system} = {
+        disk-bios-system = diskBiosCheck.config.system.build.toplevel;
+        disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
+      };
 
       nixosConfigurations = {
         todds-desktop = mkHost { hostname = "todds-desktop"; };
