@@ -1407,7 +1407,8 @@ stops it by name before anything else stops. `https://dns-01.greyrock.io/` serve
     step 8: kea-sync (8090) and dns-sync (8091) each answer `202 Accepted` twice (a bad signature gives `403`). PXE: a
     client on VLAN 10 or 20 loads `netboot.xyz-snponly.efi`, and `on dns-01 sudo journalctl -u netboot-tftp` (dnsmasq
     logs to the journal, `--log-facility=-`) shows the transfer; without such a client, `nix shell nixpkgs#tftp-hpa -c
-    tftp 10.1.20.23 -c get netboot.xyz-snponly.efi` from a VLAN 10 desktop and its `sha256sum` (`8ccb8ca9…`).
+    tftp -m binary 10.1.20.23 -c get netboot.xyz-snponly.efi` from a VLAN 10 desktop and its `sha256sum` (`8ccb8ca9…`;
+    tftp-hpa's default netascii mode changes the bytes).
 
 12. Remove the copies once every check passed:
 
@@ -1566,13 +1567,12 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 24: dns-01's install, run by the owner with the agent.** [Install (step 23)](#install-step-23), steps 1 to 14:
-the owner mints the `secret_id` and writes the unlocker's three files from 1Password (step 1) and runs the NAS check
-(step 10); the agent runs the rest at the owner's go with tank's key, including the two home-ops pull requests (the
-DNSEndpoint before dexd stops, the comin scrape target after the boot) and the cleanup, and ticks the dns-01 items in
-Status with what each check gave. Before step 1, read again what the runbook read on 2026-12-22 (the system on `main`
-in niks3, the volumes, Kea HA and the Technitium cluster) and stop on any difference. Step 25 then removes home-ops
-`docker/dns-01` and `ansible/dns` (step 15 of the runbook).
+**Step 25: home-ops removes `docker/dns-01` and `ansible/dns`.** As [Install (step 23)](#install-step-23), step 15
+describes, and as step 21 did for dns-02 (home-ops #1875): one home-ops pull request as tank removes `docker/dns-01` and
+`ansible/dns` (the last dns host), adds `dns-01: []` to `scripts/openbao/nixos_hosts.yaml` (dns-01 reads only
+`kv/hosts/dns-01/`), and updates every doc naming `docker/dns-01` or netboot.xyz's container in the same pull request;
+the owner then reapplies `host-dns-01` (`scripts/openbao/apply.py policies`), which drops `kv/data/shared/technitium`.
+Run the [Cleanup checklist](#cleanup-checklist-every-host) for what `docker/dns-01` read and tick the dns-01 item.
 
 ## Status
 
@@ -2087,17 +2087,75 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     answers `Invalid access token` there. That Traefik's certificate (`CN=*.greyrock.io`, Google Trust Services) expires
     `Mar 12 17:32:07 2027 GMT`, so it needs no renewal before the install; the path stays until home-ops `docker/dns-01`
     no longer names it (doco-cd resolves it on each deploy), then goes in the cleanup. Nothing was installed.
-  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-01/`
-    `technitium-dexd` (Technitium token `dexd-dns-01`: delete, then the path; then the Technitium user `dexd` once no
-    token is left), and, each kept only if the NixOS host reads it: `cloudflare-traefik` (Cloudflare token, revoked by
-    the owner 2026-12-22, step 22; the NixOS host does not read it, so the path goes),
-    `google-trust-services-eab`, `cloudflare-r2-technitium-backups` (R2 token), `technitium-backup` and
-    `technitium-dns-sync` (Technitium tokens), `technitium-backups-age`, `kea-sync` and `netbox-dns-sync` (NetBox
-    tokens, webhook secrets); `kv/ansible/dns-01/doco-cd` (goes); `kv/shared/technitium` (stays: the
-    Technitium `admin` login `tech` uses; dns-02 no longer reads it); the Fedora `secret_id`. office-gw: the `dns: … to dns-01` NAT rules stay (the address does not
-    change); `/ip firewall filter print stats where comment~"dns-01"` lists nothing (2026-12-22: `upstream dns:
-    resolver-01 dexd to dns-01 Technitium API` went with resolver-01). DNS: `dns-01-netboot.greyrock.io` goes (step 4).
-    The commands are in [Install (step 23)](#install-step-23), step 14.
+  - [x] Names at home adopted by external-dns from dexd (steps 2 and 4). 2026-12-22, home-ops #1877 (merged `2f139c54`,
+    CI green: lint, labeler, Docs check, Konflate, Kritika) added `dns-01.greyrock.io`, `dns-01-dns-sync.greyrock.io`
+    and `dns-01-kea-sync.greyrock.io` (A `10.1.20.23`) to the DNSEndpoint `dns-hosts`; after `flux reconcile ks
+    externaldns-technitium` each name still answered `10.1.20.23` with dexd's TXT and no `k8s.main.a-` record
+    (external-dns: `All records are already up to date`). Pre-checks before step 1 (20:50 to 20:51Z) matched the readings
+    under [Install (step 23)](#install-step-23): `85jm1f54…` on `main` (`5a2d643`, docs only since `9d16e59`) with
+    narinfo 200, the disk, the four volumes, Kea `hot-standby` on both, the cluster Connected both ways, the unlocker
+    `sealed false` `static` `2.7.4`, the NAS `sealed false` `transit`. Step 4: `docker stop doco-cd dexd` (both `Exited
+    (0)`), then in dns-01's Technitium every `zones/records/add` of the `k8s.main.a-` TXT (copied from dns-02's) and
+    every `delete` of dexd's `a-` TXT and of `dns-01-netboot` (A and TXT) answered `ok`. After `rollout restart
+    deploy/externaldns-technitium`, on `10.1.20.23` and `10.1.20.25` the three names answer `10.1.20.23` with only
+    `"heritage=external-dns,external-dns/owner=main,external-dns/resource=crd/network/dns-hosts"`,
+    `dns-01-netboot.greyrock.io` answers nothing, and external-dns logged only `All records are already up to date`.
+  - [x] State copied off, installed, state restored. 2026-12-22, run by the agent as tank at the owner's go (steps 1
+    and 5 to 8). The owner minted the new `secret_id` (1 old accessor saved; `role_id` and `secret_id` 36 bytes each)
+    and wrote the unlocker's three files from 1Password; their sha256 equal the Fedora host's (`unlocker files match`),
+    `static.key` 64 bytes, modes 700/400. Docker stopped at 15:57:52 EST (`inactive`; `lsblk` one disk `sda` 745.2G,
+    serial `PHWL4343005F800RGN`); the tar (1.1G, 341 files) has sha256 `2ea63d44…` on the workstation and on dns-02;
+    unpacked, `state matches` against the Fedora checksums. nixos-anywhere ended `installation finished!` at 16:01:54
+    with `85jm1f54…-nixos-system-dns-01` (11 paths from niks3; the workstation built 51 small configuration
+    derivations, same outpath). In the installer the directory modes were as expected and both `state matches` and
+    `unlocker files match` printed; reboot at 16:02:48, SSH back at 16:03:18. `/run/current-system` is `85jm1f54…`.
+  - [x] Every service checked (DNS and DHCP, the Technitium cluster and Kea HA back, Caddy, the unlocker and the NAS's
+    path to it, the backup, webhooks, TFTP, scraped, comin deploys). 2026-12-22, steps 9 to 13: no failed units;
+    `systemd-networkd`, `openbao-agent-host`, `technitium-dns-server`, `kea-dhcp4-server`, `kea-sync`, `dns-sync`,
+    `caddy`, `netboot-tftp`, `openbao`, both exporters, `comin` and `technitium-backup.timer` `active`; `10.1.20.23`
+    and `10.1.20.29` on `enp85s0`; `authentication successful` once; `/run/secrets` holds `caddy-env`, `dns-sync-env`,
+    `kea-sync-env`, `technitium-backup-env`. kea-sync logged only `listening on 10.1.20.29:8090` (it logs a sync only
+    when the configuration it builds differs from the one carried over, as on dns-02), dns-sync `listening on
+    10.1.20.23:8091`. `dig @10.1.20.23` answers `cloudflare.com`, `dns-02.internal.greyrock.io` (`10.1.20.25`) and
+    `dns-01.greyrock.io` (`10.1.20.23`). Kea `hot-standby` on dns-01 (scope `dns-01`) and dns-02 at 21:03:58Z;
+    dns-02 shows dns-01 `Primary Connected` (21:03:55Z) and dns-01 shows dns-02 `Secondary Connected`. The console
+    answers `HTTP/2 200` over TLS 1.3 with `X25519MLKEM768`, `CN=*.greyrock.io`, Google Trust Services `WR1`,
+    expiring `Mar 22 20:03:30 2027 GMT` (Caddy's own). The outage lasted about 5 min 25 s (15:57:52 to 16:03:17). The
+    unlocker answers `{"sealed":false,"type":"static","version":"2.7.3","storage_type":"raft","initialized":true}`
+    and logged `unsealed with stored key`, no error; the owner's `backup.sh now` on the NAS printed `unlocker
+    certificate valid until 2036-12-13 21:41:23 UTC` and uploaded its snapshot, and Prometheus shows
+    `openbao_unseal_tls_not_after_seconds` for `nas.internal.greyrock.io:9100`. `technitium-backup` ended
+    `Result=success`, `ExecMainStatus=0`, uploaded `dns-01-20261222T210557Z.zip.age` (35095258 bytes) and wrote
+    `technitium_backup_last_success_timestamp_seconds` `1797973579`, which Prometheus reads. NetBox `198.51.100.1/32`
+    created and deleted: four `HTTP/1.0 202 Accepted` on `lo` from 8090 and 8091. TFTP from the workstation (VLAN
+    10): `tftp -m binary` got `netboot.xyz-snponly.efi` with sha256 `8ccb8ca9…` and `netboot-tftp` logged `sent … to
+    10.1.10.15` (tftp-hpa's default netascii mode changes the bytes, so step 11 now says `-m binary`). `comin status`:
+    `Deployment succeeded` at `5a2d643`. home-ops #1878 (merged `daea0acd`, CI green) added
+    `dns-01.internal.greyrock.io:4243` to the `comin` scrape config; Prometheus then gave `up` 1 for `:9100`, `:9633`,
+    `:4243` and `10.1.20.23:9201` (`job="openbao"`), `vault_core_unsealed{openbao="unlocker"}` 1,
+    `comin_deployment_info` `status="done"` at `5a2d6431…`, and `probe_success` 1 for `10.1.20.23:53` (`dns_home`,
+    `dns_home_public`).
+  - [x] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). 2026-12-22, step 14: in dns-01's Technitium,
+    `admin/sessions/delete` of `dexd-dns-01` answered `ok`; `admin/sessions/list` then lists only `dexd-nas` for
+    `dexd` (the user stays for the NAS) beside `dns-sync` and `technitium-backup`, and the old token answers
+    `invalid-token` at `/api/user/profile/get`. The Fedora Traefik's Cloudflare token answers `Invalid access token`.
+    The running agent's config (`host.json` and its templates) reads only `kv/hosts/dns-01/` `cloudflare-caddy`,
+    `cloudflare-r2-technitium-backups`, `google-trust-services-eab-caddy`, `kea-sync`, `netbox-dns-sync`,
+    `technitium-backup`, `technitium-backups-age` and `technitium-dns-sync`; every one stays. The agent soft-deleted
+    `kv/hosts/dns-01/technitium-dexd`, `cloudflare-traefik`, `google-trust-services-eab` and
+    `kv/ansible/dns-01/doco-cd` (only home-ops `docker/dns-01/.doco-cd.yaml` named them, and its doco-cd is gone),
+    then proved it safe: `systemctl restart openbao-agent-host` with no errors and `authentication successful`, no
+    failed units, the four `/run/secrets` files present, DNS and the console (200) answering, both webhooks reachable
+    (`403` to an unsigned POST), Kea `hot-standby`. The owner hard-deleted the four (`bao kv metadata get` answers
+    `No value found` for each; `bao kv list kv/hosts/dns-01` gives exactly the eight above) and destroyed the Fedora
+    `secret_id` by accessor; `bao list auth/approle/role/dns-01/secret-id` lists one accessor, and after another
+    restart the agent logged `authentication successful` with the new one. `kv/shared/technitium` stays (the
+    Technitium `admin` login `tech` uses). office-gw: `/ip firewall filter print stats where comment~"dns-01"` lists
+    nothing; the `dns: … to dns-01` NAT rules stay, and a query from the workstation to `9.9.9.9` over UDP and TCP
+    raised their counters (masquerade 126613 to 126614 and 75 to 76, dst-nat 128143 to 128144 and 80 to 81). No
+    doco-cd listens on dns-01 (`ss -tlnp`). DNS: `dns-01-netboot.greyrock.io` removed (step 4). The `kv/admin/approle/dns-01`
+    version written in step 1 is the new `secret_id`'s record.
+  - [ ] home-ops `docker/dns-01` and `ansible/dns` removed in a PR (step 25, [Install (step 23)](#install-step-23), step 15).
 - [ ] public-edge
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
     `gatus` and `google-trust-services-eab` (each kept only if the NixOS host reads it); `kv/ansible/public-edge/`
