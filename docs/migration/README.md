@@ -249,6 +249,18 @@ A box is ticked only when it was verified; the line says how.
   taken. Verified on the desktop 2026-12-21 after comin deployed #108 (`comin status`: deployment succeeded, switch):
   `/dev/ntsync` exists (mode 666), `sysctl` reads 0, 1 and 5, `/sys/kernel/sched_ext/state` is `enabled` and
   `/sys/kernel/sched_ext/root/ops` is `lavd_1.1.5_x86_64_unknown_linux_gnu`.
+- [ ] CachyOS's `cachyos-settings` tweaks that NixOS lacked, for desktops (`nixos/modules/tuning.nix`) and the NVIDIA
+  driver (`nvidia.nix`). Values on the desktop before, 2026-12-21: `vm.swappiness` 60 (CachyOS 150 with zram),
+  `vm.page-cluster` 3 (0), `vm.vfs_cache_pressure` 100 (50), `vm.dirty_ratio`/`dirty_background_ratio` 20/10 (10/3),
+  zram 50% of RAM, 15.2G (all of RAM), THP defrag `madvise` (`defer+madvise`), `kernel.nmi_watchdog` 1 (0),
+  `sp5100_tco` loaded (blacklisted with `iTCO_wdt` and `wdat_wdt`), stop timeout 1min 30s (10s, system and user
+  managers), `NVreg_InitializeSystemMemoryAllocations` 1 (0). Already matching: `none` I/O scheduler on NVMe, the
+  open-files limit (NixOS 524288). Not taken: the NVIDIA runtime power rule (for laptops), the journal and coredump
+  caps, the audio rtprio limits (rtkit), `game-performance` (unused: no Steam launch option has it). Evaluated for
+  both hosts; tick after each machine runs it: the sysctls read the new values, `zramctl` shows the size of RAM,
+  `cat /sys/kernel/mm/transparent_hugepage/defrag` selects `defer+madvise`, `systemctl show -p DefaultTimeoutStopUSec`
+  is 10s, and after a reboot `sp5100_tco` is not loaded and the desktop's `/proc/driver/nvidia/params` shows
+  `InitializeSystemMemoryAllocations: 0`.
 
 ## Parity check
 

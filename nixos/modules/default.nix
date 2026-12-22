@@ -13,6 +13,7 @@
     ./coolercontrol.nix
     ./openrgb.nix
     ./gaming.nix
+    ./tuning.nix
     ./onepassword.nix
     ./packages.nix
     ./services.nix
