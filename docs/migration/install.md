@@ -18,7 +18,7 @@ partition. The disk is named by its stable by-id path, so check it by serial num
 | --- | --- | --- | --- | --- |
 | `todds-desktop` | 2 TB Samsung 990 PRO | `S7KHNJ0L109592Y` | 1.8T | a 4 TB NVMe with Windows (`ntfs`), never in the layout; the `nvme0n1`/`nvme1n1` names can swap between boots |
 | `todds-workstation` | 1 TB WD_BLACK SN770 | `22472N801099` | 931.5G | none |
-| `tailscale-exit-01` | 1 TB WD_BLACK SN770 | `24101J810574` | 931.5G | none (Fedora IoT today; its install is in [servers](../servers/README.md#tailscale-exit-01)) |
+| `tailscale-exit-01` | 1 TB WD_BLACK SN770 | `24101J810574` | 931.5G | none (installed with nixos-anywhere: [servers](../servers/README.md#install-step-10)) |
 
 ## Before you start
 

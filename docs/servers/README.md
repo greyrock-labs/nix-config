@@ -260,7 +260,9 @@ UDP 41641 and TCP 22 open, the exporter and comin rules for the three scrapers, 
 
 #### Install (step 10)
 
-The owner runs every block from the desktop, in fish. Kea holds `10.1.20.20` for the client identifier that asked
+Every block runs from the desktop, in fish. On 2026-12-22 the agent ran them, at the owner's request, with tank's key
+(the `ssh` options from `AGENTS.md`, and `-i <tank's key>` plus the same options as `--ssh-option` for nixos-anywhere;
+the host's `todd` and the installer's `root` both accept tank's key). Kea holds `10.1.20.20` for the client identifier that asked
 last, so a new system asking with a different one gets a pool address. The lease is therefore deleted on both Kea
 servers before the kexec and again before the first boot, as home-ops `docker/tailscale-exit-01/README.md` (Reinstall
 step 5) did. The lease commands go through `kea-sync`, which already talks to Kea's control socket. The outage lasts
@@ -312,7 +314,7 @@ from the first `systemctl stop` in step 1 until the first boot.
 
    ```fish
    function inst; command ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@tailscale-exit-01.internal.greyrock.io $argv; end
-   inst 'sha256sum /mnt/var/lib/tailscale/tailscaled.state; ls -ld /mnt /mnt/var/lib/tailscale; efibootmgr'
+   inst 'sha256sum /mnt/var/lib/tailscale/tailscaled.state; ls -ld /mnt /mnt/var/lib/tailscale; nix --extra-experimental-features "nix-command flakes" run nixpkgs#efibootmgr'
    inst -t "nixos-enter --root /mnt -c 'passwd todd'"
    kea dns-01 lease4-get; kea dns-02 lease4-get
    kea dns-01 lease4-del; kea dns-02 lease4-del
@@ -320,17 +322,21 @@ from the first `systemctl stop` in step 1 until the first boot.
    ```
 
    The checksum must match step 1, `/mnt` must be `drwxr-xr-x` and `/mnt/var/lib/tailscale` `drwx------`, and
-   `Linux Boot Manager` must be first in `BootOrder`.
+   `Linux Boot Manager` must be first in `BootOrder` (the kexec installer has no `efibootmgr`, hence `nix run`). The
+   `passwd` line needs someone at the keyboard; if it is skipped, set the password after the first boot with
+   `command ssh -t tailscale-exit-01.internal.greyrock.io sudo passwd todd`. The firmware drops the old `Fedora` boot
+   entry by itself at the first boot (its partition is gone).
 
 5. After the first boot (the host key is new):
 
    ```fish
    ssh-keygen -R tailscale-exit-01.internal.greyrock.io
-   command ssh tailscale-exit-01.internal.greyrock.io 'ip -br -4 a show eno1; sudo tailscale status --self --peers=false; sudo tailscale debug prefs | grep -A12 AdvertiseRoutes; sudo journalctl -u tailscaled -b | grep -i -m3 netfilter; systemctl is-active tailscaled tailscaled-set comin prometheus-node-exporter prometheus-smartctl-exporter'
+   command ssh tailscale-exit-01.internal.greyrock.io 'ip -br -4 a show eno1; sudo tailscale status --self --peers=false; sudo tailscale debug prefs | grep -A12 AdvertiseRoutes; sudo journalctl -u tailscaled -b | grep -i -m3 netfilter; systemctl is-active tailscaled comin prometheus-node-exporter prometheus-smartctl-exporter; systemctl show tailscaled-set -p Result'
    ```
 
    Expected: `eno1` has `10.1.20.20`, the node is at its old address (`100.96.213.69`), the seven routes and the exit
-   node are advertised, and all five units are `active`. The journal shows the netfilter mode tailscaled chose (the
+   node are advertised, the four units are `active` and `tailscaled-set` (a oneshot, `inactive` once done) has
+   `Result=success`. The journal shows the netfilter mode tailscaled chose (the
    container forced nftables; NixOS leaves the choice to tailscaled). Then, from a phone off Wi-Fi: a home address
    answers, and with the exit node set to tailscale-exit-01 the public address is home's. Never log the node in again:
    a new login makes a new node, whose routes and exit node need approval. Then remove the copies:
@@ -384,13 +390,15 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 10: install tailscale-exit-01.** Its configuration is in `nixos/hosts/tailscale-exit-01/` (step 9); what the
-install runs with nixos-anywhere from the running Fedora host; the owner's commands are under
-[Install (step 10)](#install-step-10). home-ops #1857 (the `comin` scrape target) is open and is merged once the host is
-up. The owner has not given the go yet: the install wipes the disk and takes the exit node and the home routes away
-until the host is back, so show the plan and wait for the go before anything live. Done when the node is back with its old tailnet address and routes, a remote
-device uses it, and node-exporter, smartctl-exporter and comin are scraped; removing home-ops
-`docker/tailscale-exit-01` and `ansible/tailscale-exit-01` is the step after.
+**Step 11: remove tailscale-exit-01's Fedora setup from home-ops.** The host runs NixOS since 2026-12-22 (Status).
+In one home-ops PR: remove `docker/tailscale-exit-01/` and `ansible/tailscale-exit-01/` (doco-cd no longer runs there, so
+removing the stack directory deletes nothing live), and update every home-ops doc that names them or describes the host
+as Fedora IoT, Ansible or doco-cd (grep for `tailscale-exit-01`, for example `docs/monitoring/README.md`, "deployed by
+their `exporters` stacks"), pointing to this repository instead. Check `scripts/openbao/host_policies.py` makes no
+change (the host has no `host-` policy). Also: doco-cd's API key and webhook secret at `kv/ansible/tailscale-exit-01/doco-cd`
+are unused now; delete them as home-ops `.agents/instructions/openbao.instructions.md` allows (ask the owner if the
+agent's policy cannot), and check whether a Forgejo webhook on home-ops calls tailscale-exit-01's doco-cd and remove it.
+Done when the PR is merged, nothing in home-ops points to the Fedora host, and the secret and any webhook are gone.
 
 ## Status
 
@@ -490,8 +498,28 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     Both desktops' system derivations are the same on `main` (929b1ff) and on the branch (`nix eval` of
     `config.system.build.toplevel.drvPath`: `62h1rlj…-todds-desktop`, `lqj0zxm…-todds-workstation`). The disk's by-id
     path is in `disko.nix`, read on the host.
-  - [ ] State copied off, installed, state restored
-  - [ ] Every service checked (Tailscale routes and exit node from a remote device, scraped, comin deploys)
+  - [x] State copied off, installed, state restored. 2026-12-22, run by the agent as tank at the owner's request
+    ([Install (step 10)](#install-step-10)): `lsblk` showed one disk, `nvme0n1` 931.5G WD_BLACK SN770 1TB `24101J810574`
+    (Fedora's vfat and xfs). After `systemctl stop docker.socket docker.service` (both `inactive`), the state's sha256
+    began `33f7bb9b83f91f2c` on Fedora, on dns-02 and in the tmpfs directory (2726 bytes). `lease4-del` on both Kea
+    servers deleted the Fedora lease (client id `01:3c:ec:ef:57:eb:24`); the kexec installer then took `10.1.20.20`
+    (`lease4-get`: `nixos-installer`). nixos-anywhere (`--phases kexec,disko,install`) ended `installation finished!`,
+    `### Done! ###`, exit 0. In the installer: `/mnt/var/lib/tailscale/tailscaled.state` `-rw------- root:root`, sha256
+    `33f7bb9b…`, `/mnt` `drwxr-xr-x`; `BootOrder: 0000,…` with `Boot0000* Linux Boot Manager`. The installer's lease was
+    deleted on both servers before the reboot; the system answered SSH 100 s later and holds `10.1.20.20` (`lease4-get`:
+    `tailscale-exit-01`). The owner set `todd`'s password. Both copies were deleted (`rm -v` on dns-02:
+    `removed '/root/tailscaled.state'`). `efibootmgr` after the boot lists no `Fedora` entry.
+  - [x] Every service checked (Tailscale routes and exit node from a remote device, scraped, comin deploys). 2026-12-22:
+    `tailscale status --self` shows `100.96.213.69 tailscale-exit-01 … offers exit node`; `tailscale debug prefs` has
+    `AdvertiseRoutes` `0.0.0.0/0`, `::/0` and the seven prefixes, `NoSNAT` false, `NoStatefulFiltering` true, `CorpDNS`
+    false, `RunSSH` false; `tailscale status --json` `Self.AllowedIPs` lists the seven prefixes and `0.0.0.0/0` and
+    `PrimaryRoutes` the seven, so the approvals carried over with the state. tailscaled chose `netfilter running in
+    iptables mode`. `tailscaled`, `comin` and both exporters `active`, `tailscaled-set` `Result=success`, no failed units.
+    The owner's phone, off Wi-Fi, reached a home address and used the exit node. comin deployed `cb70c5b` itself
+    (`Deployment succeeded`, `Operation switch`); `/run/current-system` is `d6zqyv4n…-nixos-system-tailscale-exit-01`,
+    the closure CI built and cached. home-ops #1857 merged (comin scrape target); Prometheus: `up` 1 for
+    `tailscale-exit-01.internal.greyrock.io:9100` (node-exporter), `:9633` (smartctl-exporter) and `:4243` (comin),
+    `smartctl_device{device="nvme0",serial_number="24101J810574"}`, `comin_deployment_info{status="done"}` at `cb70c5b`.
   - [ ] home-ops `docker/tailscale-exit-01` and `ansible/tailscale-exit-01` removed in a PR
 - [ ] resolver-02
 - [ ] resolver-01
