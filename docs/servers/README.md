@@ -1145,19 +1145,14 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 20: Caddy replaces Traefik on dns-02** (Decisions). In `nixos/modules/dns/`, Caddy (`pkgs/caddy-cloudflare`, as
-the resolvers have it in `nixos/modules/resolver.nix`) serves `https://<host>.greyrock.io` (the Technitium console) and
-`https://<host>-kea-sync.greyrock.io/hook` (kea-sync) on the host's first address, `*.greyrock.io` from Google Trust
-Services with the Cloudflare DNS challenge, TLS 1.3 with `x25519mlkem768` first, HTTP to HTTPS; Traefik, its tmpfiles
-rule and `traefik-env` go. Before the merge the owner mints a Cloudflare API token (Zone DNS edit on `greyrock.io`) into
-`kv/hosts/dns-02/cloudflare-caddy` (`password`) and a new Google Trust Services EAB key into
-`kv/hosts/dns-02/google-trust-services-eab-caddy` (`kid`, `hmac`), each different by sha256 from the Traefik ones and
-from both resolvers'; recorded as the rules say. comin deploys it; then check both names (200, `CN=*.greyrock.io` from
-Google Trust Services, TLS 1.3 with `X25519MLKEM768`) and NetBox's webhook reaching kea-sync (`202` on `lo`, as in
-[Install (step 19)](#install-step-19), step 8). Cleanup: the owner revokes the Traefik Cloudflare token, the agent
-soft-deletes `kv/hosts/dns-02/cloudflare-traefik` and `kv/hosts/dns-02/google-trust-services-eab`, proves it safe and
-gives the hard-delete commands; `/var/lib/traefik` is removed from the host. Removing home-ops `docker/dns-02` (with
-`scripts/openbao/nixos_hosts.yaml` allowing a host with no shared path) is step 21.
+**Step 21: home-ops `docker/dns-02` removed.** In home-ops, one pull request removes `docker/dns-02` (doco-cd no longer
+runs there; its stacks name paths that are gone) and adds dns-02's entry to `scripts/openbao/nixos_hosts.yaml` with no
+shared path: the host reads only `kv/hosts/dns-02/` (`grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/dns/
+nixos/hosts/dns-02/` lists nothing outside it), and `host_policies.py` refuses an empty list today, so the same PR lets
+it accept one. `host_policies.py --check` must pass and `host-dns-02`'s grants stay the same (only its header comment
+names the new source). Every home-ops doc naming `docker/dns-02` is updated in the same PR; `ansible/dns` stays until
+dns-01 is converted. After the merge, check `host-dns-02` (`bao policy read` by the owner, or the generated file) and
+that dns-02's OpenBao agent still logs in (`systemctl restart openbao-agent-host`, `authentication successful`).
 
 ## Status
 
@@ -1552,7 +1547,7 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     config; Prometheus has `up` 1 for `dns-02.internal.greyrock.io:9100`, `:9633` and `:4243`,
     `comin_deployment_info{commit_id="0671b83…",status="done"}`, and blackbox `probe_success` 1 for `10.1.20.25:53`
     (`dns_home`, `dns_home_public`).
-  - [ ] Caddy replaces Traefik (step 20, Decisions). Configuration, 2026-12-22: `nixos/modules/dns/default.nix` runs
+  - [x] Caddy replaces Traefik (step 20, Decisions). Configuration, #139, 2026-12-22: `nixos/modules/dns/default.nix` runs
     `services.caddy` with `pkgs/caddy-cloudflare` and secret `caddy-env`; Traefik, its `acme.json` tmpfiles rule and
     `traefik-env` are gone, and dns-sync's route is a `mySystem.dns.webhooks` entry. `scripts/flake-check.sh` logged
     `checking NixOS configuration 'nixosConfigurations.dns-02'` and `all checks passed!`; `scripts/flake-build.sh dns-02`
@@ -1568,6 +1563,27 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     other five hosts' system derivations are the same on `main` (f0bc600) and on the branch (`nix eval` of
     `config.system.build.toplevel.drvPath`: `0svljpd…-resolver-01`, `h3884si…-resolver-02`, `mkcc44v…-tailscale-exit-01`,
     `g9dlhgi…-todds-desktop`, `lqj0zxm…-todds-workstation`); dns-02's moved from `828anmz…` to `zj86a16…`.
+    Secrets: the owner created the Cloudflare token `caddy - dns-02` and the EAB key (`gcloud publicca
+    external-account-keys create`) into `kv/hosts/dns-02/cloudflare-caddy` and `google-trust-services-eab-caddy`
+    (version 1 each, custom metadata `issuer`, `name`, `used_by` set); by sha256, none is empty and `password`, `kid`
+    and `hmac` each differ from `kv/hosts/dns-02/cloudflare-traefik`, `google-trust-services-eab` and both resolvers'
+    Caddy paths. The new token lists `greyrock.io` and reads its DNS records at the Cloudflare API (`/user/tokens/verify`
+    answers `Invalid API Token` for it, as for any token not owned by a user, so the zones endpoint is the check).
+    `Flake check` run 8893 logged `hosts: dns-02 resolver-01 resolver-02 tailscale-exit-01 todds-desktop
+    todds-workstation`, `built: /nix/store/lipwdzqaqvh281b3yfa1npfn5q1g4msr-nixos-system-dns-02-…` and `Uploading 23
+    paths … (733 already cached)`. Deployed: after `systemctl restart comin`, comin built `87f75e4` and switched at
+    15:07:42 EST (`switch successfully terminated`; user and group `traefik` removed, `caddy` and
+    `openbao-secret-caddy-env` started); `comin status` shows `Deployment succeeded`, outpath `lipwdzqa…`. Then:
+    `systemctl --failed` empty; `caddy`, `openbao-agent-host`, `technitium-dns-server`, `kea-dhcp4-server` and `kea-sync`
+    `active`; `traefik.service` not found; Caddy listens on `10.1.20.25:80` and `:443` only. From the workstation,
+    `https://dns-02.greyrock.io/` answers `HTTP/2 200`, TLS 1.3 with `X25519MLKEM768`, subject `CN=*.greyrock.io`,
+    issuer `C=US; O=Google Trust Services; CN=WR1`, expire date `Mar 22 19:07:56 2027 GMT` (a new certificate on Caddy's
+    own account); `http://dns-02.greyrock.io/` gives `308` to HTTPS; `--tls-max 1.2` is refused; another path on the
+    kea-sync name is reset; a GET of `/hook` reaches kea-sync (`503`, its answer to any GET but `/healthz`, `via: 1.0
+    Caddy`). NetBox's `kea-sync dns-02` webhook: with `tcpdump -i lo 'tcp src port 8090'` running, creating and deleting
+    `198.51.100.1/32` (NetBox IP 194) gave `HTTP/1.0 202 Accepted` twice. `scripts/kea-command.py ha-heartbeat` gave
+    `hot-standby` on dns-01 (scope `dns-01`) and dns-02 (no scope) at 20:09:51Z; dns-01's `admin/cluster/state` shows
+    `dns-02.dns.internal.greyrock.io Secondary Connected`, `lastSeen` 20:09:52Z.
   - [x] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)) for the install (step 19); the Traefik
     secrets follow with Caddy (step 20). 2026-12-22: in dns-01's Technitium, as `admin`, `/api/admin/sessions/delete`
     removed `dexd-dns-02` (partial token `9d7a3992…`, `status ok`); `/api/admin/sessions/list` then lists only
@@ -1584,6 +1600,17 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     them until Caddy replaces it in step 20, which revokes and deletes them), `kv/hosts/dns-02/kea-sync` (kea-sync's
     NetBox token and webhook secret), `kv/shared/technitium` (dns-01 and the cluster), `kv/admin/approle/dns-02` (the
     new `secret_id`). home-ops `docker/dns-02` still names the deleted paths until step 21 removes it; nothing runs it.
+    Step 20 (Caddy), 2026-12-22: the owner revoked the Traefik Cloudflare token in the Cloudflare dashboard; its value
+    (`kv/hosts/dns-02/cloudflare-traefik` `password`) then answers `Invalid access token` at `/zones?name=greyrock.io`,
+    and Caddy's token still lists `greyrock.io`. The EAB key needs nothing outside OpenBao. `git grep` of both
+    repositories for the two paths finds only home-ops `docker/dns-02/.doco-cd.yaml` (not run; step 21 removes it). The
+    agent soft-deleted version 1 of `kv/hosts/dns-02/google-trust-services-eab` (20:10:27Z) and `cloudflare-traefik`
+    (20:10:32Z); after `systemctl restart openbao-agent-host` (`authentication successful`, no errors) dns-02 had no
+    failed units, the five services `active`, `/run/secrets` holding only `caddy-env` and `kea-sync-env`, the console
+    `200` and DNS answering. The owner then deleted both paths' metadata: `bao kv metadata get` answers `No value found`
+    for each, and `bao kv list kv/hosts/dns-02` gives `cloudflare-caddy`, `google-trust-services-eab-caddy` and
+    `kea-sync`. On dns-02, `rm -rv` removed `/var/lib/traefik` (20K, the carried-over `acme.json`) and the stale
+    `/run/secrets/traefik-env` (the agent's last render; nothing removes a file whose template is gone).
   - [ ] home-ops `docker/dns-02` removed in a PR (step 21; `ansible/dns` stays until dns-01 is converted).
 - [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-01/`
