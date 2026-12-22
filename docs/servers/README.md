@@ -52,6 +52,7 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-22 | The VPS disk is GPT with a 1 MiB BIOS boot partition (EF02) for GRUB, not MBR | resolver-01, resolver-02 and public-edge boot GPT from BIOS today, on the same RackNerd KVM as fluxer; disko writes a new table, so fluxer's MBR does not carry over; disko's MBR type (`table`) is legacy and warns when used |
 | 2026-12-22 | Servers share one baseline, `nixos/modules/server.nix` (trait `server`); the desktop modules (`services.nix`, `packages.nix`, `home.nix`, `time.nix` and NetworkManager in `global.nix`) apply only with trait `desktop` | Those modules applied to every machine (PipeWire, Bluetooth, Podman, fonts, home-manager with the desktop dotfiles); a server needs none of them. Both desktops' system derivations are unchanged by the split |
 | 2026-12-22 | Home servers keep their address from Kea's DHCP reservation, with DNS and NTP from the same lease; systemd-networkd, not NetworkManager | Owner: NTP comes from DHCP. tailscale-exit-01 runs this way on Fedora (`ipv4.method auto`, chrony's servers from `/run/chrony-dhcp`, 10.1.20.16 to .19). Not for dns-01/02, which run Kea themselves |
+| 2026-12-22 | dexd does not run on the resolvers; their two records stay in dns-01's Technitium as dexd left them | dexd-technitium reads only Docker labels (`internal/source`, v2.0.1 and `main`; no other source) and the NixOS hosts run no Docker. Each resolver's records (`<host>.greyrock.io`, `status-<host>.greyrock.io` → its tunnel address) never change, and only their own owner's dexd deletes them (TXT `dexd-technitium/owner=dexd-<host>`). dns-01/02 and the NAS need dexd with a non-Docker source (for example a file of names) before their conversion |
 | 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
 
 ## What runs where, and its NixOS replacement
@@ -77,7 +78,7 @@ options) and the images in home-ops `docker/<host>/`.
 | `dns-sync.py`, `kea-sync.py` | dns | systemd services with `python3` | scripts move from home-ops |
 | rclone backup | dns-01 | systemd timer with `rclone` | |
 | netboot.xyz | dns-01 | `services.atftpd` or `services.tftpd` | `netbootxyz-efi` lacks `netboot.xyz-snponly.efi`, which Kea hands out: fetch it in `pkgs/` or change Kea's `boot-file-name` |
-| dexd-technitium | dns, resolvers | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)) |
+| dexd-technitium | dns (resolvers: not run, decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels: a non-Docker source is needed before a host without Docker runs it |
 | Fluxer server | fluxer | `virtualisation.oci-containers` | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
 | doco-cd | all | not needed | comin deploys |
 
@@ -209,9 +210,9 @@ Fedora greenboot health check are host configuration, written as modules.
   the kexec).
 - VPS disk: `nixos/modules/disk-bios.nix` (`mySystem.disk.bios.enable`; `device`, default `/dev/vda`;
   `swapSize`, default `4G`): GRUB on GPT with a 1 MiB BIOS boot partition (EF02) first, a swap partition beside zram,
-  and one ext4 volume for `/` (label `nixos`, `/boot` on it). disko points `boot.loader.grub.devices` at the disk. No
-  host uses it yet; the flake's `checks` (`disk-bios-system`, `disk-bios-disko`) evaluate it in a minimal server, so
-  `scripts/flake-check.sh` and CI catch it breaking. The swap is larger than Fedora's 1 GiB because the 2 GiB VPSs
+  and one ext4 volume for `/` (label `nixos`, `/boot` on it). disko points `boot.loader.grub.devices` at the disk.
+  resolver-02 uses it; the flake's `checks` (`disk-bios-system`, `disk-bios-disko`) also evaluate it in a minimal
+  server. The swap is larger than Fedora's 1 GiB because the 2 GiB VPSs
   evaluate the flake themselves (comin); set it from the first VPS's measured evaluation.
 
 #### VPS readings
@@ -352,13 +353,61 @@ from the first `systemctl stop` in step 1 until the first boot.
    `nvme0`, and `comin_deployment_info` shows `main` deployed. `TargetDown` is counted per job, so the existing `comin`
    silence covers this host too; if the host goes down, it still alerts through its node-exporter target.
 
+#### resolver-02
+
+`nixos/hosts/resolver-02/` (step 12, 2026-12-22), written from home-ops `ansible/dns-upstream/` and
+`docker/resolver-02/`, with facts read on the Fedora host over SSH as tank (`hostnamectl`, `ip -br link`, `ip -br a`,
+`ip route`, `lsmod`, `resolvectl dns`, `chronyc sources`, `docker ps`, `docker volume ls` with `du`, `wg show wg-home`,
+`free`). The role is shared with resolver-01, which differs only in the host file's values.
+
+| Part | Fedora today | NixOS |
+|---|---|---|
+| Disk, boot | `/dev/vda`, GPT, BIOS, GRUB | `disk-bios.nix`: the same layout with 4 GiB swap; `hardware.nix` imports the QEMU guest profile |
+| Network | NetworkManager, static `64.188.8.13/24` via `64.188.8.1` on `ens3` (MAC `00:16:3c:97:22:4d`), DNS Quad9; IPv6 auto (link-local only, no global address) | systemd-networkd (`mySystem.network.static` in `server.nix`, matched by MAC): the same address, gateway and DNS, router advertisements accepted |
+| Tunnel | `wg-quick@wg-home`: `10.254.53.6/32`, endpoint `home-wan.greyrock.io:51832`, MTU 1420, keepalive 25, allowed IPs office-gw, dns-01, dns-02, kerfuffle, OpenBao, Internal | `wg-home.nix` (trait `wgHome`, networkd): the same, plus `10.1.25.42/32` (niks3), and `bao.greyrock.io` and `niks3.greyrock.io` in `/etc/hosts`; office-gw's public key in the host file |
+| Technitium | container, host network, DNS on the tunnel address, console on 127.0.0.1:5380; settings applied by Ansible's `technitium` tag | `services.technitium-dns-server` (`resolver.nix`, trait `resolver`); `technitium-settings.service` applies the tag's settings through the API after every start, logging in with `kv/hosts/resolver-02/technitium` |
+| Traefik | container, `10.254.53.6:443`, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), Docker labels for the two routers | `services.traefik`: the same entry point, resolver and TLS options; the two routers in its file provider; Cloudflare token and EAB key from OpenBao (`traefik-env`) |
+| Gatus | container, 127.0.0.1:8080, heartbeat and dns-01/02 public-name checks, Pushover | `services.gatus` with the same configuration; tokens from OpenBao (`gatus-env`) |
+| dexd | container writing the two records to dns-01 from Traefik's labels | not run (Decisions) |
+| CrowdSec | agent and firewall bouncer containers reporting to the cluster LAPI; sshd journal, `custom/gafam-asn`, home-WAN whitelist | `crowdsec.nix` (trait `crowdsec`): `services.crowdsec` without a local API, the same collections, parser, scenario and whitelist; `services.crowdsec-firewall-bouncer` in iptables mode on INPUT and FORWARD; machine password and bouncer key from `kv/cluster/crowdsec` |
+| Geo-block | ipset `countries-blocked` (RU IL IR CN KP BY CU) from ipdeny.com, timer at boot and Sundays 03:00 | `geo-block.nix` (trait `geoBlock`): the same set and schedule; the drop rule is first in the NixOS firewall's input chain |
+| Firewall | firewalld: public SSH only; `wg-home` zone: 53 from dns-01, dns-02, kerfuffle; 443 from Internal and kerfuffle; 9100 from kerfuffle | NixOS firewall: 22; on `wg-home` only, the same 53 and 443 rules, and 9100 and comin's 4243 from kerfuffle (`mySystem.monitoring.interface`) |
+| Exporters | node-exporter container on the tunnel address | `services.prometheus.exporters.node` (trait `nodeExporter`) |
+| Secrets | doco-cd's OpenBao agent, AppRole `resolver-02` | `openbao-agent.nix`, the same AppRole and the paths `.doco-cd.yaml` read (the `technitium-dexd` token is no longer used) |
+| Updates | rpm-ostree, Sunday 04:00 reboot, doco-cd | comin; no reboot |
+
+The locked nixpkgs has Technitium 15.6.2, Gatus 5.38.0, node-exporter 1.13.1 and the bouncer 0.0.38, as deployed;
+Traefik 3.8.0 and CrowdSec 1.8.2 (3.8.3 and 1.8.3 deployed) (`nix eval` of each package's `version`, 2026-12-22).
+
+What the install (next step) still needs:
+
+- State to carry over, from the Docker volumes in `/var/lib/docker/volumes/`, with the containers stopped:
+  `02-technitium_config` (23 MB; settings, the admin login, zones and the cache) to
+  `/var/lib/private/technitium-dns-server/`; `04-gatus_gatus-config` (`gatus.db` with its `-wal` and `-shm`, 4.4 MB) to
+  `/var/lib/private/gatus/`; `03-traefik_acme` (`acme.json`, the ACME account and certificate, so no new EAB key) to
+  `/var/lib/traefik/acme.json` (a tmpfiles rule gives it to `traefik`, mode 0600). `/var/lib/private` must be mode 0700;
+  systemd gives a DynamicUser's state directory to the service user at start. CrowdSec's volumes are not needed (its
+  credentials come from OpenBao; the hub and GeoIP data download again).
+- Files placed with `--extra-files`: the tunnel's private key at `/var/lib/wireguard/wg-home.key` (root, 0400, from
+  `kv/ansible/resolver-02/wireguard-mikrotik` `private_key`; OpenBao is reached only through the tunnel), and the
+  AppRole `role_id` and a new `secret_id` in `/var/lib/openbao-agent/approle/` (Secrets, above).
+- The static network: the kexec installer writes back the static address and routes (Installing, above), and the
+  system's own is in the host file, so the host answers on `64.188.8.13` throughout.
+- Memory: comin evaluates the flake on the host's 2 GiB; measure the first evaluation and set the swap from it.
+- home-ops: the `comin` scrape target `resolver-02.internal.greyrock.io:4243` (merged once the host is up), and
+  `scripts/openbao/host_policies.py`'s source for `host-resolver-02` moved off `docker/resolver-02/.doco-cd.yaml`
+  before that directory is removed (home-ops side, below).
+- The other resolver serves home while resolver-02 is down; nothing answers on `10.254.53.6` from the first
+  `docker stop` until the first boot.
+
 ### State to carry over
 
 Per host, copied off before the reinstall and restored before the host takes traffic:
 
 - dns-01/02: Technitium config and zones, Kea leases (a peer can also resync from its partner in
   hot-standby); on dns-01 also the OpenBao unseal data.
-- resolvers: Technitium config, CrowdSec state, Gatus data.
+- resolvers: Technitium config, Gatus data, Traefik's `acme.json`; the WireGuard private key (CrowdSec needs none:
+  [resolver-02](#resolver-02)).
 - public-edge: CrowdSec state, Gatus data, Caddy certificates.
 - fluxer: the Fluxer data volume (PostgreSQL inside the container), CrowdSec state, Caddy
   certificates. The existing R2 backup is the second copy.
@@ -390,14 +439,15 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 12: resolver-02's configuration.** Add `nixos/hosts/resolver-02/` (RackNerd VPS, Chicago) and the resolver
-features resolver-01 will share (Technitium, Traefik, CrowdSec, Gatus, dexd-technitium, the `wg-home` tunnel,
-node-exporter, comin, sshd and the firewall; "What runs where" above), written from home-ops
-`ansible/dns-upstream/` and `docker/resolver-02/`, with facts read on the host over SSH as tank
-(`resolver-02.vps.greyrock.io`, user `todd`), the BIOS disk layout from `nixos/modules/disk-bios.nix` and the
-OpenBao agent with AppRole `resolver-02`. Done when `scripts/flake-check.sh` passes, the `Flake check` job builds
-and pushes its closure, and the docs say what the install still needs (state to carry over, static network).
-Nothing is installed in this step.
+**Step 13: resolver-02's install.** Write the install runbook for resolver-02 under [resolver-02](#resolver-02),
+as [Install (step 10)](#install-step-10) did for tailscale-exit-01, from "What the install still needs" there: stop the
+containers, copy the Technitium, Gatus and Traefik state off (checksums compared), place the state, the tunnel key and the
+AppRole files with `--extra-files`, nixos-anywhere from the running Fedora host (`resolver-02.vps.greyrock.io`, user
+`todd`, tank's key with the `ssh` options from `AGENTS.md`), then check every service (the checks in home-ops
+`ansible/dns-upstream/README.md`), comin's deployment and memory use, and merge the home-ops `comin` scrape target.
+The owner mints the new `secret_id` for AppRole `resolver-02` and runs, or asks the agent to run, the install; nothing
+is wiped before he says so. Done when resolver-02 serves home's lookups on NixOS and the Status lines below say how
+that was checked.
 
 ## Status
 
@@ -526,11 +576,27 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `docs/monitoring/README.md`, the add-docker-app skill; `grep -rn 'docker/tailscale-exit-01\|ansible/tailscale-exit-01'`
     finds nothing. `scripts/openbao/host_policies.py --check` exited 0 and a write run changed nothing (`7 host
     policies`, none for tailscale-exit-01). Webhook: tank cannot list home-ops hooks (`GET …/hooks`: 403, admin
-    needed); the old doco-cd published no port, firewalld never opened 8880 and it polled the GitHub mirror, so no
-    webhook could reach it; the owner checks the repository's webhook settings. Open: the unused doco-cd secret
-    `kv/ansible/tailscale-exit-01/doco-cd` (version 1) still exists; the agent's soft-delete was held for the owner's
-    approval, and its policy cannot remove the metadata.
+    needed), so none was looked for; none matters, since the old doco-cd published no port, firewalld never opened
+    8880 and it polled the GitHub mirror, and the host no longer runs doco-cd. The unused doco-cd secret
+    `kv/ansible/tailscale-exit-01/doco-cd` is gone: the agent soft-deleted it (2026-12-22 16:07 UTC), then the owner
+    deleted its metadata; `bao kv metadata get kv/ansible/tailscale-exit-01/doco-cd` with the agent's token answers
+    `No value found` (2026-12-22).
 - [ ] resolver-02
+  - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #120: `scripts/flake-check.sh` logged
+    `checking NixOS configuration 'nixosConfigurations.resolver-02'` and `all checks passed!`. Evaluated (`nix eval`):
+    no warnings; `boot.loader.grub.devices` `["/dev/vda"]`, `/` on `disk-main-root`, swap `disk-main-swap`; networkd
+    `10-wan` matches `00:16:3c:97:22:4d` with `64.188.8.13/24` via `64.188.8.1` and Quad9; netdev `wg-home` with the
+    peer's seven allowed IPs and `Endpoint home-wan.greyrock.io:51832`, its key through `LoadCredential`; the firewall's
+    extra rules are the geo-block drop first, then 53 and 443 on `wg-home` from the sources above and 9100 and 4243 from
+    `10.1.20.10`. The generated Traefik, Gatus and CrowdSec files were built and read. The other three hosts' system
+    derivations are the same on `main` and on the branch (`62h1rlj…-todds-desktop`, `lqj0zxm…-todds-workstation`,
+    `mkcc44v…-tailscale-exit-01`). `Flake check` run 8765 logged `hosts: resolver-02 tailscale-exit-01 todds-desktop
+    todds-workstation`, `built: /nix/store/728zfpjawnzlk1lm1xwzzzlrpbqiky0z-nixos-system-resolver-02-…` and `Uploading 116
+    paths … (664 already cached)`, that system among them; `https://niks3.greyrock.io/728zfpjawnzlk1lm1xwzzzlrpbqiky0z.narinfo`
+    answers 200.
+  - [ ] State copied off, installed, state restored.
+  - [ ] Every service checked (home resolves through it, Gatus green, CrowdSec reads and reports, scraped, comin deploys).
+  - [ ] home-ops `docker/resolver-02` removed in a PR (`ansible/dns-upstream` stays until resolver-01 is converted).
 - [ ] resolver-01
 - [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
 - [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)

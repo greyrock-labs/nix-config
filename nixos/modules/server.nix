@@ -22,6 +22,46 @@ in
     '';
   };
 
+  options.mySystem.network.static = lib.mkOption {
+    type = lib.types.nullOr (
+      lib.types.submodule {
+        options = {
+          macAddress = lib.mkOption {
+            type = lib.types.str;
+            example = "00:16:3c:97:22:4d";
+            description = "MAC address of the interface, which names it whatever the kernel calls it.";
+          };
+          address = lib.mkOption {
+            type = lib.types.str;
+            example = "64.188.8.13/24";
+            description = "The IPv4 address with its prefix length.";
+          };
+          gateway = lib.mkOption {
+            type = lib.types.str;
+            example = "64.188.8.1";
+            description = "The IPv4 default gateway.";
+          };
+          dns = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            # Quad9, as the Fedora VPSs had it (home-ops ansible/<host>/templates/<host>.nmconnection): not home DNS, so a
+            # VPS still resolves, alerts and reaches the CrowdSec LAPI when every home resolver is down.
+            default = [
+              "9.9.9.9"
+              "149.112.112.112"
+            ];
+            description = "DNS servers.";
+          };
+        };
+      }
+    );
+    default = null;
+    description = ''
+      A static IPv4 address on the machine's one wired interface, for a host without DHCP (the RackNerd VPSs). IPv6
+      addresses come from router advertisements, as NetworkManager's `method=auto` took them on Fedora. Null leaves the
+      network to the host.
+    '';
+  };
+
   config = lib.mkIf cfg.traits.server (
     lib.mkMerge [
       {
@@ -64,6 +104,17 @@ in
             DHCP = "ipv4";
             IPv6AcceptRA = true;
           };
+          linkConfig.RequiredForOnline = "routable";
+        };
+      })
+
+      (lib.mkIf (cfg.network.static != null) {
+        systemd.network.networks."10-wan" = {
+          matchConfig.MACAddress = cfg.network.static.macAddress;
+          address = [ cfg.network.static.address ];
+          gateway = [ cfg.network.static.gateway ];
+          inherit (cfg.network.static) dns;
+          networkConfig.IPv6AcceptRA = true;
           linkConfig.RequiredForOnline = "routable";
         };
       })

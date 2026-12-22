@@ -66,7 +66,7 @@
           { networking.hostName = hostname; }
         ];
 
-      # A server with the BIOS disk layout (nixos/modules/disk-bios.nix), which no host uses yet. `nix flake check
+      # A server with the BIOS disk layout (nixos/modules/disk-bios.nix), as resolver-02 uses it. `nix flake check
       # --no-build` (scripts/flake-check.sh, CI) evaluates its system and disko script; nothing builds them.
       diskBiosCheck = mkSystem [
         {
@@ -104,6 +104,7 @@
         todds-desktop = mkHost { hostname = "todds-desktop"; };
         todds-workstation = mkHost { hostname = "todds-workstation"; };
         tailscale-exit-01 = mkHost { hostname = "tailscale-exit-01"; };
+        resolver-02 = mkHost { hostname = "resolver-02"; };
       };
     };
 }

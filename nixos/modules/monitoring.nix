@@ -17,6 +17,15 @@ in
       ];
       description = "Addresses the cluster Prometheus scrapes from.";
     };
+    interface = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "wg-home";
+      description = ''
+        The interface the scrapes arrive on, when only one may carry them (a VPS is scraped over its tunnel home). Null
+        admits the scrapers on any interface.
+      '';
+    };
     ports = lib.mkOption {
       type = lib.types.listOf lib.types.port;
       default = [ ];
@@ -35,7 +44,9 @@ in
       networking.firewall.extraCommands = lib.concatMapStrings (
         port:
         lib.concatMapStrings (addr: ''
-          iptables -A nixos-fw -p tcp -s ${addr} --dport ${toString port} -j nixos-fw-accept
+          iptables -A nixos-fw ${
+            lib.optionalString (cfg.interface != null) "-i ${cfg.interface} "
+          }-p tcp -s ${addr} --dport ${toString port} -j nixos-fw-accept
         '') cfg.scrapers
       ) cfg.ports;
     })

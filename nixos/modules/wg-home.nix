@@ -1,0 +1,91 @@
+{ config, lib, ... }:
+let
+  cfg = config.mySystem.wgHome;
+in
+{
+  # A VPS's WireGuard tunnel home, `wg-home`, as home-ops' playbooks set it up with wg-quick (for the resolvers
+  # ansible/dns-upstream/templates/wg-home.conf.j2): the VPS dials office-gw at home-wan.greyrock.io (the router's
+  # MikroTik cloud name, which follows its WAN address; office-gw has no endpoint for the peer), MTU 1420, a 25 s
+  # keepalive, and a route through the tunnel for every allowed prefix. office-gw drops new connections from the tunnel
+  # except to the destinations it names (home-ops docs/network/router-baseline.md).
+  #
+  # The private key cannot come from OpenBao: OpenBao is reached through this tunnel. It is a file placed at install
+  # (nixos-anywhere --extra-files), root-only; systemd-networkd reads it through LoadCredential. The value is the one in
+  # OpenBao `kv/ansible/<host>/wireguard-mikrotik` (`private_key`), whose public key office-gw's peer has.
+  options.mySystem.traits.wgHome = lib.mkEnableOption "the WireGuard tunnel home (wg-home) of a VPS";
+
+  options.mySystem.wgHome = {
+    address = lib.mkOption {
+      type = lib.types.str;
+      example = "10.254.53.6";
+      description = "This side's tunnel address (a /32).";
+    };
+    routerAddress = lib.mkOption {
+      type = lib.types.str;
+      example = "10.254.53.5";
+      description = "office-gw's address on the tunnel.";
+    };
+    port = lib.mkOption {
+      type = lib.types.port;
+      example = 51832;
+      description = "office-gw's listening port for this tunnel.";
+    };
+    routerPublicKey = lib.mkOption {
+      type = lib.types.str;
+      description = "office-gw's public key for this tunnel (`wg show wg-home` on the Fedora host).";
+    };
+    allowedIPs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Home prefixes reached through the tunnel, beside office-gw's tunnel address, the NAS OpenBao and envoy-internal,
+        which every tunnel has. Each gets a route through the tunnel; packets from other sources are dropped.
+      '';
+    };
+    privateKeyFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/lib/wireguard/wg-home.key";
+      description = "This side's private key, placed at install, root-only (mode 0400).";
+    };
+  };
+
+  config = lib.mkIf config.mySystem.traits.wgHome {
+    mySystem.wgHome.allowedIPs = [
+      "${cfg.routerAddress}/32"
+      # The NAS OpenBao (bao.greyrock.io): the OpenBao agent logs in with the host's AppRole, which is bound to the
+      # tunnel address (docs/servers/README.md, "Secrets").
+      "10.1.25.21/32"
+      # envoy-internal, which serves the binary cache niks3.greyrock.io (docs/servers/README.md, "Builds and the binary
+      # cache"; office-gw rule `… to niks3 on envoy-internal`).
+      "10.1.25.42/32"
+    ];
+
+    # Both names are only in the internal zone, and a VPS resolves through Quad9.
+    networking.hosts = {
+      "10.1.25.21" = [ "bao.greyrock.io" ];
+      "10.1.25.42" = [ "niks3.greyrock.io" ];
+    };
+
+    # systemd-networkd sets the interface up (networking.wireguard.useNetworkd follows networking.useNetworkd, which
+    # nixos/modules/server.nix sets).
+    networking.wireguard.interfaces.wg-home = {
+      ips = [ "${cfg.address}/32" ];
+      mtu = 1420;
+      inherit (cfg) privateKeyFile;
+      peers = [
+        {
+          name = "office-gw";
+          publicKey = cfg.routerPublicKey;
+          endpoint = "home-wan.greyrock.io:${toString cfg.port}";
+          persistentKeepalive = 25;
+          allowedIPs = lib.unique cfg.allowedIPs;
+        }
+      ];
+    };
+
+    # The host is online once its public interface is; a tunnel that cannot reach home must not hold the boot.
+    systemd.network.networks."40-wg-home".linkConfig.RequiredForOnline = "no";
+
+    systemd.tmpfiles.rules = [ "d /var/lib/wireguard 0700 root root -" ];
+  };
+}

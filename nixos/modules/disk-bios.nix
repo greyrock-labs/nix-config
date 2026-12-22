@@ -26,6 +26,8 @@ in
 
   config = lib.mkIf cfg.enable {
     boot.loader.grub.enable = true;
+    # comin adds a generation for every deployment (nixos/modules/comin.nix); keep GRUB's menu short.
+    boot.loader.grub.configurationLimit = lib.mkDefault 10;
 
     disko.devices.disk.main = {
       type = "disk";

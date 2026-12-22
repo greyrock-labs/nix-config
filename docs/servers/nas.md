@@ -54,7 +54,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | S3 service | `services.garage`, with garage-ui | see "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
 | Traefik | `services.traefik` | TrueNAS-run services in its file provider go away |
-| dexd | our package (`pkgs/`, shared with the dns hosts) | |
+| dexd | our package (`pkgs/`, shared with the dns hosts) | reads only Docker labels today: needs a non-Docker source first ([servers](README.md#decisions)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | add a ZFS exporter or node-exporter's ZFS collector |
 | CoolerControl | `programs.coolercontrol` | |
 | zot | not in nixpkgs | package it (Go) or run its image with `virtualisation.oci-containers` |

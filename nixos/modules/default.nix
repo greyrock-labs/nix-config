@@ -22,6 +22,10 @@
     ./comin.nix
     ./monitoring.nix
     ./tailscale-router.nix
+    ./wg-home.nix
+    ./resolver.nix
+    ./crowdsec.nix
+    ./geo-block.nix
     ./openbao-agent.nix
     ./backup.nix
     ./ssh.nix
