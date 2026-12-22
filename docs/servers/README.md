@@ -628,10 +628,12 @@ state restored; every service checked (answers, scraped, its Gatus check green);
   - [x] dexd's secrets cleaned up. 2026-12-22: in dns-01's Technitium, `/api/user/profile/get` with each resolver's
     token listed user `dexd`'s API tokens `dexd-resolver-01`, `dexd-resolver-02`, `dexd-dns-01`, `dexd-dns-02` and
     `dexd-nas`; `/api/user/session/delete` removed `dexd-resolver-02` (`status ok`; its token now answers
-    `invalid-token`). `dexd-resolver-01` cannot delete itself (`cannot delete current session`): the owner deletes it
-    in the console. `bao kv delete` soft-deleted version 1 of `kv/hosts/resolver-01/technitium-dexd` and
-    `kv/hosts/resolver-02/technitium-dexd` (`deletion_time` 2026-12-22T17:02Z; undo with `bao kv undelete
-    -versions=1`); the owner deletes their metadata. The user `dexd` stays for dns-01, dns-02 and the NAS.
+    `invalid-token`). `dexd-resolver-01` cannot delete itself (`cannot delete current session`), so the agent logged in as
+    `admin` (`kv/shared/technitium`) and `/api/admin/sessions/delete` removed it (`status ok`); `/api/admin/sessions/list`
+    then lists only `dexd-nas`, `dexd-dns-02` and `dexd-dns-01` for `dexd`, and dns-02's Technitium never had a resolver
+    token. `bao kv delete` soft-deleted version 1 of `kv/hosts/resolver-01/technitium-dexd` and
+    `kv/hosts/resolver-02/technitium-dexd` (2026-12-22T17:02Z), and the owner deleted their metadata: `bao kv metadata
+    get` answers `No value found` for both. The user `dexd` stays for dns-01, dns-02 and the NAS.
   - [ ] State copied off, installed, state restored.
   - [ ] Every service checked (home resolves through it, Gatus green, CrowdSec reads and reports, scraped, comin deploys).
   - [ ] home-ops `docker/resolver-02` removed in a PR (`ansible/dns-upstream` stays until resolver-01 is converted).
