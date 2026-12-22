@@ -26,6 +26,9 @@
     ./resolver.nix
     ./dns
     ./dns/dns-sync.nix
+    ./dns/netboot.nix
+    ./dns/technitium-backup.nix
+    ./dns/openbao-unseal.nix
     ./crowdsec.nix
     ./geo-block.nix
     ./openbao-agent.nix

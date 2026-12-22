@@ -93,6 +93,7 @@
           caddy-cloudflare = pkgs.callPackage ./pkgs/caddy-cloudflare/package.nix { };
           caddy-l4 = pkgs.callPackage ./pkgs/caddy-l4/package.nix { };
           dexd-technitium = pkgs.callPackage ./pkgs/dexd-technitium/package.nix { };
+          netbootxyz-snponly = pkgs.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
           xivlauncher-rb = pkgs.callPackage ./pkgs/xivlauncher-rb/package.nix { };
         };
 
@@ -107,6 +108,7 @@
         tailscale-exit-01 = mkHost { hostname = "tailscale-exit-01"; };
         resolver-01 = mkHost { hostname = "resolver-01"; };
         resolver-02 = mkHost { hostname = "resolver-02"; };
+        dns-01 = mkHost { hostname = "dns-01"; };
         dns-02 = mkHost { hostname = "dns-02"; };
       };
     };

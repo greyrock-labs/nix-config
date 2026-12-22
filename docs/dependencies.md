@@ -15,6 +15,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | dexd-technitium (`pkgs/dexd-technitium`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (Forgejo tags of `greyrock-labs/dexd-technitium`); the source hash and `vendorHash` are filled in by hand, as the file's comment says |
 | The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `mholt/caddy-l4`); `hash` is filled in by hand, as the file's comment says |
 | The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); `hash` is filled in by hand, as the file's comment says |
+| netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); `hash` (of the release's `netboot.xyz-snponly.efi`) is filled in by hand, as the file's comment says |
 
 Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs and Renovate cannot fill in a Nix hash, so a scheduled
 workflow keeps it current instead: `.forgejo/workflows/update-claude-desktop.yaml` runs

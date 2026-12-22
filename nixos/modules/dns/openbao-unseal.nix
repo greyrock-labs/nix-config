@@ -1,0 +1,97 @@
+{ config, lib, ... }:
+let
+  cfg = config.mySystem.dns;
+  host = config.networking.hostName;
+  # The three files from the owner's 1Password (vault OpenBao, documents `Unlocker <host> - static key`, `- TLS
+  # certificate`, `- TLS key`), placed at install with nixos-anywhere --extra-files, never from OpenBao: the NAS
+  # OpenBao unseals through this server, so it cannot depend on it. Root-only; systemd hands them to the service.
+  filesDir = "/var/lib/openbao-unseal";
+  credentials = "/run/credentials/openbao.service";
+  # The NAS's VLAN 20 address: the only client of the API (its seal "transit" connects by address).
+  nasAddress = "10.1.20.12";
+  apiPort = 8200;
+  metricsPort = 9201;
+in
+{
+  # The OpenBao unlocker (dns-01 only): a one-node OpenBao that holds only the transit key nas-unseal, with which the
+  # NAS OpenBao unseals itself; it unseals itself with the static seal from a key file on this host, so after a power cut
+  # it comes up on its own and the NAS unseals through it. home-ops docker/dns-01/09-openbao-unseal (config.hcl),
+  # README "OpenBao unlocker"; its tag `openbao-unseal` in ansible/dns/playbook.yaml placed the files. The Raft data
+  # (/var/lib/private/openbao: the transit key, the policy and the NAS's token) is carried over from the Fedora host's
+  # `openbao-unseal_data` volume; making or re-issuing the key and certificate is in home-ops scripts/openbao/README.md.
+  options.mySystem.traits.openbaoUnseal = lib.mkEnableOption "the OpenBao unlocker holding the NAS OpenBao's transit key";
+
+  config = lib.mkIf config.mySystem.traits.openbaoUnseal {
+    assertions = [
+      {
+        assertion = config.mySystem.traits.dns;
+        message = "mySystem.traits.openbaoUnseal needs mySystem.traits.dns (it listens on mySystem.dns.address).";
+      }
+    ];
+
+    services.openbao = {
+      enable = true;
+      settings = {
+        api_addr = "https://${cfg.address}:${toString apiPort}";
+        cluster_addr = "https://${cfg.address}:8201";
+        ui = false;
+
+        # One Raft node; its cluster ports (8201, 9202) stay closed.
+        storage.raft = {
+          node_id = host;
+          path = "/var/lib/openbao";
+        };
+
+        seal.static = {
+          current_key_id = "${host}-1";
+          current_key = "file://${credentials}/static.key";
+        };
+
+        listener = {
+          # The API, for the NAS only (firewall below), with the certificate of the private CA the NAS pins (SANs
+          # <host>.internal.greyrock.io and the address).
+          api = {
+            type = "tcp";
+            address = "${cfg.address}:${toString apiPort}";
+            tls_cert_file = "${credentials}/tls.crt";
+            tls_key_file = "${credentials}/tls.key";
+            telemetry.disallow_metrics = true;
+          };
+          # Metrics only, for the cluster Prometheus (home-ops scrapeconfigs/openbao.yaml, target <address>:9201);
+          # every other request is refused.
+          metrics = {
+            type = "tcp";
+            address = "${cfg.address}:${toString metricsPort}";
+            tls_disable = true;
+            telemetry = {
+              metrics_only = true;
+              unauthenticated_metrics_access = true;
+            };
+          };
+        };
+
+        telemetry = {
+          disable_hostname = true;
+          prometheus_retention_time = "24h";
+        };
+      };
+    };
+
+    systemd.services.openbao = {
+      # It binds the host's first address.
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      serviceConfig.LoadCredential = map (f: "${f}:${filesDir}/${f}") [
+        "static.key"
+        "tls.crt"
+        "tls.key"
+      ];
+    };
+    systemd.tmpfiles.rules = [ "d ${filesDir} 0700 root root -" ];
+
+    networking.firewall.extraCommands = ''
+      iptables -A nixos-fw -p tcp -s ${nasAddress} --dport ${toString apiPort} -j nixos-fw-accept
+    '';
+    mySystem.monitoring.ports = [ metricsPort ];
+  };
+}
