@@ -28,9 +28,10 @@ Last updated: 2026-12-22.
 | public-edge | RackNerd VPS | Public edge for `*.greyrock.io` and `*.cadshosting.com` (Caddy layer 4) | nixos-anywhere, in place |
 | fluxer | RackNerd VPS (Dallas) | Fluxer for `fluxer.cadshosting.com` | nixos-anywhere, in place |
 
-Each host's current setup is documented in home-ops: `docker/<host>/README.md` (stacks) and
-`ansible/<host>/` (the host itself; dns-01 and dns-02 share `ansible/dns/`, the resolvers
-`ansible/dns-upstream/`).
+Each Fedora host's setup is documented in home-ops: `docker/<host>/README.md` (stacks) and
+`ansible/<host>/` (the host itself; dns-01 and dns-02 share `ansible/dns/`). The converted hosts' directories are
+removed; read them in home-ops' history: tailscale-exit-01 (#1858), resolver-02 (#1867), resolver-01 and the resolvers'
+shared `ansible/dns-upstream/` (#1870).
 
 ## Decisions
 
@@ -583,9 +584,9 @@ What the install needs (the runbook, [Install (step 16)](#install-step-16), does
   `/var/lib/openbao-agent/approle/` (Secrets, above; the Fedora `secret_id` accessors saved first).
 - The static network: the kexec installer writes back `192.210.150.84/25` and the default route as they are, and the
   system's own network is in the host file, so the host answers on `192.210.150.84` throughout.
-- home-ops, before `docker/resolver-01` is removed: resolver-01's entry in `scripts/openbao/nixos_hosts.yaml`, in the
-  same PR that removes `docker/resolver-01` (and `ansible/dns-upstream`, no resolver being left on Fedora), so
-  `host_policies.py` keeps `host-resolver-01` with the same grants. The shared paths, from `grep -rhoE 'secret
+- home-ops: resolver-01's entry in `scripts/openbao/nixos_hosts.yaml`, added in the PR that removed `docker/resolver-01`
+  and `ansible/dns-upstream` (home-ops #1870, no resolver being left on Fedora), so `host_policies.py` keeps
+  `host-resolver-01` with the same grants. The shared paths, from `grep -rhoE 'secret
   "kv/data/[^"]+"' nixos/modules/ nixos/hosts/resolver-01/` (here read from the evaluated templates) besides
   `kv/hosts/resolver-01/*`, are resolver-02's four:
 
@@ -728,8 +729,8 @@ and `04-gatus_gatus-config` (`gatus.db` with `-wal` and `-shm`). Caddy's two pat
    `bao kv metadata delete` commands; the agent removes office-gw's `upstream dns: resolver-01 dexd to dns-01
    Technitium API` if its counter is flat (`/ip firewall filter print stats`, id read just before `remove`) and brings
    home-ops `docs/network/router-baseline.md`, `docs/network/upstream-dns.md` and `docs/network/tools/gen_office_gw.py`
-   in line. home-ops `docker/resolver-01` and `ansible/dns-upstream` are removed in the next step, with resolver-01's
-   `nixos_hosts.yaml` entry.
+   in line. home-ops `docker/resolver-01` and `ansible/dns-upstream` were removed afterwards, with resolver-01's
+   `nixos_hosts.yaml` entry (home-ops #1870, step 17).
 
 ### State to carry over
 
@@ -817,15 +818,20 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 17: resolver-01's Fedora setup removed from home-ops.** As home-ops #1867 did for resolver-02: check over SSH
-as tank that `resolver-01.vps.greyrock.io` runs NixOS with no Docker, doco-cd or container state left, then in one
-home-ops PR remove `docker/resolver-01` and `ansible/dns-upstream` (no resolver is left on Fedora), add resolver-01's
-entry to `scripts/openbao/nixos_hosts.yaml` ([resolver-01](#resolver-01) lists its four shared paths) so
-`host_policies.py --check` passes and `host-resolver-01`'s grants stay the same (only its header comment changes), and
-update every home-ops doc that names them (`grep -rn 'docker/resolver-01\|ansible/dns-upstream\|resolver-01.nmconnection'`
-finds nothing afterwards). After the merge, `systemctl restart openbao-agent-host` on resolver-01 logs `authentication
-successful`. Then tick resolver-01's last two Status items, finishing its Cleanup checklist (nothing under
-`kv/hosts/resolver-01/` or `kv/ansible/resolver-01/` without a reader, no webhook to the old doco-cd).
+**Step 18: dns-02's configuration.** Add `nixos/hosts/dns-02/` (NUC13ANHi5, VLAN 20, `10.1.20.25`) with the dns role:
+Technitium (the dns-01/dns-02 cluster), Kea DHCPv4 in hot-standby with dns-01 (`libdhcp_ha.so`, `libdhcp_lease_cmds.so`)
+on nixpkgs' stable series, Traefik, `dns-sync.py` and `kea-sync.py` as systemd services, node-exporter and
+smartctl-exporter, the OpenBao agent with AppRole `dns-02` (policy `host-dns-02`, bound to `10.1.20.25/32`), comin, and
+no netboot, rclone backup or OpenBao unseal (those are dns-01's). Write the shared modules so dns-01 later differs only
+in host values and its extra traits. Write it from home-ops `ansible/dns/` (inventory host `dns-02`), `docker/dns-02/`
+and `docker/dns-01/README.md`, with facts read on the Fedora host over SSH as tank (`dns-02.internal.greyrock.io`, user
+`todd`: `hostnamectl`, `lsblk`, `ls -l /dev/disk/by-id/`, `/sys/firmware/efi`, `ip -br link`, `ip -br a`, `ip route`,
+`resolvectl dns`, `chronyc sources`, `docker ps`, `docker volume ls` with `du`, `free`). dns-02 runs Kea itself, so its
+address is static, not from a DHCP reservation (Decisions); its names at home become a DNSEndpoint at its conversion,
+not dexd (Decisions). Done when `scripts/flake-check.sh` passes, the other hosts' system derivations are unchanged,
+the `Flake check` job builds and pushes its closure, and the docs say what the install still needs (state to carry
+over: Technitium's config and zones, Kea's leases; the secrets each service reads; the static network; how Kea and
+Technitium hand over to dns-01 during the outage). Nothing is installed and nothing is removed in this step.
 
 ## Status
 
@@ -1068,7 +1074,7 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `kv/admin/approle/resolver-02` (the new `secret_id`). The last references to the deleted paths, home-ops
     `docker/resolver-02/.doco-cd.yaml` and resolver-02's `dns-upstream` inventory entry (the playbook's doco-cd lookup),
     went with home-ops #1867.
-- [ ] resolver-01
+- [x] resolver-01
   - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #131: `scripts/flake-check.sh`
     logged `checking NixOS configuration 'nixosConfigurations.resolver-01'` and `all checks passed!`. Evaluated (`nix
     eval`): no warnings; `boot.loader.grub.devices` `["/dev/vda"]`; networkd `10-wan` matches `00:16:3c:d7:2b:b4` with
@@ -1117,8 +1123,25 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `resolver-01.internal.greyrock.io:9100` and `:4243`, `comin_deployment_info{status="done"}` at `7555237`, and
     `probe_success` 1 for `dns_upstream` (`10.254.53.2:53`) and `wg_upstream`. public-edge's Gatus: `resolver-01 no
     public dns (tcp 53)`, `no public dns-over-tls (tcp 853)` and `not an open resolver (udp)` `true`.
-  - [ ] home-ops `docker/resolver-01` and `ansible/dns-upstream` removed in a PR (step 17).
-  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Done 2026-12-22 (step 16): the owner revoked
+  - [x] home-ops `docker/resolver-01` and `ansible/dns-upstream` removed in a PR (step 17). 2026-12-22, home-ops #1870
+    (merged, `e9fce724`): before it, over SSH as tank, `resolver-01.vps.greyrock.io` showed `PRETTY_NAME="NixOS 27.05
+    (Axolotl)"`, no `docker`, `dockerd`, `containerd` or `podman` binary, no `docker*` or `containerd*` unit files or
+    units, no `/var/opt/doco-cd` or `/var/lib/docker` and no failed units, so removing the stack deleted nothing live.
+    The PR removed `docker/resolver-01` and `ansible/dns-upstream` (no resolver is left on Fedora) and added resolver-01
+    to `scripts/openbao/nixos_hosts.yaml` (`cluster/crowdsec`, `cluster/gatus`, `cluster/pushover`,
+    `cluster/pushover-gatus`; `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/` lists those four besides the
+    `kv/hosts/${host}/` paths and the option's example); `host_policies.py --check` exited 0 after a write run that printed
+    `7 host policies`, and against `main` `host-resolver-01.hcl` differs only in line 1, its header comment (`NixOS host
+    resolver-01: what its OpenBao Agent reads (scripts/openbao/nixos_hosts.yaml).`). Docs updated: `docs/overview.md`,
+    `docs/operations.md`, `docs/platform.md`, `docs/runbooks.md`, `docs/network/upstream-dns.md` (the VPS setup now
+    describes the NixOS hosts), `docs/network/public-edge.md`, `docs/monitoring/README.md`, `docs/monitoring/alerting.md`,
+    `scripts/openbao/README.md` and `docker/dns-01/README.md` (its reinstall linked the removed README for the EAB
+    command); `grep -rn 'docker/resolver-01\|ansible/dns-upstream\|resolver-01.nmconnection'` finds nothing. All 7
+    checks passed (`OpenBao host policies` among them; Kritika's first run ended `review incomplete, no findings` and
+    passed on `@lab-assistant review`). After the merge, `sudo systemctl restart openbao-agent-host` (14:09:06 EST)
+    logged `authentication successful` and `renewed auth token`, with no error or permission denial, and the host has
+    no failed units.
+  - [x] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Done 2026-12-22 (steps 16 and 17): the owner revoked
     the Fedora Traefik's Cloudflare token (with it the API answers `9109 Invalid access token`, while Caddy's token still
     lists `greyrock.io`). The agent soft-deleted version 1 of `kv/hosts/resolver-01/google-trust-services-eab` and
     `kv/ansible/resolver-01/doco-cd` (18:51:10Z) and of `kv/hosts/resolver-01/cloudflare-traefik` (18:59:07Z); at 19:00
@@ -1132,8 +1155,15 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     remove *3A`); home-ops #1869 updated `router-baseline.md` and `upstream-dns.md` (`gen_office_gw.py` never had it).
     Kept: `kv/ansible/resolver-01/wireguard-mikrotik` (the tunnel key), `kv/hosts/resolver-01/technitium`, the rule
     `upstream dns: resolver-01 doco-cd to NAS OpenBao` (the NixOS agent's logins; its counter rose 98281 to 98286 after the
-    boot) and `kv/admin/approle/resolver-01` (the new `secret_id`). Left for step 17: home-ops `docker/resolver-01` and
-    `ansible/dns-upstream`, the last references to the deleted paths. Originally found 2026-12-22: `kv/hosts/resolver-01/`
+    boot) and `kv/admin/approle/resolver-01` (the new `secret_id`). The last references to the deleted paths, home-ops
+    `docker/resolver-01` and `ansible/dns-upstream`, went with home-ops #1870 (step 17). Checked after it, with the
+    agent's token: `bao kv list kv/hosts/resolver-01` gives `cloudflare-caddy`, `google-trust-services-eab-caddy` and
+    `technitium` (all three read by the NixOS host's templates, `kv/data/hosts/${host}/…`, rendered to `caddy-env` and
+    `technitium-admin` in `/run/secrets`), `bao kv list kv/ansible/resolver-01` only `wireguard-mikrotik` (the tunnel key
+    the install runbook places), and `bao kv metadata get` answers `No value found` for the three deleted paths. No
+    webhook could reach the old doco-cd: its compose published no port (`HTTP_PORT` 8880 only inside the container)
+    and polled the GitHub mirror, and the NixOS host listens publicly only on SSH (`ss -tlnp`: 22, with 53 and 443 on
+    the tunnel address and 9100 and 4243 behind the firewall); tank cannot list home-ops hooks (`GET …/hooks`: 403). Originally found 2026-12-22: `kv/hosts/resolver-01/`
     `cloudflare-traefik` (Cloudflare token: revoke), `google-trust-services-eab` and `technitium` (kept: the NixOS host
     reads it); `kv/ansible/resolver-01/` `doco-cd` (goes) and `wireguard-mikrotik` (kept: the tunnel key); the Fedora
     `secret_id`; office-gw rules `upstream dns: resolver-01 dexd to dns-01 Technitium API` (unused since dexd left the

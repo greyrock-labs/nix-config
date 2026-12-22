@@ -9,7 +9,7 @@ let
 in
 {
   # A VPS's WireGuard tunnel home, `wg-home`, as home-ops' playbooks set it up with wg-quick (for the resolvers
-  # ansible/dns-upstream/templates/wg-home.conf.j2): the VPS dials office-gw at home-wan.greyrock.io (the router's
+  # ansible/dns-upstream/templates/wg-home.conf.j2, removed in home-ops #1870): the VPS dials office-gw at home-wan.greyrock.io (the router's
   # MikroTik cloud name, which follows its WAN address; office-gw has no endpoint for the peer), MTU 1420, a 25 s
   # keepalive, and a route through the tunnel for every allowed prefix. office-gw drops new connections from the tunnel
   # except to the destinations it names (home-ops docs/network/router-baseline.md).

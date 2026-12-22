@@ -15,7 +15,7 @@ let
   technitiumApi = "http://127.0.0.1:5380/api";
 
   # Settings Technitium keeps in its own state (dns.config) and has no NixOS option for, as home-ops' playbook applied
-  # them through the API (ansible/dns-upstream/playbook.yaml, tag `technitium`).
+  # them through the API (ansible/dns-upstream/playbook.yaml, tag `technitium`; removed in home-ops #1870).
   technitiumSettings = {
     # The default 10,000 fills up: the resolvers cache every zone's NS, DS and DNSKEY records too.
     cacheMaximumEntries = "100000";
@@ -38,7 +38,7 @@ in
 {
   # An upstream DNS resolver for home (resolver-01, resolver-02): Technitium recursing from the root for dns-01 and
   # dns-02, reached over the VPS's tunnel only, with its console and a Gatus behind Caddy on the tunnel address.
-  # Written from home-ops ansible/dns-upstream/ and docker/<host>/ (02-technitium, 03-traefik, 04-gatus; Caddy replaces Traefik); the tunnel
+  # Written from home-ops ansible/dns-upstream/ and docker/<host>/ (both removed, #1867 and #1870; 02-technitium, 03-traefik, 04-gatus; Caddy replaces Traefik); the tunnel
   # is nixos/modules/wg-home.nix, CrowdSec nixos/modules/crowdsec.nix, the country blocks nixos/modules/geo-block.nix.
   # dexd does not run here: docs/servers/README.md, "Decisions".
   options.mySystem.traits.resolver = lib.mkEnableOption "an upstream DNS resolver for home, over the VPS's tunnel";
