@@ -51,12 +51,29 @@ in
             ];
             description = "DNS servers.";
           };
+          extraAddresses = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+            example = [ "10.1.20.30/24" ];
+            description = ''
+              More IPv4 addresses on the same interface (dns-01 and dns-02: Kea's address). They get no prefix route
+              and the default route prefers the first address, so every connection the host opens leaves from
+              `address` (OpenBao binds each host's AppRole to it).
+            '';
+          };
+          ntp = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+            example = [ "10.1.20.16" ];
+            description = "NTP servers for systemd-timesyncd; empty keeps its defaults.";
+          };
         };
       }
     );
     default = null;
     description = ''
-      A static IPv4 address on the machine's one wired interface, for a host without DHCP (the RackNerd VPSs). IPv6
+      A static IPv4 address on the machine's one wired interface, for a host without DHCP (the RackNerd VPSs) or one
+      that serves DHCP itself (dns-01, dns-02). IPv6
       addresses come from router advertisements, as NetworkManager's `method=auto` took them on Fedora. Null leaves the
       network to the host.
     '';
@@ -109,14 +126,35 @@ in
       })
 
       (lib.mkIf (cfg.network.static != null) {
-        systemd.network.networks."10-wan" = {
-          matchConfig.MACAddress = cfg.network.static.macAddress;
-          address = [ cfg.network.static.address ];
-          gateway = [ cfg.network.static.gateway ];
-          inherit (cfg.network.static) dns;
-          networkConfig.IPv6AcceptRA = true;
-          linkConfig.RequiredForOnline = "routable";
-        };
+        systemd.network.networks."10-wan" =
+          let
+            s = cfg.network.static;
+          in
+          {
+            matchConfig.MACAddress = s.macAddress;
+            address = [ s.address ];
+            inherit (s) dns;
+            networkConfig.IPv6AcceptRA = true;
+            linkConfig.RequiredForOnline = "routable";
+          }
+          // (
+            if s.extraAddresses == [ ] then
+              { gateway = [ s.gateway ]; }
+            else
+              {
+                addresses = map (a: {
+                  Address = a;
+                  AddPrefixRoute = false;
+                }) s.extraAddresses;
+                routes = [
+                  {
+                    Gateway = s.gateway;
+                    PreferredSource = lib.head (lib.splitString "/" s.address);
+                  }
+                ];
+              }
+          )
+          // lib.optionalAttrs (s.ntp != [ ]) { inherit (s) ntp; };
       })
 
       # sshd as home-ops hardened it on the Fedora hosts (ansible/<host>/playbook.yaml, "Harden sshd_config"): hybrid

@@ -24,6 +24,8 @@
     ./tailscale-router.nix
     ./wg-home.nix
     ./resolver.nix
+    ./dns
+    ./dns/dns-sync.nix
     ./crowdsec.nix
     ./geo-block.nix
     ./openbao-agent.nix

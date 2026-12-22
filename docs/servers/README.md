@@ -65,8 +65,8 @@ options) and the images in home-ops `docker/<host>/`.
 | Service | Hosts | NixOS | Notes |
 |---|---|---|---|
 | Technitium DNS | dns, resolvers | `services.technitium-dns-server` | same version as deployed |
-| Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` | stable series (decision above) |
-| Traefik | dns | `services.traefik` | |
+| Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
+| Traefik | dns | `services.traefik` (`nixos/modules/dns`) | `acme.json` carried over ([dns-02](#dns-02)) |
 | Caddy with the Cloudflare DNS provider | resolvers (replacing Traefik, decision above) | `services.caddy` with `pkgs/caddy-cloudflare` (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` | |
 | Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops runs builds `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
@@ -78,7 +78,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
 | OpenBao agent | every host with a secret | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
 | OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` | bootstrap is owner-run (below) |
-| `dns-sync.py`, `kea-sync.py` | dns | systemd services with `python3` | scripts move from home-ops |
+| `dns-sync.py`, `kea-sync.py` | dns-sync on dns-01 only, kea-sync on both | systemd services with `python3`: `nixos/modules/dns/dns-sync.nix` (trait `dnsSync`) and `nixos/modules/dns` | the scripts and `kea-base.json` moved to `nixos/modules/dns/` |
 | rclone backup | dns-01 | systemd timer with `rclone` | |
 | netboot.xyz | dns-01 | `services.atftpd` or `services.tftpd` | `netbootxyz-efi` lacks `netboot.xyz-snponly.efi`, which Kea hands out: fetch it in `pkgs/` or change Kea's `boot-file-name` |
 | dexd-technitium | dns, until their conversion (resolvers: replaced by a DNSEndpoint, decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels, so converted hosts use a DNSEndpoint instead (decision above) |
@@ -732,12 +732,97 @@ and `04-gatus_gatus-config` (`gatus.db` with `-wal` and `-shm`). Caddy's two pat
    in line. home-ops `docker/resolver-01` and `ansible/dns-upstream` were removed afterwards, with resolver-01's
    `nixos_hosts.yaml` entry (home-ops #1870, step 17).
 
+#### dns-02
+
+`nixos/hosts/dns-02/` (step 18, 2026-12-22), written from home-ops `ansible/dns/` (inventory host `dns-02`),
+`docker/dns-02/` and `docker/dns-01/README.md`, with facts read on the Fedora host over SSH as tank (`hostnamectl`,
+`lsblk`, `ls -l /dev/disk/by-id/`, `/sys/firmware/efi`, `/sys/bus/pci/devices`, `ip -br link`, `ip -br a`, `ip route`,
+`resolvectl dns`, `chronyc sources`, `firewall-cmd --list-all`, `ss -tulnp`, `docker ps`, `docker volume ls` with `du`,
+`free`). The role is `nixos/modules/dns/` (trait `dns`), shared with dns-01, which differs in the host file's values and
+adds traits: dns-sync (`nixos/modules/dns/dns-sync.nix`, trait `dnsSync`, written now: dns-02 never ran it), and netboot,
+the Technitium backup and the OpenBao unseal (not written yet). Kea's HA name, Traefik's names (`<host>.greyrock.io`,
+`<host>-kea-sync.greyrock.io`) and every `kv/hosts/<host>/` path come from the hostname.
+
+| Part | Fedora today | NixOS |
+|---|---|---|
+| Hardware, disk | NUC13ANHi5 (i5-1340P, 64 GB), one SATA SSD `sda` (INTEL SSDSC2BB800G4, 745.2G, serial `PHWL52240391800RGN`; GPT with BIOS boot, 512M ESP and xfs), UEFI, Secure Boot off; a JetKVM on USB (`kvm-dns-02`) | `disko.nix`: `/dev/disk/by-id/ata-INTEL_SSDSC2BB800G4_PHWL52240391800RGN`, 1 GB ESP at `/boot` (systemd-boot, 10 entries), ext4 `/`; zram, no swap partition |
+| Network | NetworkManager, static `10.1.20.25/24` and `10.1.20.30/24` on `enp85s0` (igc, I226-V, MAC `48:21:0b:5a:4a:ef`) via `10.1.20.1`, DNS `10.1.20.23` and `10.1.20.25`, IPv6 auto (a global and a ULA address from router advertisements); chrony with Fedora's public pool | systemd-networkd (`mySystem.network.static` in `server.nix`, matched by MAC): the same addresses, gateway and DNS, router advertisements accepted. The second address has no prefix route and the default route prefers `10.1.20.25`, so the host's own connections (OpenBao logins, Kea's HA connections, zone transfers) leave from the address the AppRole and the peer's firewall expect. NTP from `10.1.20.16` to `.19`, the servers Kea gives every VLAN 20 client, through timesyncd |
+| Technitium | container, host network, cluster secondary; DNS, console (5380) and cluster API (53443) on `10.1.20.25` | `services.technitium-dns-server` (`nixos/modules/dns`), started after the network is online; its settings, users, tokens, cluster membership and zones come with the carried-over state, so nothing applies settings (the cluster copies dns-01's) |
+| Kea | container from ISC's development series, hot-standby standby on `10.1.20.30` (`enp85s0/10.1.20.30`), configuration written by kea-sync into a shared volume | `services.kea.dhcp4` from nixpkgs (ISC's stable series, the decision above), `configFile` `/var/lib/kea/kea-dhcp4.conf`, which kea-sync writes; leases in `/var/lib/kea/kea-leases4.csv` (both releases' memfile schema is 3.0, `kea-dhcp4 -V`); control socket `/run/kea/kea4-ctrl-socket`. The base filled in with dns-02's values passes `kea-dhcp4 -t` on nixpkgs' Kea with both hooks loaded (in a container, interface `*`) |
+| kea-sync | Python container, `10.1.20.30:8090` | `kea-sync.service`: the same script and `kea-base.json` (`nixos/modules/dns/`, copied from home-ops), `python3` from nixpkgs, as Kea's user (DynamicUser `kea`, sharing `/var/lib/kea` and `/run/kea`), on `10.1.20.30:8090`; Kea starts once a configuration exists and is not restarted with kea-sync |
+| Traefik | container, `10.1.20.25:80` and `:443` published, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge, EC384), `pq-tls13` options, routers in labels | `services.traefik`: the same entry points, resolver and TLS options; routers `technitium` (`dns-02.greyrock.io`) and `kea-sync` (`dns-02-kea-sync.greyrock.io`, `/hook` only) in the dynamic configuration; `acme.json` carried over (ACME account and certificate); the token and EAB key from OpenBao (`traefik-env`, substituted with envsubst) |
+| Names at home | dexd container writing `dns-02.greyrock.io` and `dns-02-kea-sync.greyrock.io` (and TXT `a-` records) to dns-01's Technitium | none on the host: a DNSEndpoint in home-ops (Decisions), at the install |
+| Exporters | node-exporter (host network, 9100, open to all) and smartctl-exporter (9633 published) | `monitoring.nix` (traits `nodeExporter`, `smartctlExporter`): same ports, cluster nodes only; the scrape targets (`dns-02.internal.greyrock.io:9100`, `:9633`) do not change |
+| Firewall | firewalld public: ssh, dns, dhcp, dhcpv6-client, mdns, 9100/tcp; 53443 from `10.1.20.23`, 8005 from `10.1.20.23` and `10.1.20.29`; 80, 443 and 9633 through Docker | NixOS firewall: 22, 53 (TCP and UDP), 67/udp, 80, 443; 53443 from `10.1.20.23`; 8005 from `10.1.20.23` and `10.1.20.29`; the exporters and comin (4243) from the cluster nodes. mDNS is not opened: nothing on the host answers it |
+| sshd | `todd` with `todd.pub` and `tank.pub`, no root or password login, hybrid post-quantum key exchange only, 3 tries, 20 s grace | the same (`ssh.nix`, `server.nix`) |
+| Secrets | doco-cd's OpenBao agent, AppRole `dns-02` | `openbao-agent.nix`, the same AppRole (below) |
+| Updates | rpm-ostree, Thursday 04:00 reboot, doco-cd | comin; no reboot |
+
+Technitium, node-exporter and smartctl-exporter are the releases deployed; nixpkgs' Traefik is three patch releases
+behind the container's (`nix eval` of each `version`, 2026-12-22).
+
+What the install needs (step 19 writes the runbook):
+
+- State to carry over, from `/var/lib/docker/volumes/` with Docker stopped (read 2026-12-22):
+
+  | Volume | Size | To |
+  |---|---|---|
+  | `02-technitium_config` | 245 MB (`apps` 235 MB with the query logs, `stats` 7.7 MB, `cache.bin`, `zones` 72 KB, the `*.config` files and `self-signed-cert.pfx`) | `/var/lib/private/technitium-dns-server/` |
+  | `05-kea_leases` | 16 KB (`kea-leases4.csv`, `kea-leases4.csv.2`) | `/var/lib/private/kea/` |
+  | `05-kea_config` | 36 KB (`kea-dhcp4.conf`) | `/var/lib/private/kea/kea-dhcp4.conf`, so Kea starts even if NetBox does not answer; kea-sync rewrites it |
+  | `01-traefik_acme` | 16 KB (`acme.json`) | `/var/lib/traefik/acme.json` (directory 0700; a tmpfiles rule gives the file to `traefik`, 0600) |
+
+  `/var/lib/private` must be mode 0700; systemd gives each DynamicUser state directory to its service user at start.
+  Not carried over: `05-kea_control` (the socket), `doco-cd_data` (115 MB) and the anonymous volume `9230fa96…` (20 KB,
+  the Kea image's sample `/etc/kea`). Kea's leases could also resync from dns-01 (hot-standby), but the copy keeps the
+  standby's own.
+- Files placed with `--extra-files`: the AppRole `role_id` and a new `secret_id` in `/var/lib/openbao-agent/approle/`
+  (Secrets, above; the Fedora `secret_id` accessors saved first).
+- The secrets each service reads, all under `kv/hosts/dns-02/`, which `host-dns-02` already allows:
+
+  | File (`/run/secrets/`) | Read by | From |
+  |---|---|---|
+  | `traefik-env` | `traefik.service` | `kv/hosts/dns-02/cloudflare-traefik` `password` (`CF_DNS_API_TOKEN`), `kv/hosts/dns-02/google-trust-services-eab` `kid` and `hmac` |
+  | `kea-sync-env` | `kea-sync.service` | `kv/hosts/dns-02/kea-sync` `netbox_token` and `webhook_secret` |
+
+  The NixOS Traefik is the host's Traefik with the carried-over ACME account, so it keeps the Fedora Traefik's token and
+  EAB key: the same consumer on the same host, and the Fedora one stops before the NixOS one starts. Nothing reads
+  `kv/shared/technitium` any more (Technitium took the admin password only at its first start; the login is in the
+  state; the path stays for dns-01 and the cluster), `kv/hosts/dns-02/technitium-dexd` (dexd goes: delete Technitium
+  session `dexd-dns-02`, then the path) or `kv/ansible/dns-02/doco-cd` (goes).
+- The static network: the kexec installer writes back both static addresses and the default route (Installing, above),
+  and the system's own network is in the host file, so the host keeps `10.1.20.25` and `10.1.20.30` throughout; no
+  Kea lease is involved.
+- Technitium trusts `X-Forwarded-For` only from `172.16.0.0/12` (the container's `DNS_SERVER_WEB_SERVICE_REVERSE_PROXY_ADDRESSES`);
+  the NixOS Traefik connects from `10.1.20.25`, so the console sees that as the client until the setting includes it.
+- home-ops, at the install: a DNSEndpoint for `dns-02.greyrock.io` and `dns-02-kea-sync.greyrock.io` (A `10.1.20.25`,
+  label `dns-scope: internal`). As for the resolvers (home-ops #1860, #1862), dexd deletes its own records first (drop
+  `dexd.enabled` from dns-02's Traefik), then the DNSEndpoint adds them, since external-dns does not take over records
+  another owner made. NetBox's `kea-sync dns-02` webhook keeps its URL. The `comin` scrape target
+  `dns-02.internal.greyrock.io:4243` once the host is up. When `docker/dns-02` is removed, dns-02's entry in
+  `scripts/openbao/nixos_hosts.yaml` has no shared path (the host reads only `kv/hosts/dns-02/`), and
+  `host_policies.py` refuses an empty list today, so that PR has to allow it; `ansible/dns` stays until dns-01 is done.
+- dns-01 serves DNS and DHCP alone during the outage, from the first `docker stop` until dns-02's services answer after
+  the first boot:
+  - DNS: every Kea scope but `192.168.24.0/24` (public resolvers) lists `10.1.20.23` before `10.1.20.25`, so clients
+    go to dns-01. dns-01's Technitium is the
+    cluster primary with every zone and shows dns-02 as Unreachable meanwhile. dns-02 comes back with its cluster
+    configuration and self-signed certificate in the state, as the same secondary without a new join; if dns-01 then
+    reports a DANE validation error for it, run Administration > Cluster > Update IP Address on dns-02
+    (`docker/dns-01/README.md`, "Technitium cluster").
+  - DHCP: dns-01's Kea is the hot-standby primary and already answers every client; it keeps serving while its partner
+    is gone (`ha-heartbeat` on its control socket shows the state). dns-02's Kea starts with its carried-over leases,
+    then syncs with dns-01 and returns to `hot-standby` (`ha-heartbeat` on both). The relays also send to
+    `10.1.20.30`; nothing answers there during the outage.
+  - kea-sync's webhook for dns-02 fails until the host is up; kea-sync syncs at its start anyway.
+
 ### State to carry over
 
 Per host, copied off before the reinstall and restored before the host takes traffic:
 
 - dns-01/02: Technitium config and zones, Kea leases (a peer can also resync from its partner in
-  hot-standby); on dns-01 also the OpenBao unseal data.
+  hot-standby) and the last configuration kea-sync wrote, Traefik's `acme.json` ([dns-02](#dns-02)); on dns-01 also the
+  OpenBao unseal data.
 - resolvers: Technitium config, Gatus data; the WireGuard private key (CrowdSec needs none:
   [resolver-02](#resolver-02)).
 - public-edge: CrowdSec state, Gatus data, Caddy certificates.
@@ -818,20 +903,13 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 18: dns-02's configuration.** Add `nixos/hosts/dns-02/` (NUC13ANHi5, VLAN 20, `10.1.20.25`) with the dns role:
-Technitium (the dns-01/dns-02 cluster), Kea DHCPv4 in hot-standby with dns-01 (`libdhcp_ha.so`, `libdhcp_lease_cmds.so`)
-on nixpkgs' stable series, Traefik, `dns-sync.py` and `kea-sync.py` as systemd services, node-exporter and
-smartctl-exporter, the OpenBao agent with AppRole `dns-02` (policy `host-dns-02`, bound to `10.1.20.25/32`), comin, and
-no netboot, rclone backup or OpenBao unseal (those are dns-01's). Write the shared modules so dns-01 later differs only
-in host values and its extra traits. Write it from home-ops `ansible/dns/` (inventory host `dns-02`), `docker/dns-02/`
-and `docker/dns-01/README.md`, with facts read on the Fedora host over SSH as tank (`dns-02.internal.greyrock.io`, user
-`todd`: `hostnamectl`, `lsblk`, `ls -l /dev/disk/by-id/`, `/sys/firmware/efi`, `ip -br link`, `ip -br a`, `ip route`,
-`resolvectl dns`, `chronyc sources`, `docker ps`, `docker volume ls` with `du`, `free`). dns-02 runs Kea itself, so its
-address is static, not from a DHCP reservation (Decisions); its names at home become a DNSEndpoint at its conversion,
-not dexd (Decisions). Done when `scripts/flake-check.sh` passes, the other hosts' system derivations are unchanged,
-the `Flake check` job builds and pushes its closure, and the docs say what the install still needs (state to carry
-over: Technitium's config and zones, Kea's leases; the secrets each service reads; the static network; how Kea and
-Technitium hand over to dns-01 during the outage). Nothing is installed and nothing is removed in this step.
+**Step 19: dns-02's install.** Write the runbook for dns-02 under [dns-02](#dns-02) (as [Install (step 16)](#install-step-16)
+did for resolver-01) and merge it, then, at the owner's go, install it in place with nixos-anywhere from the running Fedora
+host: the AppRole's new `secret_id` (owner), dexd's records replaced by a DNSEndpoint in home-ops, Docker stopped, the
+four volumes in "What the install needs" carried over with checksums, the install, and every service checked (DNS and
+DHCP from dns-02, the Technitium cluster Connected on dns-01, Kea back in `hot-standby` on both, Traefik's two names,
+the OpenBao agent, scraped, comin deploying), then the [Cleanup checklist](#cleanup-checklist-every-host). dns-01 serves
+DNS and DHCP alone during the outage. Removing home-ops `docker/dns-02` is the step after.
 
 ## Status
 
@@ -1170,10 +1248,33 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     resolvers: remove) and `upstream dns: resolver-01 doco-cd to NAS OpenBao` (kept: the NixOS agent logs in through
     it); home-ops `ansible/dns-upstream` (removed with `docker/resolver-01`, no resolver being left on Fedora).
 - [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
+  - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #136: `scripts/flake-check.sh` logged
+    `checking NixOS configuration 'nixosConfigurations.dns-02'` and `all checks passed!`. Evaluated (`nix eval`): no
+    warnings; NetworkManager off; networkd `10-wan` matches `48:21:0b:5a:4a:ef` with `10.1.20.25/24`, `10.1.20.30/24`
+    (`AddPrefixRoute=false`), a default route via `10.1.20.1` with `PreferredSource=10.1.20.25`, DNS `10.1.20.23` and
+    `10.1.20.25`, NTP `10.1.20.16` to `.19`; the firewall opens TCP 22, 53, 80, 443 and UDP 53, 67, admits 53443 from
+    `10.1.20.23` and 8005 from `10.1.20.23` and `10.1.20.29`, and 9100, 9633 and 4243 from the three cluster nodes; Kea's
+    `/etc/kea/dhcp4-server.conf` is `/var/lib/kea/kea-dhcp4.conf`; kea-sync has `KEA_INTERFACE` `enp85s0/10.1.20.30`,
+    `KEA_SERVER_NAME` `dns-02`, `LISTEN` `10.1.20.30:8090`; the agent renders `kea-sync-env` and `traefik-env`; no
+    home-manager users; the LTS kernel. Traefik's static and dynamic TOML were built and read (entry points on
+    `10.1.20.25:80` and `:443`, the `gts` resolver with the EAB placeholders envsubst fills, the two routers). With
+    `dnsSync` switched on through `extendModules` (not committed) the system evaluates, with router
+    `dns-02-dns-sync.greyrock.io` and `LISTEN` `10.1.20.25:8091`. The other five hosts' system derivations are the same
+    on `main` (368b2ce) and on the branch (`nix eval` of `config.system.build.toplevel.drvPath`:
+    `g9dlhgi…-todds-desktop`, `lqj0zxm…-todds-workstation`, `mkcc44v…-tailscale-exit-01`, `0svljpd…-resolver-01`,
+    `h3884si…-resolver-02`). `Flake check` run 8873 logged `hosts: dns-02 resolver-01 resolver-02
+    tailscale-exit-01 todds-desktop todds-workstation`, `built:
+    /nix/store/cs5833myfjpchsvmgakjf6jgnfpdya33-nixos-system-dns-02-…` and `Uploading 48 paths … (709 already cached)`,
+    that system among them; `https://niks3.greyrock.io/cs5833myfjpchsvmgakjf6jgnfpdya33.narinfo` answers 200.
+  - [ ] Names at home from a DNSEndpoint instead of dexd.
+  - [ ] State copied off, installed, state restored.
+  - [ ] Every service checked (DNS and DHCP answer, the Technitium cluster and Kea HA back, Traefik's names, scraped,
+    comin deploys).
+  - [ ] home-ops `docker/dns-02` removed in a PR (`ansible/dns` stays until dns-01 is converted).
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-02/`
     `technitium-dexd` (Technitium token `dexd-dns-02`: delete, then the path), `cloudflare-traefik` (Cloudflare token)
-    and `google-trust-services-eab` (each kept only if the NixOS Traefik reads it), `kea-sync` (`netbox_token`, issued
-    in NetBox, and `webhook_secret`: kept only if kea-sync runs on NixOS); `kv/ansible/dns-02/doco-cd` (goes);
+    and `google-trust-services-eab` (kept: the NixOS Traefik reads both, step 18), `kea-sync` (`netbox_token`, issued
+    in NetBox, and `webhook_secret`: kept, kea-sync runs on NixOS); `kv/ansible/dns-02/doco-cd` (goes);
     `kv/shared/technitium` (shared with dns-01: stays); the Fedora `secret_id`. office-gw: no rule names dns-02.
 - [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-01/`

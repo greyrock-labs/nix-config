@@ -107,6 +107,7 @@
         tailscale-exit-01 = mkHost { hostname = "tailscale-exit-01"; };
         resolver-01 = mkHost { hostname = "resolver-01"; };
         resolver-02 = mkHost { hostname = "resolver-02"; };
+        dns-02 = mkHost { hostname = "dns-02"; };
       };
     };
 }
