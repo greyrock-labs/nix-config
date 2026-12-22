@@ -72,7 +72,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
 | Caddy with the Cloudflare DNS provider | resolvers and dns (replacing Traefik, decisions above) | `services.caddy` with `pkgs/caddy-cloudflare` (`nixos/modules/resolver.nix`, `nixos/modules/dns`) (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` | |
-| Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops runs builds `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
+| Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`nixos/modules/public-edge.nix`, trait `publicEdge`) (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops runs builds `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
 | crowdsec-firewall-bouncer | same | `services.crowdsec-firewall-bouncer` | |
 | Gatus | resolvers, public-edge | `services.gatus` | |
@@ -1481,6 +1481,98 @@ stops it by name before anything else stops. `https://dns-01.greyrock.io/` serve
     `prometheusrules/technitium-backup.yaml` and `openbao.yaml`, `scrapeconfigs/openbao.yaml`, the external-dns
     HelmRelease's "use the Traefik routes" comment) is updated in the same pull request.
 
+#### public-edge
+
+`nixos/hosts/public-edge/` and `nixos/modules/public-edge.nix` (trait `publicEdge`), step 26, 2026-12-22. Written from
+home-ops `ansible/public-edge/` (playbook, `public.nmconnection`, `public-edge.conf.j2`, `public-edge-route.service`) and
+`docker/public-edge/` (`01-crowdsec` to `05-exporters`, `.doco-cd.yaml`). Facts were read on the Fedora host over SSH as
+tank (port 22222) without changing anything: `hostnamectl`, `ip -br link`, `ip -br a`, `ip route`, `resolvectl dns`,
+`lsblk`, `sudo sfdisk -d /dev/vda`, `/proc/cmdline`, `free`, `sudo firewall-cmd --list-all-zones`, `sudo ss -tulnp`,
+`sudo docker ps`, `docker volume ls` and `du`, `sudo wg show public-edge`, `/etc/wireguard/public-edge.conf` without its
+key, `ip route show dev public-edge`, `sudo iptables -S`, `sudo ipset list -terse`. CrowdSec, the country blocks, comin
+and node-exporter are the modules the resolvers use. CrowdSec's machine is `public-edge` and its bouncer key is
+`bouncer_key_public_edge`, as in the container.
+
+| Part | Fedora today | NixOS |
+|---|---|---|
+| Hardware, disk | KVM guest (i440FX + PIIX, SeaBIOS), 2 vCPUs, 1953 MiB, `/dev/vda` 35 GiB (GPT: 1 MiB BIOS boot, 1 GiB swap, 34 GiB ext4), interface `ens3` | `disk-bios.nix`; `hardware.nix` as resolver-01's |
+| Network | static `104.168.59.58/25` via `104.168.59.1` on `ens3` (MAC `00:16:3c:5e:0e:78`), DNS Quad9, IPv6 auto (link-local only) | `mySystem.network.static` with these values |
+| Tunnel | wg-quick `public-edge`: `10.254.45.2/32`, MTU 1420, `Table = off`, peer office-gw (`vR1UTz6+…`, endpoint `home-wan.greyrock.io:51822`, keepalive 25), allowed IPs `10.1.25.41`, `10.1.20.10`, `10.1.25.21`; `public-edge-route.service` adds each as `dev public-edge scope link src 10.254.45.2` | `wg-home.nix` (interface `wg-home`, office-gw `10.254.45.1`), with `allowedIPsAsRoutes` off. systemd-networkd adds one route per allowed IP with `PreferredSource = 10.254.45.2` and `Scope = link`. The allowed IPs are the same three plus office-gw `10.254.45.1/32` and niks3 `10.1.25.42/32`. `networking.hosts` maps `bao.greyrock.io` and `niks3.greyrock.io` |
+| Firewall | firewalld public: 22, 80, 443, 22222 (and Fedora's `dhcpv6-client`, `mdns`); the tunnel in zone `trusted` | TCP 22, 80, 443 and 22222 open; `wg-home` a trusted interface |
+| sshd | port 22222 only, post-quantum key exchange only | `services.openssh.ports = [ 22222 ]`, `server.nix`'s hardening |
+| Caddy layer4 | `caddy-l4` container, ports 22, 80, 443 published (TCP); its HTTP servers on 8080 and 8443 inside the container; local names `public-edge-doco-cd` and `status-public-edge` | `services.caddy` with `pkgs/caddy-l4`, the same Caddyfile: layer4 on `:22`, `:80` and `:443`; Caddy's own servers on `127.0.0.1:8080` and `:8443` (`default_bind`); only `status-public-edge.greyrock.io` is local (doco-cd goes) |
+| Gatus | container, 8080 inside the container, the `config.yaml` checks (home's status page, the resolvers not answering DNS publicly, the heartbeat) | `services.gatus` with the same settings on `127.0.0.1:8081` |
+| node-exporter | container, `10.254.45.2:9100` | `monitoring.nix` on 9100, plus comin on 4243; both reach kerfuffle over the trusted tunnel |
+| CrowdSec, bouncer, country blocks | containers and `geo-block.timer` (chains in INPUT, FORWARD and DOCKER-USER) | `crowdsec.nix` and `geo-block.nix`, in INPUT and FORWARD (nothing runs in Docker) |
+
+Checked on the evaluated configuration: the routes above, open ports `[22 80 443 22222]`, trusted `wg-home`, and secrets
+`caddy-env`, `gatus-env`, `crowdsec-lapi` and `crowdsec-bouncer`. The generated Caddyfile was adapted with
+`pkgs/caddy-l4` (`caddy adapt`). It gives layer4 servers on `:443`, `:80` and `:22`, an HTTP server on `127.0.0.1:8443`
+with the `proxy_protocol` and `tls` wrappers, and the GTS issuer with EAB and the same `alternate_port`s as the
+container's Caddyfile. A local run on high ports without ACME showed the same with `local_certs`: through layer4,
+HTTPS for the local name reached the reverse proxy. HTTP for the local name got 400 because Caddy's redirect server
+does not take the PROXY header. The container's own Caddyfile does the same in that run, and the live host also answers
+400 on port 80 for `status-public-edge.greyrock.io` and 200 on 443. So certificates come over TLS-ALPN, as they do
+today. No other host's system changed: `system.build.toplevel.drvPath` is the same on `main` and the branch for the
+seven existing hosts.
+
+Secrets. The host's policy `host-public-edge` already allows `kv/hosts/public-edge/*`:
+
+| File (`/run/secrets/`) | Read by | From |
+|---|---|---|
+| `caddy-env` | `caddy.service` | `kv/shared/public-edge-acme` `username` (the ACME account's e-mail, also fluxer's; not a credential, and it must match the carried-over account); `kv/hosts/public-edge/google-trust-services-eab` `kid`, `hmac` (the key that account registered with; public-edge's alone) |
+| `gatus-env` | `gatus.service` | `kv/cluster/gatus` `public_edge_home_heartbeat_token` (the heartbeat's two ends: Alertmanager and this Gatus); `kv/cluster/pushover` `userkey_todd` (the recipient, not a credential); `kv/hosts/public-edge/pushover-gatus` `password` (new, below) |
+| `crowdsec-lapi`, `crowdsec-bouncer` | `crowdsec.service`, `crowdsec-firewall-bouncer.service` | `kv/cluster/crowdsec` `public_edge_machine_password`, `bouncer_key_public_edge` (this host's machine and bouncer on the LAPI) |
+
+The Fedora host's Gatus reads Pushover's application token from `kv/cluster/pushover-gatus`, which resolver-01,
+resolver-02 and the cluster's gatus-cadshosting also read. The NixOS host gets its own application token, which the
+owner creates before the install:
+
+| Credential | Name at the issuer | Issuer (where it is revoked) | Stored at | Used by |
+|---|---|---|---|---|
+| Pushover application API token | `Gatus public-edge` | Pushover dashboard, Your Applications (owner) | `kv/hosts/public-edge/pushover-gatus#password` | public-edge's Gatus alerts (`gatus-env`) |
+
+The path's custom metadata holds the same issuer, name and user. The value must differ from `kv/cluster/pushover-gatus`
+`password` (compare by hash). Not read on NixOS: `kv/hosts/public-edge/gatus` (`home_heartbeat_ddns_hostname`;
+`docker/public-edge/04-gatus/config/config.yaml` never used `REMOTE_DDNS_HOSTNAME`), `kv/cluster/pushover-gatus`, and
+`kv/ansible/public-edge/doco-cd`. The cleanup at the install handles them.
+
+home-ops `scripts/openbao/nixos_hosts.yaml` entry, from `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/
+nixos/hosts/public-edge/`. The list here was read from the evaluated templates, because the modules build paths from
+the hostname. It goes in the PR that removes `docker/public-edge`:
+
+```yaml
+public-edge:
+  - cluster/crowdsec
+  - cluster/gatus
+  - cluster/pushover
+  - shared/public-edge-acme
+```
+
+What the install (step 28, runbook in step 27) needs:
+
+- State, from `/var/lib/docker/volumes/` with Docker stopped:
+  - `03-caddy-l4_caddy-data` (96K: `caddy/acme`, `caddy/certificates`, `instance.uuid`) goes, from its `caddy/`, to
+    `/var/lib/caddy/.local/share/caddy/` (owner `caddy`). That is Caddy's data directory on NixOS (`$HOME` of
+    `caddy`, `/var/lib/caddy`; the unit sets no `XDG_DATA_HOME`). It keeps the ACME account bound to the EAB key.
+  - `04-gatus_gatus-config` (4.4M: `gatus.db`, `-wal`, `-shm`, not `config.yaml`) goes to `/var/lib/private/gatus/`.
+  - Not carried over: `01-crowdsec_crowdsec-config` (3.0M) and `01-crowdsec_crowdsec-db` (57M), because the
+    credentials come from OpenBao and the hub downloads again; `03-caddy-l4_caddy-config` (12K, autosave);
+    `doco-cd_data` (114M).
+- Files placed with `--extra-files`:
+  - The tunnel's private key at `/var/lib/wireguard/wg-home.key` (root, 0400), from
+    `kv/ansible/public-edge/wireguard-mikrotik` `private_key`. Its public key must be
+    `0QSthlXxuG/55EhRmxk1kToluJ2rYeXO179tRUcriEs=`, what `wg show public-edge` prints.
+  - The AppRole `role_id` and a new `secret_id` in `/var/lib/openbao-agent/approle/`.
+- The Pushover token above, stored before the install.
+- Public traffic stops from the moment Docker stops until Caddy runs on NixOS. Forgejo SSH, every public name and
+  Alertmanager's heartbeat to this Gatus are all down during that time.
+- home-ops at the install:
+  - the `comin` scrape target `public-edge.internal.greyrock.io:4243`;
+  - `public-edge-doco-cd.greyrock.io` goes with doco-cd;
+  - office-gw's rules, per the Cleanup checklist (the `public-edge to attic on builder` difference included);
+  - `nixos_hosts.yaml` gets the entry above.
+
 ### State to carry over
 
 Per host, copied off before the reinstall and restored before the host takes traffic:
@@ -1491,7 +1583,8 @@ Per host, copied off before the reinstall and restored before the host takes tra
   also the OpenBao unlocker's Raft data and, from the owner's 1Password, its static key and TLS files ([dns-01](#dns-01)).
 - resolvers: Technitium config, Gatus data; the WireGuard private key (CrowdSec needs none:
   [resolver-02](#resolver-02)).
-- public-edge: CrowdSec state, Gatus data, Caddy certificates.
+- public-edge: Gatus data, and Caddy's ACME account and certificates ([public-edge](#public-edge)); CrowdSec needs
+  none (credentials from OpenBao, as on the resolvers).
 - fluxer: the Fluxer data volume (PostgreSQL inside the container), CrowdSec state, Caddy
   certificates. The existing R2 backup is the second copy.
 - tailscale-exit-01: Tailscale's node state, so the node keeps its identity and approved routes: the file
@@ -1570,18 +1663,11 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 26: public-edge's configuration in this flake.** Add `nixos/hosts/public-edge/`, written from home-ops
-`docker/public-edge/` and `ansible/public-edge/` with facts read on the Fedora host over SSH as tank, changing nothing
-(addresses, disk, firewall, listening ports, containers and volumes), as resolver-01's and dns-01's were: the VPS disk
-(`nixos/modules/disk-bios.nix`) and static address ([VPS readings](#vps-readings)); Caddy with the layer4 module
-(`pkgs/caddy-l4`) for `*.greyrock.io` and `*.cadshosting.com`; CrowdSec with its firewall bouncer, Gatus and
-node-exporter ([What runs where](#what-runs-where-and-its-nixos-replacement)); comin; the `wg-public-edge` tunnel to
-office-gw, which installs no routes (`Table = off`), so the host adds `10.1.25.42/32` with `src 10.254.45.2` and maps
-`niks3.greyrock.io` ([Builds and the binary cache](#builds-and-the-binary-cache)); the OpenBao agent with AppRole
-`public-edge` (bound to `10.254.45.2`). Every secret the NixOS host reads is listed, with the shared ones its
-`nixos_hosts.yaml` entry will need (`kv/shared/public-edge-acme` is also fluxer's); a credential the NixOS services
-need that the Fedora host shares with another consumer gets its own, minted by the owner and recorded as dns-01's were.
-Evaluated and built in CI; nothing is installed in this step.
+**Step 27: public-edge's install runbook.** Write `#### Install (step 28)` under [public-edge](#public-edge), as
+[Install (step 23)](#install-step-23) was written for dns-01. It covers each item in "What the install needs" there: the
+owner's Pushover token stored first, the Fedora `secret_id` accessors saved, the tmpfs `--extra-files` tree (tunnel key,
+AppRole files, the Caddy and Gatus state), nixos-anywhere, the checks of every public name, of Forgejo SSH through port 22
+and of the heartbeat, and the Cleanup checklist. Nothing is installed in this step.
 
 ## Status
 
@@ -2199,8 +2285,16 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     kv/hosts/dns-01` gives the eight the NixOS host reads; `kv/shared/technitium` stays (the Technitium `admin` login
     `tech` uses), `kv/admin/approle/dns-01` stays (the NixOS host's AppRole record). Nothing was left to soft-delete.
 - [ ] public-edge
+  - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #147: `scripts/flake-check.sh` logged
+    `checking NixOS configuration 'nixosConfigurations.public-edge'` and `all checks passed!`;
+    `scripts/flake-build.sh public-edge` ended `built: /nix/store/qfwdpsamq4da7m1p0dzxgjjz71aqks3h-nixos-system-public-edge-…`.
+    `Flake check` run 8944 (#414) logged `hosts: dns-01 dns-02 public-edge resolver-01 resolver-02 tailscale-exit-01
+    todds-desktop todds-workstation`, the same `built:` path and `Uploading 31 paths … (739 already cached)`;
+    `https://niks3.greyrock.io/qfwdpsamq4da7m1p0dzxgjjz71aqks3h.narinfo` answers 200. The other seven hosts' `system.build.toplevel.drvPath` are the same on `main` and the branch. The checks on
+    the generated configuration, the Caddyfile and the secrets are in [public-edge](#public-edge). The owner's Pushover
+    token (`kv/hosts/public-edge/pushover-gatus`) is still to be stored before the install.
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
-    `gatus` and `google-trust-services-eab` (each kept only if the NixOS host reads it); `kv/ansible/public-edge/`
+    `gatus` (goes: the NixOS host does not read it) and `google-trust-services-eab` (kept: Caddy's account's key); `kv/cluster/pushover-gatus` (no longer read by public-edge, stays for the resolvers and gatus-cadshosting); `kv/ansible/public-edge/`
     `doco-cd` (goes) and `wireguard-mikrotik` (kept: the tunnel key); `kv/shared/public-edge-acme` (also read by
     fluxer: stays while it does); the Fedora `secret_id`. office-gw: `public edge: public-edge doco-cd to NAS OpenBao`
     (kept if the NixOS agent logs in through it), `public-edge to envoy-external`, `to niks3 on envoy-internal`, the

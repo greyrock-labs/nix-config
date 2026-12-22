@@ -24,6 +24,7 @@
     ./tailscale-router.nix
     ./wg-home.nix
     ./resolver.nix
+    ./public-edge.nix
     ./dns
     ./dns/dns-sync.nix
     ./dns/netboot.nix
