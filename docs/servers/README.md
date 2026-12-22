@@ -404,6 +404,9 @@ What the install (next step) still needs:
 - home-ops: the `comin` scrape target `resolver-02.internal.greyrock.io:4243` (merged once the host is up), and
   `scripts/openbao/host_policies.py`'s source for `host-resolver-02` moved off `docker/resolver-02/.doco-cd.yaml`
   before that directory is removed (home-ops side, below).
+- Cleanup after the host serves traffic (home-ops side, below): revoke the Fedora Traefik's Cloudflare token in the
+  Cloudflare dashboard (owner), then soft-delete `kv/hosts/resolver-02/cloudflare-traefik` and
+  `kv/hosts/resolver-02/google-trust-services-eab`. resolver-01's same two paths follow at its conversion.
 - The other resolver serves home while resolver-02 is down; nothing answers on `10.254.53.6` from the first
   `docker stop` until the first boot.
 
@@ -433,6 +436,11 @@ Per host, copied off before the reinstall and restored before the host takes tra
   and removes the policy of a host without one. Before a host's `docker/<host>` is removed, the policy's source has
   to move (for example to a list of the paths the NixOS host's secrets read), or the next run deletes the policy
   the converted host logs in with.
+- Secrets a converted host no longer reads are cleaned up once its NixOS replacement serves traffic: the agent
+  soft-deletes each path (`bao kv delete`, with its own token) and the owner deletes the metadata. A Cloudflare API
+  token is also revoked in the Cloudflare dashboard, and a Technitium API token is deleted in dns-01's Technitium
+  (user's sessions), before its path is soft-deleted. Google Trust Services EAB keys need nothing outside OpenBao:
+  one already bound to an ACME account cannot register another. The host's section lists its paths.
 
 ## How this work runs
 
@@ -617,6 +625,13 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `10.254.53.6:443`, protocols `h1` `h2`, redirects off, TLS policy `protocol_min` `tls1.3` with curves
     `x25519mlkem768`, `x25519`, `secp256r1`, and `*.greyrock.io` from the GTS directory with the Cloudflare DNS
     challenge, EAB and key type `p384`.
+  - [x] dexd's secrets cleaned up. 2026-12-22: in dns-01's Technitium, `/api/user/profile/get` with each resolver's
+    token listed user `dexd`'s API tokens `dexd-resolver-01`, `dexd-resolver-02`, `dexd-dns-01`, `dexd-dns-02` and
+    `dexd-nas`; `/api/user/session/delete` removed `dexd-resolver-02` (`status ok`; its token now answers
+    `invalid-token`). `dexd-resolver-01` cannot delete itself (`cannot delete current session`): the owner deletes it
+    in the console. `bao kv delete` soft-deleted version 1 of `kv/hosts/resolver-01/technitium-dexd` and
+    `kv/hosts/resolver-02/technitium-dexd` (`deletion_time` 2026-12-22T17:02Z; undo with `bao kv undelete
+    -versions=1`); the owner deletes their metadata. The user `dexd` stays for dns-01, dns-02 and the NAS.
   - [ ] State copied off, installed, state restored.
   - [ ] Every service checked (home resolves through it, Gatus green, CrowdSec reads and reports, scraped, comin deploys).
   - [ ] home-ops `docker/resolver-02` removed in a PR (`ansible/dns-upstream` stays until resolver-01 is converted).
