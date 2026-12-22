@@ -761,13 +761,13 @@ the Technitium backup and the OpenBao unseal (not written yet). Kea's HA name, T
 Technitium, node-exporter and smartctl-exporter are the releases deployed; nixpkgs' Traefik is three patch releases
 behind the container's (`nix eval` of each `version`, 2026-12-22).
 
-What the install needs (step 19 writes the runbook):
+What the install needs (the runbook, [Install (step 19)](#install-step-19), does each):
 
 - State to carry over, from `/var/lib/docker/volumes/` with Docker stopped (read 2026-12-22):
 
   | Volume | Size | To |
   |---|---|---|
-  | `02-technitium_config` | 245 MB (`apps` 235 MB with the query logs, `stats` 7.7 MB, `cache.bin`, `zones` 72 KB, the `*.config` files and `self-signed-cert.pfx`) | `/var/lib/private/technitium-dns-server/` |
+  | `02-technitium_config` | 245 MB, 373 MB at the install's reading (`apps` 235 MB with the query logs, `stats` 7.7 MB, `cache.bin`, `zones` 72 KB, the `*.config` files and `self-signed-cert.pfx`) | `/var/lib/private/technitium-dns-server/` |
   | `05-kea_leases` | 16 KB (`kea-leases4.csv`, `kea-leases4.csv.2`) | `/var/lib/private/kea/` |
   | `05-kea_config` | 36 KB (`kea-dhcp4.conf`) | `/var/lib/private/kea/kea-dhcp4.conf`, so Kea starts even if NetBox does not answer; kea-sync rewrites it |
   | `01-traefik_acme` | 16 KB (`acme.json`) | `/var/lib/traefik/acme.json` (directory 0700; a tmpfiles rule gives the file to `traefik`, 0600) |
@@ -815,6 +815,232 @@ What the install needs (step 19 writes the runbook):
     then syncs with dns-01 and returns to `hot-standby` (`ha-heartbeat` on both). The relays also send to
     `10.1.20.30`; nothing answers there during the outage.
   - kea-sync's webhook for dns-02 fails until the host is up; kea-sync syncs at its start anyway.
+
+#### Install (step 19)
+
+[Install (step 16)](#install-step-16) with this host's role. Every block runs from a desktop, in fish, where `nix` is
+installed; the agent runs them at the owner's go with tank's key. `on` (step 1) runs a command on a dns host as `todd`,
+whose login shell is fish, so POSIX scripts are piped to `bash -s`; nixos-anywhere gets the same key and options. dns-01
+serves DNS and DHCP alone from the `systemctl stop` in step 4 until dns-02's services answer after the first boot
+(What the install needs, above). Make no IP address change in NetBox meanwhile: kea-sync reloads Kea only when the
+configuration it builds changes, and a reload puts HA back to `waiting`. Read 2026-12-22, before the install, as tank:
+the system on `main` (`cs5833my…-nixos-system-dns-02`, step 18) is in niks3 (narinfo 200); the Fedora host has one
+disk, `sda` 745.2G (INTEL SSDSC2BB800G4, serial `PHWL52240391800RGN`), and the four volumes (`02-technitium_config`
+373 MB, `05-kea_leases` with `kea-leases4.csv` and `kea-leases4.csv.2`, `05-kea_config` with `kea-dhcp4.conf`,
+`01-traefik_acme` with `acme.json`); `scripts/kea-command.py ha-heartbeat` gives `hot-standby` on both hosts (dns-01
+with scope `dns-01`, dns-02 with none); dns-01's `/api/admin/cluster/state` shows dns-02 `Secondary Connected`, and
+`https://dns-02.greyrock.io/` answers 200 with `CN=*.greyrock.io` from Google Trust Services, expiring
+`Mar 12 16:46:37 2027 GMT`.
+
+1. Owner: note the Fedora host's `secret_id` accessors (destroyed in step 11), mint a new `secret_id` for AppRole
+   `dns-02`, store both IDs in `kv/admin/approle/dns-02` (a new version) and put them in the directory that
+   nixos-anywhere copies with `--extra-files`:
+
+   ```fish
+   set -x BAO_ADDR https://bao.greyrock.io
+   set D $XDG_RUNTIME_DIR/dns-02-files
+   set A $D/var/lib/openbao-agent/approle
+   install -d -m 755 $D $D/var $D/var/lib; install -d -m 700 $D/var/lib/openbao-agent $A
+   bao list -format=json auth/approle/role/dns-02/secret-id > $XDG_RUNTIME_DIR/dns-02-old-accessors.json
+   bao read -field=role_id auth/approle/role/dns-02/role-id > $A/role_id
+   bao write -f -field=secret_id auth/approle/role/dns-02/secret-id > $A/secret_id
+   chmod 400 $A/role_id $A/secret_id
+   jq -n --rawfile r $A/role_id --rawfile s $A/secret_id '{role_id: ($r | rtrimstr("\n")), secret_id: ($s | rtrimstr("\n"))}' | bao kv put -mount=kv admin/approle/dns-02 - >/dev/null
+   jq length $XDG_RUNTIME_DIR/dns-02-old-accessors.json; wc -c $A/role_id $A/secret_id
+   ```
+
+   The accessor count is at least 1 and neither file is empty. The functions the next steps use:
+
+   ```fish
+   function on --argument-names h
+       command ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key -o StrictHostKeyChecking=accept-new todd@$h.internal.greyrock.io $argv[2..-1]
+   end
+   function tech --argument-names host path
+       set -l tok (printf %s (bao kv get -field=password kv/shared/technitium) | curl -sS https://$host.greyrock.io/api/user/login --data-urlencode user=admin --data-urlencode pass@- | jq -r .token)
+       curl -sS -H "Authorization: Bearer $tok" "https://$host.greyrock.io/api/$path"
+       curl -sS -o /dev/null -H "Authorization: Bearer $tok" https://$host.greyrock.io/api/user/logout
+   end
+   ```
+
+   `tech` logs in to a node's Technitium console as `admin` (`kv/shared/technitium`), calls one API path and logs out.
+
+2. home-ops, agent: dexd's two names become a DNSEndpoint, in two pull requests as for the resolvers (home-ops #1860,
+   #1862), since external-dns does not take over records dexd made:
+
+   1. Drop `dexd.enabled: 'true'` from `docker/dns-02/01-traefik/docker-compose.yaml`, merge on green and run `on dns-02
+      sudo docker restart doco-cd`. dexd deletes its records:
+
+      ```fish
+      on dns-02 sudo docker logs --since 10m dexd
+      for n in dns-02.greyrock.io dns-02-kea-sync.greyrock.io; dig +short @10.1.20.23 $n A; dig +short @10.1.20.23 a-$n TXT; end
+      ```
+
+      dexd logs `deleted=2`; `dig` answers nothing for either name or TXT record.
+   2. Add `kubernetes/apps/network/external-dns/technitium/dns-hosts-dnsendpoint.yaml` (DNSEndpoint `dns-hosts`, label
+      `dns-scope: internal`, A `10.1.20.25` for `dns-02.greyrock.io` and `dns-02-kea-sync.greyrock.io`; dns-01's names
+      join it at its install) to that directory's `kustomization.yaml`, merge on green and reconcile the Flux
+      Kustomization that applies it. Then:
+
+      ```fish
+      for s in 10.1.20.23 10.1.20.25; for n in dns-02.greyrock.io dns-02-kea-sync.greyrock.io; dig +short @$s $n A; dig +short @$s a-$n TXT; end; end
+      curl -sS -o /dev/null -w '%{http_code}\n' https://dns-02.greyrock.io/
+      ```
+
+      Both servers answer `10.1.20.25` for both names, with a TXT record naming `crd/network/dns-hosts`; the console
+      answers 200 (the Fedora Traefik still serves). The dexd stack itself stays in `docker/dns-02` until step 20; it
+      stops with Docker in step 4.
+
+3. Before Docker stops, check that dns-01 carries DNS and DHCP:
+
+   ```fish
+   dig +short @10.1.20.23 cloudflare.com; dig +short @10.1.20.23 dns-02.internal.greyrock.io
+   on dns-01 sudo docker exec -i kea-sync python3 - ha-heartbeat < scripts/kea-command.py
+   ```
+
+   `dig` answers both names (`10.1.20.25` for the second); dns-01's Kea `state` is `hot-standby` (or `partner-down`).
+   Do not go on otherwise.
+
+4. Check the disk, stop Docker (every container, doco-cd and dexd), copy the four volumes into a tar on the desktop and
+   to dns-01 (the second copy), and compare the checksums:
+
+   ```fish
+   echo 'lsblk -o NAME,SIZE,TYPE,MODEL,SERIAL; sudo systemctl stop docker.socket docker.service; systemctl is-active docker' | on dns-02 bash -s
+   set T $XDG_RUNTIME_DIR/dns-02-state.tar
+   set V 02-technitium_config/_data 05-kea_leases/_data 05-kea_config/_data 01-traefik_acme/_data
+   on dns-02 sudo tar -C /var/lib/docker/volumes -cf - $V > $T
+   echo "cd /var/lib/docker/volumes && find $V -type f -print0 | xargs -0 sha256sum" | on dns-02 sudo bash -s > $T.sums
+   on dns-01 sudo install -m 0600 /dev/stdin /root/dns-02-state.tar < $T
+   on dns-01 sudo sha256sum /root/dns-02-state.tar; sha256sum $T; count < $T.sums
+   ```
+
+   One disk, `sda`, 745.2G, the INTEL SSD with serial `PHWL52240391800RGN`. `docker` is `inactive`. The two tar
+   checksums must match. Technitium's file names have spaces (its apps' directories), hence `-print0`.
+
+5. Unpack the state into the `--extra-files` tree and compare every file with the Fedora checksums:
+
+   ```fish
+   set L $D/var/lib
+   set P $L/private
+   install -d -m 700 $P $P/technitium-dns-server $P/kea $L/traefik
+   tar -C $P/technitium-dns-server --strip-components=2 -xf $T 02-technitium_config/_data
+   tar -C $P/kea --strip-components=2 -xf $T 05-kea_leases/_data 05-kea_config/_data
+   tar -C $L/traefik --strip-components=2 -xf $T 01-traefik_acme/_data
+   function sums; env LC_ALL=C sort; end
+   function localsums; env -C $L sh -c 'find private/technitium-dns-server private/kea traefik -type f -print0 | xargs -0 sha256sum' | sums; end
+   diff (string replace 02-technitium_config/_data private/technitium-dns-server < $T.sums | string replace 05-kea_leases/_data private/kea | string replace 05-kea_config/_data private/kea | string replace 01-traefik_acme/_data traefik | sums | psub) (localsums | psub); and echo state matches
+   ```
+
+   The last line prints `state matches`. `var/lib/private`, its two directories, `var/lib/traefik` and the AppRole
+   directories are 700, the rest 755: `--extra-files` copies the modes onto the new root, and systemd gives each
+   DynamicUser state directory (`technitium-dns-server`, `kea`) to its service user at start; a tmpfiles rule gives
+   `acme.json` to `traefik`, mode 0600. `sums` and `localsums` stay defined for step 7.
+
+6. Install, without the reboot (this wipes the disk):
+
+   ```fish
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#dns-02 --target-host todd@dns-02.internal.greyrock.io -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
+   ```
+
+   The kexec installer keeps `10.1.20.25` and `10.1.20.30` (static, written back). If the host does not answer after
+   the kexec, the JetKVM (`kvm-dns-02`) shows the installer's console.
+
+7. Check the placed files in the installer, then boot the system:
+
+   ```fish
+   function inst; command ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key root@dns-02.internal.greyrock.io $argv; end
+   echo 'ls -ld /mnt /mnt/var/lib/private /mnt/var/lib/private/* /mnt/var/lib/traefik /mnt/var/lib/openbao-agent/approle; ls -l /mnt/var/lib/private/kea /mnt/var/lib/traefik /mnt/var/lib/openbao-agent/approle' | inst bash -s
+   echo 'cd /mnt/var/lib && find private/technitium-dns-server private/kea traefik -type f -print0 | xargs -0 sha256sum' | inst bash -s | sums | diff - (localsums | psub); and echo state matches
+   inst 'umount -R /mnt; reboot'
+   ```
+
+   `/mnt` is `drwxr-xr-x`, the other directories `drwx------ root root`, the AppRole files `-r-------- root root`, and
+   the last line prints `state matches`. The kexec installer answers with the Fedora host's key (Installing, above).
+
+8. After the first boot (the host key is new), check every service:
+
+   ```fish
+   ssh-keygen -R dns-02.internal.greyrock.io
+   echo 'systemctl --failed --no-legend; systemctl is-active systemd-networkd openbao-agent-host technitium-dns-server kea-dhcp4-server kea-sync traefik prometheus-node-exporter prometheus-smartctl-exporter comin; ip -br a show enp85s0; sudo journalctl -b -u openbao-agent-host | grep -c "authentication successful"; sudo journalctl -b -u kea-sync --no-pager | tail -n 3' | on dns-02 bash -s
+   for n in cloudflare.com dns-01.internal.greyrock.io dns-02.greyrock.io; dig +short @10.1.20.25 $n; end
+   on dns-01 sudo docker exec -i kea-sync python3 - ha-heartbeat < scripts/kea-command.py
+   on dns-02 sudo nix shell nixpkgs#python3 -c python3 - ha-heartbeat < scripts/kea-command.py
+   tech dns-01 admin/cluster/state | jq -r '.response.clusterNodes[] | "\(.name) \(.type) \(.state) \(.lastSeen)"'
+   curl -sv -o /dev/null https://dns-02.greyrock.io/ 2>&1 | grep -E 'SSL connection using|subject:|issuer:|expire date:|< HTTP'
+   ```
+
+   Expected: no failed units; every unit `active`; both addresses on `enp85s0`; at least one `authentication
+   successful` (the login comes from `10.1.20.25`, the address the AppRole is bound to); kea-sync's last lines show its
+   startup sync and `listening on 10.1.20.30:8090`; `dig` answers all three names (`10.1.20.25` for the last). Kea's
+   `state` is `hot-standby` on both hosts (dns-02 passes through `waiting`, `syncing` and `ready` first; wait a minute
+   and ask again). dns-01 shows `dns-02.dns.internal.greyrock.io Secondary Connected` with a fresh `lastSeen`; if it
+   stays `Unreachable` and dns-01's Technitium log shows a DANE validation error, run `tech dns-02
+   'admin/cluster/updateIpAddress?ipAddresses=10.1.20.25'` and check again. The console answers `HTTP/2 200` over TLS
+   1.3 with `X25519MLKEM768`, subject `CN=*.greyrock.io`, issuer `O=Google Trust Services` and expire date
+   `Mar 12 16:46:37 2027 GMT`: the carried-over certificate, not a new one.
+
+   NetBox's `kea-sync dns-02` webhook (`https://dns-02-kea-sync.greyrock.io/hook`, event rule on IP address changes)
+   must reach kea-sync. kea-sync logs nothing when the configuration is unchanged, so watch Traefik's connection to it
+   on `lo` while an IP address that no reservation or DNS name uses is created and deleted in NetBox (`192.0.2.1/32`,
+   description `kea-sync webhook check`, no tag; the agent through the NetBox API or the owner in the UI):
+
+   ```fish
+   on dns-02 sudo timeout 120 tcpdump -i lo -nn -A -l 'tcp src port 8090' | grep --line-buffered 'HTTP/1.0'
+   ```
+
+   It prints `HTTP/1.0 202 Accepted` once for the create and once for the delete (a bad signature would give `403
+   Forbidden`).
+
+9. Remove the copies once every check passed:
+
+   ```fish
+   on dns-01 sudo rm -v /root/dns-02-state.tar
+   rm -r $D $T $T.sums
+   ```
+
+   `$XDG_RUNTIME_DIR/dns-02-old-accessors.json` stays for step 11.
+
+10. comin and Prometheus: `on dns-02 comin status` shows `main` deployed. The agent merges the home-ops pull request
+    that adds `dns-02.internal.greyrock.io:4243` to the `comin` scrape config
+    (`kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml`), then checks Prometheus: `up` is
+    1 for `dns-02.internal.greyrock.io:9100`, `:9633` and `:4243`, `comin_deployment_info` for the host shows `main`,
+    and blackbox's DNS probe of `10.1.20.25:53` succeeds.
+
+11. Cleanup ([Cleanup checklist](#cleanup-checklist-every-host); the list under dns-02 in Status). Delete Technitium's
+    `dexd-dns-02` token on dns-01 as `admin`, and check its value (`kv/hosts/dns-02/technitium-dexd` `token`) is refused:
+
+    ```fish
+    set p (tech dns-01 admin/sessions/list | jq -r '.response.sessions[] | select(.username == "dexd" and .tokenName == "dexd-dns-02") | .partialToken')
+    tech dns-01 "admin/sessions/delete?partialToken=$p" | jq -r .status
+    tech dns-01 admin/sessions/list | jq -r '.response.sessions[] | select(.username == "dexd") | .tokenName'
+    curl -sS -H "Authorization: Bearer "(bao kv get -field=token kv/hosts/dns-02/technitium-dexd) https://dns-01.greyrock.io/api/user/profile/get | jq -r .status
+    ```
+
+    `ok`, then only `dexd-nas` and `dexd-dns-01`, then `invalid-token`. The agent soft-deletes the two paths nothing
+    reads any more, with its own token:
+
+    ```fish
+    bao kv delete kv/hosts/dns-02/technitium-dexd
+    bao kv delete kv/ansible/dns-02/doco-cd
+    ```
+
+    It proves that safe (no failed units, `openbao-agent-host` without errors, `/run/secrets/traefik-env` and
+    `kea-sync-env` rendered, DNS, the console and the webhook answering, Kea in `hot-standby`), then gives the owner
+    the hard-delete commands (`bao kv metadata delete kv/hosts/dns-02/technitium-dexd`, `bao kv metadata delete
+    kv/ansible/dns-02/doco-cd`) and checks `bao kv metadata get` answers `No value found` for each. The owner destroys
+    the Fedora host's `secret_id`:
+
+    ```fish
+    for a in (jq -r '.[]' $XDG_RUNTIME_DIR/dns-02-old-accessors.json); bao write auth/approle/role/dns-02/secret-id-accessor/destroy secret_id_accessor=$a; end
+    bao list auth/approle/role/dns-02/secret-id
+    rm $XDG_RUNTIME_DIR/dns-02-old-accessors.json
+    ```
+
+    One accessor is left, the NixOS host's; after `on dns-02 sudo systemctl restart openbao-agent-host` the agent logs
+    `authentication successful`. Kept: `kv/hosts/dns-02/cloudflare-traefik` and `google-trust-services-eab` (the NixOS
+    Traefik reads them with the carried-over ACME account), `kv/hosts/dns-02/kea-sync` (kea-sync's NetBox token and
+    webhook secret), `kv/shared/technitium` (dns-01 and the cluster) and `kv/admin/approle/dns-02`. office-gw: `/ip
+    firewall filter print stats where comment~"dns-02"` (and `nat`) lists nothing. home-ops `docker/dns-02` still
+    names the deleted paths until step 20 removes it; nothing runs it any more.
 
 ### State to carry over
 
