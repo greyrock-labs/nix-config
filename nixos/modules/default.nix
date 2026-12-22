@@ -18,6 +18,7 @@
     ./packages.nix
     ./services.nix
     ./comin.nix
+    ./openbao-agent.nix
     ./backup.nix
     ./ssh.nix
     ./wakeonlan.nix

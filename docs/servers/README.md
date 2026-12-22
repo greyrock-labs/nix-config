@@ -4,7 +4,7 @@ The plan and the current status of moving the home-ops docker hosts into this fl
 every machine (servers and desktops) to one deployment tool, comin. Read this file first; it is
 written so that any agent can continue the work: keep the status below true.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 ## Goal
 
@@ -47,6 +47,9 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-21 | netboot.xyz is only the EFI file over TFTP; the menus come from boot.netboot.xyz | Running the full netboot.xyz locally is not wanted |
 | 2026-12-21 | Local hosts install from the NixOS installer; VPSs are replaced in place without booting an ISO | Owner's requirement for the VPSs; nixos-anywhere kexecs an installer from the running system |
 | 2026-12-21 | Internal hostnames and addresses may be committed | They are not secret; home-ops has them throughout ([decisions](../migration/decisions.md)) |
+| 2026-12-22 | The agent is nixpkgs' `services.openbao-agent`, not `services.vault-agent` with the `openbao` package | The same nixpkgs module (`vault-agent.nix`) with `openbao` as the default package and `bao agent` as the command; no package override needed |
+| 2026-12-22 | Each converted host keeps the AppRole home-ops made for it: AppRole `<host>`, policy `host-<host>` | One per host already, bound to the host's source address; a new `secret_id` is minted at install, so the Fedora host's credential is not carried over |
+| 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
 
 ## What runs where, and its NixOS replacement
 
@@ -66,7 +69,7 @@ options) and the images in home-ops `docker/<host>/`.
 | node-exporter | all | `services.prometheus.exporters.node` | |
 | smartctl-exporter | dns, tailscale-exit-01 | `services.prometheus.exporters.smartctl` | |
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
-| OpenBao agent | all | `services.vault-agent` with the `openbao` package | renders each service's secrets; replaces doco-cd's token sidecar |
+| OpenBao agent | every host with a secret | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
 | OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` | bootstrap is owner-run (below) |
 | `dns-sync.py`, `kea-sync.py` | dns | systemd services with `python3` | scripts move from home-ops |
 | rclone backup | dns-01 | systemd timer with `rclone` | |
@@ -143,11 +146,37 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Secrets
 
-- OpenBao stays the only place secrets live. Each host gets its own AppRole (one credential per host,
-  never shared). `services.vault-agent` authenticates with it and renders each service's files; the
-  service units start after the agent.
-- The AppRole role ID and secret ID are placed at install: nixos-anywhere `--extra-files` from a
-  tmpfs directory, as Ansible writes `/var/opt/doco-cd/openbao-approle` today. They never enter the
+- OpenBao stays the only place secrets live. Each host has its own AppRole (one credential per host,
+  never shared), the one home-ops made for its doco-cd agent (home-ops `scripts/openbao/roles/approle/<host>.json`,
+  applied by `scripts/openbao/apply.py`; README "Auth and policies"):
+
+  | Host | AppRole | Policy | Bound to (role's `secret_id_bound_cidrs`, `token_bound_cidrs`) |
+  |---|---|---|---|
+  | dns-01 | `dns-01` | `host-dns-01` | `10.1.20.23/32` |
+  | dns-02 | `dns-02` | `host-dns-02` | `10.1.20.25/32` |
+  | resolver-01 | `resolver-01` | `host-resolver-01` | `10.254.53.2/32` (its tunnel address) |
+  | resolver-02 | `resolver-02` | `host-resolver-02` | `10.254.53.6/32` |
+  | public-edge | `public-edge` | `host-public-edge` | `10.254.45.2/32` |
+  | fluxer | `fluxer` | `host-fluxer` | `10.254.46.2/32` |
+  | tailscale-exit-01 | none while it has no secret; it would be `tailscale-exit-01`, policy `host-tailscale-exit-01` | | |
+
+  Each policy reads `kv/hosts/<host>/*` plus the shared paths the host's stacks use. The agent's own policy cannot
+  list, create or change AppRoles or policies (home-ops `.agents/instructions/openbao.instructions.md`); the owner does.
+  The addresses are the ones measured from the doco-cd containers; check at each cutover that the NixOS host's
+  requests arrive from the same one (a login from another address answers `permission denied`).
+- `nixos/modules/openbao-agent.nix`, trait `openbaoAgent`: one `services.openbao-agent` instance, unit
+  `openbao-agent-host`, logs in to `https://bao.greyrock.io` with the AppRole and keeps the token in memory only.
+  A host lists its files in `mySystem.openbaoAgent.secrets.<name>`: a consul-template `template`, the `path`
+  (default `/run/secrets/<name>`), `owner`, `group`, `mode` (default `0400`) and the `units` that read it. The agent
+  renders to a root-only staging file and an exec hook installs it at `path` with its owner and mode, then
+  `systemctl try-restart`s the units, so a changed value reaches them within the render interval (5 minutes for
+  KV v2). Each file has a oneshot `openbao-secret-<name>` that waits until the file exists; the listed units require
+  it and start after it, so they never start before the first render.
+- The AppRole `role_id` and `secret_id` are the files `role_id` and `secret_id` in `/var/lib/openbao-agent/approle/`
+  (root, mode 0400), placed at install: nixos-anywhere `--extra-files` from a tmpfs directory, as Ansible writes
+  `/var/opt/doco-cd/openbao-approle` today. The owner mints a new `secret_id` for the host's AppRole for the install
+  and stores it with the `role_id` in `kv/admin/approle/<host>` (a new version); the Fedora host's `secret_id` is
+  destroyed (`bao write auth/approle/role/<host>/secret-id/destroy`) once the NixOS host is up. They never enter the
   repository.
 - The OpenBao unseal server on dns-01 reads the break-glass vault: that bootstrap stays a step the
   owner runs, documented with exact commands when dns-01 is converted. Until it is back, the NAS
@@ -182,6 +211,10 @@ Per host, copied off before the reinstall and restored before the host takes tra
   in a home-ops PR that also updates every doc naming them.
 - The Prometheus scrape targets, Gatus checks, NetBox records and DNS names of each host stay; check
   each one still answers after the cutover.
+- home-ops `scripts/openbao/host_policies.py` generates each `host-<host>` policy from `docker/<host>/.doco-cd.yaml`
+  and removes the policy of a host without one. Before a host's `docker/<host>` is removed, the policy's source has
+  to move (for example to a list of the paths the NixOS host's secrets read), or the next run deletes the policy
+  the converted host logs in with.
 
 ## How this work runs
 
@@ -195,16 +228,12 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 6: per-host AppRoles and the vault-agent module.** Write `nixos/modules/vault-agent.nix`, switched on by a host
-trait: `services.vault-agent` with the `openbao` package, AppRole auto-auth from a root-only role ID and secret ID file
-placed at install (never in the repository; design under "Secrets" above), and templates that render each service's
-files before its unit starts. First read home-ops `.agents/instructions/openbao.instructions.md` (what the agent's
-policy may create, and what the owner must) and how home-ops gives each doco-cd host its AppRole today
-(`ansible/`, `/var/opt/doco-cd/openbao-approle`), and name the seven server AppRoles and their policies the same way,
-one per host. Prove the module on a NixOS machine that exists, `todds-workstation.internal.greyrock.io`, with an AppRole
-minted for that test only and a test secret path, rendering a file whose hash matches the stored value; remove the test
-AppRole and path afterwards. Done when the module is merged, the test render is verified and the server AppRoles exist
-(or the owner has the exact commands to create them, if the agent's policy cannot).
+**Step 7: VPS checks.** For each VPS (`resolver-01.vps.greyrock.io`, `resolver-02.vps.greyrock.io`,
+`public-edge.vps.greyrock.io`, `fluxer.vps.greyrock.io`), read its memory, disk, partition table and boot mode (BIOS or
+UEFI, GRUB on MBR today) over SSH with tank's key, and compare the memory with what nixos-anywhere's kexec installer
+needs (from its upstream documentation). Write a disko layout for a BIOS and MBR disk in this flake (a module the VPS
+hosts will share, not yet used by any host) and evaluate it. Done when the readings and the installer's requirement are
+recorded here per VPS, the layout is merged, and the Status item is ticked; nothing is installed.
 
 ## Status
 
@@ -255,7 +284,18 @@ A box is ticked only when it was verified; the line says how.
   dexd-technitium xivlauncher-rb`, `built: /nix/store/q1k836cql17vf76ssvx2p85m84ldkg08-caddy-2.11.9` and `Uploading
   q1k836cql17vf76ssvx2p85m84ldkg08-caddy-2.11.9 (49.6MB)`; `https://niks3.greyrock.io/q1k836cql17vf76ssvx2p85m84ldkg08.narinfo`
   answers 200.
-- [ ] Per-host AppRoles in OpenBao, and the vault-agent module rendering a test secret.
+- [x] Per-host AppRoles in OpenBao, and the openbao-agent module rendering a test secret. 2026-12-22, #113: the
+  owner's `bao list auth/approle/role` lists `dns-01`, `dns-02`, `fluxer`, `public-edge`, `resolver-01`, `resolver-02`
+  (with `claude-code` and `nas`), the AppRoles the converted hosts keep (Secrets above; tailscale-exit-01 has none,
+  by decision). Test: the agent wrote a random value to `kv/test/openbao-agent-workstation` (version 1); the owner made
+  policy and AppRole `test-openbao-agent-workstation` (bound to `10.1.10.15/32`) and placed its `role_id` and
+  `secret_id` in `/var/lib/openbao-agent/approle/`; branch `testing-todds-workstation` (#113 plus the trait and one
+  secret owned by `todd`) was deployed by comin (`Operation test`, commit `c9c6650`). `journalctl -u openbao-agent-host`
+  logged `rendered "(dynamic)" => "/run/openbao-agent/staging/openbao-agent-test"` and the exec hook;
+  `/run/secrets/openbao-agent-test` is `todd:root 400`, its sha256 (`b981459a…`) equals that of the stored value, and
+  `openbao-secret-openbao-agent-test` is `active`. Afterwards the branch was deleted (comin keeps the testing
+  deployment until `main` moves; it returned with this PR's merge), the agent soft-deleted the path, and the owner
+  deleted the test AppRole, policy, the path's metadata and the files.
 - [ ] VPS checks: memory for the kexec installer, disko layout for BIOS and MBR.
 - [ ] office-gw forward rule from each VPS tunnel to niks3, and the internal name resolving on the VPSs.
 

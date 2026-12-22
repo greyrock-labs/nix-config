@@ -19,6 +19,7 @@
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
       comin = lib.mkEnableOption "comin: pulling main of the repository and switching to it (never reboots)";
+      openbaoAgent = lib.mkEnableOption "the OpenBao agent: rendering this host's secrets with its own AppRole";
       sshServer = lib.mkEnableOption "key-only SSH logins for the primary user";
       wakeOnLan = lib.mkEnableOption "waking from a magic packet on the wired network";
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";

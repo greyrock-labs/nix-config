@@ -141,7 +141,7 @@ like). None of these consumers is known to depend on it; the checks in step 5 co
   on the boot NVMe and importing them.
 - **Install:** on the boot NVMe only (disko must name it by its stable device id); the data disks are
   not touched. The owner boots the NixOS installer from USB.
-- **Order:** after the other hosts, so comin, the vault-agent module, the dexd package and the CI host
+- **Order:** after the other hosts, so comin, the openbao-agent module, the dexd package and the CI host
   builds are proven first.
 
 ## Status
