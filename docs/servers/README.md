@@ -20,9 +20,9 @@ Last updated: 2026-12-22.
 
 | Host | Hardware | Role | Install |
 |---|---|---|---|
-| tailscale-exit-01 | Supermicro A2SDi-4C-HLN4F, VLAN 20 | Tailscale subnet router and exit node | NixOS installer USB |
-| dns-01 | NUC13ANHi5, VLAN 20 | Technitium, Kea DHCP (HA pair), dns/kea sync, OpenBao unseal, netboot | NixOS installer USB |
-| dns-02 | NUC13ANHi5, VLAN 20 | Same as dns-01, without netboot, the rclone backup and the OpenBao unseal | NixOS installer USB |
+| tailscale-exit-01 | Supermicro A2SDi-4C-HLN4F, VLAN 20 | Tailscale subnet router and exit node | nixos-anywhere, in place |
+| dns-01 | NUC13ANHi5, VLAN 20 | Technitium, Kea DHCP (HA pair), dns/kea sync, OpenBao unseal, netboot | nixos-anywhere, in place |
+| dns-02 | NUC13ANHi5, VLAN 20 | Same as dns-01, without netboot, the rclone backup and the OpenBao unseal | nixos-anywhere, in place |
 | resolver-01 | RackNerd VPS (New York) | Upstream DNS resolver over `wg-home` | nixos-anywhere, in place |
 | resolver-02 | RackNerd VPS (Chicago) | Upstream DNS resolver over `wg-home` | nixos-anywhere, in place |
 | public-edge | RackNerd VPS | Public edge for `*.greyrock.io` and `*.cadshosting.com` (Caddy layer 4) | nixos-anywhere, in place |
@@ -45,7 +45,7 @@ Each host's current setup is documented in home-ops: `docker/<host>/README.md` (
 | 2026-12-21 | TrueNAS goes too: the NAS becomes a NixOS host, planned separately ([nas](nas.md)) | Owner |
 | 2026-12-21 | The NAS's S3 service becomes Garage, managed with garage-ui; MinIO is ruled out | Owner |
 | 2026-12-21 | netboot.xyz is only the EFI file over TFTP; the menus come from boot.netboot.xyz | Running the full netboot.xyz locally is not wanted |
-| 2026-12-21 | Local hosts install from the NixOS installer; VPSs are replaced in place without booting an ISO | Owner's requirement for the VPSs; nixos-anywhere kexecs an installer from the running system |
+| 2026-12-22 | Every host, local or VPS, is installed in place with nixos-anywhere from its running Fedora system; the NixOS netboot installer over PXE is only the fallback | Owner. nixos-anywhere kexecs an installer from the running system: no console, USB stick or PXE menu, and `--extra-files` places carried-over state before the first boot. dns-01 serves the PXE boot file, so it could not PXE-boot itself, and the NUCs have no BMC. All seven allow kexec (Installing, below) |
 | 2026-12-21 | Internal hostnames and addresses may be committed | They are not secret; home-ops has them throughout ([decisions](../migration/decisions.md)) |
 | 2026-12-22 | The agent is nixpkgs' `services.openbao-agent`, not `services.vault-agent` with the `openbao` package | The same nixpkgs module (`vault-agent.nix`) with `openbao` as the default package and `bao agent` as the command; no package override needed |
 | 2026-12-22 | Each converted host keeps the AppRole home-ops made for it: AppRole `<host>`, policy `host-<host>` | One per host already, bound to the host's source address; a new `secret_id` is minted at install, so the Fedora host's credential is not carried over |
@@ -192,11 +192,21 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Installing
 
-- Local hosts (tailscale-exit-01, dns-01, dns-02): the owner boots the NixOS installer from USB; the
-  install follows [install](../migration/install.md) with each host's disko layout.
-- VPSs: nixos-anywhere from a workstation against the running Fedora IoT host. It kexecs into an
-  installer in memory, partitions with disko and installs the host's configuration; no ISO is booted.
-  RackNerd has no DHCP, so the static address is in the host configuration before the first boot.
+- Every host: nixos-anywhere from the owner's desktop against the running Fedora host (`todd`, passwordless sudo). It
+  kexecs into an installer in memory, partitions with disko and installs the host's configuration; no ISO, USB stick or
+  PXE boot. RackNerd has no DHCP, so a VPS's static address is in its host configuration before the first boot.
+- The kexec installer (nix-community/nixos-images `nix/kexec-installer`, read 2026-12-22: `kexec-run.sh`,
+  `restore_routes.py`, `restore-remote-access.nix`) saves `ip --json addr` and the routes before the kexec and writes a
+  systemd-networkd unit per interface, matched by MAC, with `DHCP = yes`. Static addresses and routes are written back
+  as they were; an address the system got by DHCP is only passed as a hint, so the installer asks Kea again with its
+  own client identifier. It copies the host keys and the public keys of root's and the sudo user's `authorized_keys`,
+  so the installer answers `root@` with the same host key and the owner's key.
+- kexec is allowed on the local hosts too: read 2026-12-22 over SSH as tank, `tailscale-exit-01`, `dns-01` and `dns-02`
+  all have `kexec_load_disabled` 0, lockdown `[none]`, Secure Boot disabled (`mokutil --sb-state`) and 64 GB of
+  memory. dns-01 and dns-02 have static addresses (written back by the installer); tailscale-exit-01 uses DHCP.
+- Fallback when the kexec installer cannot be reached: the NixOS netboot installer over PXE
+  ([install](../migration/install.md)); nixos-anywhere also installs onto it (it sees `VARIANT_ID=installer` and skips
+  the kexec).
 - VPS disk: `nixos/modules/disk-bios.nix` (`mySystem.disk.bios.enable`; `device`, default `/dev/vda`;
   `swapSize`, default `4G`): GRUB on GPT with a 1 MiB BIOS boot partition (EF02) first, a swap partition beside zram,
   and one ext4 volume for `/` (label `nixos`, `/boot` on it). disko points `boot.loader.grub.devices` at the disk. No
@@ -248,21 +258,93 @@ Evaluated: `scripts/flake-check.sh` checks it with the other configurations; the
 NetworkManager off, networkd and resolved on, `net.ipv4.conf.all.forwarding` and `net.ipv6.conf.all.forwarding` true,
 UDP 41641 and TCP 22 open, the exporter and comin rules for the three scrapers, no home-manager users and the LTS kernel.
 
-What the install still needs (step 10):
+#### Install (step 10)
 
-- The disk is known (by-id path above); check its serial in the installer before disko runs ([install](../migration/install.md#what-gets-written)).
-- Tailscale state: stop the `tailscale` container (or the whole host) first so the node is not running twice, copy
-  `tailscaled.state` off as the home-ops README's Reinstall step 1 does (to dns-02, checksums compared), and after
-  `nixos-install` place it at `/mnt/var/lib/tailscale/tailscaled.state` (root, 0600) before the first boot, so
-  tailscaled starts as the existing node. Never log it in again: a new login is a new node, whose routes and exit node
-  need approval.
-- `ssh-keygen -R tailscale-exit-01.internal.greyrock.io` after the install (a new host key).
-- After the first boot: `tailscale status` shows the node at its old address (`100.96.213.69`), `tailscale debug prefs`
-  the advertised routes, `journalctl -u tailscaled` the netfilter mode it chose (the container forced nftables; NixOS
-  leaves it to tailscaled), and a remote device reaches a home address and uses the exit node. Prometheus
-  `up{instance=~"tailscale-exit-01.*"}` is 1 for node-exporter, smartctl-exporter and comin; smartctl-exporter reads the
-  NVMe (its `smartctl_device` metric names `nvme0`).
-- home-ops: the Prometheus `comin` scrape config lists only the desktops; add `tailscale-exit-01.internal.greyrock.io:4243`.
+The owner runs every block from the desktop, in fish. Kea holds `10.1.20.20` for the client identifier that asked
+last, so a new system asking with a different one gets a pool address. The lease is therefore deleted on both Kea
+servers before the kexec and again before the first boot, as home-ops `docker/tailscale-exit-01/README.md` (Reinstall
+step 5) did. The lease commands go through `kea-sync`, which already talks to Kea's control socket. The outage lasts
+from the first `systemctl stop` in step 1 until the first boot.
+
+1. Check the disk, stop Docker (this stops `tailscale` and doco-cd, so nothing restarts the node and the state stays as
+   copied), copy the state to dns-02 and into a tmpfs directory for `--extra-files`, and compare the three checksums:
+
+   ```fish
+   command ssh tailscale-exit-01.internal.greyrock.io 'lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE; ls -l /dev/disk/by-id/ | grep 24101J810574'
+   command ssh tailscale-exit-01.internal.greyrock.io 'sudo systemctl stop docker.socket docker.service'
+   command ssh tailscale-exit-01.internal.greyrock.io 'sudo cat /var/lib/docker/volumes/02-tailscale_state/_data/tailscaled.state' | command ssh dns-02.internal.greyrock.io 'sudo install -m 0600 /dev/stdin /root/tailscaled.state'
+   set D $XDG_RUNTIME_DIR/tailscale-exit-01-files
+   install -d -m 755 $D $D/var $D/var/lib; install -d -m 700 $D/var/lib/tailscale
+   command ssh dns-02.internal.greyrock.io 'sudo cat /root/tailscaled.state' | install -m 600 /dev/stdin $D/var/lib/tailscale/tailscaled.state
+   command ssh tailscale-exit-01.internal.greyrock.io 'sudo sha256sum /var/lib/docker/volumes/02-tailscale_state/_data/tailscaled.state'
+   command ssh dns-02.internal.greyrock.io 'sudo sha256sum /root/tailscaled.state'
+   sha256sum $D/var/lib/tailscale/tailscaled.state
+   ```
+
+   It must be the only disk: 931.5G, WD_BLACK SN770 1TB, serial `24101J810574`. Go on only if the checksums match. The
+   directories are 755 because `--extra-files` copies their modes onto the new root.
+
+2. Delete the lease for `10.1.20.20` on both Kea servers (the function stays defined for step 4):
+
+   ```fish
+   function kea --argument-names host cmd
+       echo 'import socket,json,sys
+   s=socket.socket(socket.AF_UNIX)
+   s.connect("/run/kea/kea4-ctrl-socket")
+   s.sendall(json.dumps({"command":sys.argv[1],"arguments":{"ip-address":"10.1.20.20"}}).encode())
+   print(b"".join(iter(lambda:s.recv(4096),b"")).decode())' | command ssh $host.internal.greyrock.io sudo docker exec -i kea-sync python3 - $cmd
+   end
+   kea dns-01 lease4-del; kea dns-02 lease4-del
+   ```
+
+3. Install, without the reboot (this wipes the disk):
+
+   ```fish
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#tailscale-exit-01 --target-host todd@tailscale-exit-01.internal.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
+   ```
+
+   If it cannot reach the host after the kexec, the installer took a pool address. `kea dns-01 lease4-get` shows who
+   holds `10.1.20.20`. Find the installer's address at the BMC console (`kvm-tailscale-exit-01`, `ip -br a`) and run
+   the same command with `--target-host root@<address> --phases disko,install`.
+
+4. Check the state and the boot order, set a console password for `todd` (SSH stays key-only), delete the installer's
+   lease and boot the system:
+
+   ```fish
+   function inst; command ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@tailscale-exit-01.internal.greyrock.io $argv; end
+   inst 'sha256sum /mnt/var/lib/tailscale/tailscaled.state; ls -ld /mnt /mnt/var/lib/tailscale; efibootmgr'
+   inst -t "nixos-enter --root /mnt -c 'passwd todd'"
+   kea dns-01 lease4-get; kea dns-02 lease4-get
+   kea dns-01 lease4-del; kea dns-02 lease4-del
+   inst 'umount -R /mnt; reboot'
+   ```
+
+   The checksum must match step 1, `/mnt` must be `drwxr-xr-x` and `/mnt/var/lib/tailscale` `drwx------`, and
+   `Linux Boot Manager` must be first in `BootOrder`.
+
+5. After the first boot (the host key is new):
+
+   ```fish
+   ssh-keygen -R tailscale-exit-01.internal.greyrock.io
+   command ssh tailscale-exit-01.internal.greyrock.io 'ip -br -4 a show eno1; sudo tailscale status --self --peers=false; sudo tailscale debug prefs | grep -A12 AdvertiseRoutes; sudo journalctl -u tailscaled -b | grep -i -m3 netfilter; systemctl is-active tailscaled tailscaled-set comin prometheus-node-exporter prometheus-smartctl-exporter'
+   ```
+
+   Expected: `eno1` has `10.1.20.20`, the node is at its old address (`100.96.213.69`), the seven routes and the exit
+   node are advertised, and all five units are `active`. The journal shows the netfilter mode tailscaled chose (the
+   container forced nftables; NixOS leaves the choice to tailscaled). Then, from a phone off Wi-Fi: a home address
+   answers, and with the exit node set to tailscale-exit-01 the public address is home's. Never log the node in again:
+   a new login makes a new node, whose routes and exit node need approval. Then remove the copies:
+
+   ```fish
+   command ssh dns-02.internal.greyrock.io 'sudo rm /root/tailscaled.state'
+   rm -r $XDG_RUNTIME_DIR/tailscale-exit-01-files
+   ```
+
+6. The agent merges home-ops #1857, which adds `tailscale-exit-01.internal.greyrock.io:4243` to the `comin` scrape
+   config. It is held until the host is up, because nothing listens on 4243 before then. Then it checks Prometheus:
+   `up{instance=~"tailscale-exit-01.*"}` is 1 for node-exporter, smartctl-exporter and comin, `smartctl_device` names
+   `nvme0`, and `comin_deployment_info` shows `main` deployed. `TargetDown` is counted per job, so the existing `comin`
+   silence covers this host too; if the host goes down, it still alerts through its node-exporter target.
 
 ### State to carry over
 
@@ -303,14 +385,10 @@ One step per session, to keep each session small:
 ## Next step
 
 **Step 10: install tailscale-exit-01.** Its configuration is in `nixos/hosts/tailscale-exit-01/` (step 9); what the
-install needs is under [tailscale-exit-01](#tailscale-exit-01). Write the owner's commands (fish, one code block per
-step; the owner runs everything that needs `sudo`, the USB stick or the disk) for: copying `tailscaled.state` off to
-dns-02 with checksums, booting the NixOS installer on the board (USB or PXE through the BMC console), the disk check
-and disko with `nixos/hosts/tailscale-exit-01/disko.nix`, `nixos-install --flake …#tailscale-exit-01`, placing the
-state at `/mnt/var/lib/tailscale/tailscaled.state` before the first boot, and the checks after it (listed there). Add
-`tailscale-exit-01.internal.greyrock.io:4243` to home-ops `scrapeconfigs/comin.yaml` in a home-ops PR. The install
-wipes the disk and takes the exit node and the home routes away until the host is back: state the exact plan and wait
-for the owner's go before anything live. Done when the node is back with its old tailnet address and routes, a remote
+install runs with nixos-anywhere from the running Fedora host; the owner's commands are under
+[Install (step 10)](#install-step-10). home-ops #1857 (the `comin` scrape target) is open and is merged once the host is
+up. The owner has not given the go yet: the install wipes the disk and takes the exit node and the home routes away
+until the host is back, so show the plan and wait for the go before anything live. Done when the node is back with its old tailnet address and routes, a remote
 device uses it, and node-exporter, smartctl-exporter and comin are scraped; removing home-ops
 `docker/tailscale-exit-01` and `ansible/tailscale-exit-01` is the step after.
 
