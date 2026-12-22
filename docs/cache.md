@@ -5,7 +5,8 @@ from it before building anything themselves.
 
 ## What it is
 
-- Server: niks3 in the home cluster, `https://niks3.greyrock.io` (internal network only). Objects
+- Server: niks3 in the home cluster, `https://niks3.greyrock.io` (internal network only; the VPSs
+  reach it over their WireGuard tunnels, [servers](servers/README.md#builds-and-the-binary-cache)). Objects
   live in an S3 bucket on the NAS; the server signs them with the key `nix-cache-1`.
 - Public key (not secret): `nix-cache-1:m/5YtOVRteRxabEaud00zjL6Te1XC3NoQI1Gl0Ke1iI=`.
 - Reading needs no credentials. Pushing needs a token with the `write` scope.

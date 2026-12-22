@@ -119,11 +119,16 @@ Fedora greenboot health check are host configuration, written as modules.
 - Everything from nixpkgs comes from cache.nixos.org, which the VPSs reach over the internet like any
   NixOS host. Only what this flake builds itself (dexd-technitium, Caddy with layer4, the system
   closures) is in niks3, which is reachable from the internal network only ([cache](../cache.md)). The
-  VPSs reach it over their WireGuard tunnels to `office-gw`, which forward only named destinations
-  today (home-ops `docs/network/tools/gen_office_gw.py`): each tunnel needs a forward rule to the
-  internal gateway on 443, made through the generator and NetBox, and `niks3.greyrock.io` must
-  resolve to the internal address on those hosts. comin itself does not need the tunnel:
-  `git.greyrock.io` is public.
+  VPSs reach it over their WireGuard tunnels to `office-gw`, which forward only named destinations:
+  office-gw accepts new TCP 443 to envoy-internal (`10.1.25.42`, where `niks3.greyrock.io` is served) from
+  `wg-resolver-01`, `wg-resolver-02`, `wg-public-edge` and `wg-fluxer` (rules `… to niks3 on envoy-internal`,
+  each above its tunnel's drop rule; home-ops `docs/network/router-baseline.md` and
+  `docs/network/tools/gen_office_gw.py`; NetBox models no firewall rules). The Fedora hosts were not changed,
+  so each VPS's NixOS host configuration must add `10.1.25.42/32` to its tunnel peer's allowed IPs (public-edge's
+  tunnel installs no routes, `Table = off`, so it needs the route too, `src 10.254.45.2`) and map the name:
+  `networking.hosts."10.1.25.42" = [ "niks3.greyrock.io" ]`, since the record is only in the internal zone and the
+  VPSs resolve with Quad9. The rule opens all of envoy-internal on 443 to the VPSs, not only niks3: Envoy routes by
+  name. comin itself does not need the tunnel: `git.greyrock.io` is public.
   Evaluating the flake on a small VPS also needs memory: measure it on the first VPS.
 - comin has no mode that skips local evaluation yet (upstream pull request
   [#207](https://github.com/nlewo/comin/pull/207), unmerged when read).
@@ -256,12 +261,13 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 8: niks3 from the VPSs.** Each VPS reaches the binary cache over its WireGuard tunnel to `office-gw`: add a
-forward rule from each tunnel (resolver-01, resolver-02, public-edge, fluxer) to the internal gateway on 443 through
-home-ops `docs/network/tools/gen_office_gw.py` and NetBox, and make `niks3.greyrock.io` resolve to the internal
-address on those hosts (Builds and the binary cache, above). Done when, from each VPS, `curl
-https://niks3.greyrock.io/nix-cache-info` answers 200 over the tunnel, recorded here, and the Status item is ticked.
-Any office-gw change is a live change: state it and wait for the owner's go before applying it.
+**Step 9: tailscale-exit-01's configuration.** Add `nixos/hosts/tailscale-exit-01/` (Supermicro A2SDi-4C-HLN4F on
+VLAN 20): hardware, disko layout, static address and the features it needs (Tailscale subnet router and exit node,
+node-exporter, smartctl-exporter, comin, sshd and the firewall), written from home-ops `ansible/tailscale-exit-01/`
+and `docker/tailscale-exit-01/`, with any new module under `nixos/modules/`. Done when `scripts/flake-check.sh`
+passes, the `Flake check` job builds and pushes its closure (it is in `nixosConfigurations`, so CI picks it up),
+and the docs say what the install still needs (the disk's real device path, the Tailscale state to carry over).
+Nothing is installed in this step.
 
 ## Status
 
@@ -333,7 +339,18 @@ A box is ticked only when it was verified; the line says how.
   `disk-main-swap` plus zram, and disko's create script runs `sgdisk --clear "/dev/vda"`, then `--new=1:0:+1M
   --typecode=1:EF02`, `--new=2:0:+4G --typecode=2:8200` and the root partition. Both desktops' system derivations are
   unchanged (same `drvPath` before and after). Nothing was installed.
-- [ ] office-gw forward rule from each VPS tunnel to niks3, and the internal name resolving on the VPSs.
+- [x] office-gw forward rule from each VPS tunnel to niks3, and the internal name resolving on the VPSs. 2026-12-22,
+  home-ops #1855: the owner approved the four rules; added over SSH (`/ip firewall filter add … place-before=[find
+  where comment="<the tunnel's drop rule>"]`) and listed directly above `upstream dns: drop new from wg-resolver-01`,
+  `… wg-resolver-02`, `public edge: drop everything else` and `fluxer: drop new from wg-fluxer`. Before, from each
+  VPS, `getent hosts niks3.greyrock.io` returned nothing and `ip route get 10.1.25.42` left through `ens3`. Test, on
+  each VPS over SSH with tank's key: `10.1.25.42/32` added to the tunnel peer at runtime (`wg set … allowed-ips`)
+  with a route through the tunnel, then `curl --resolve niks3.greyrock.io:443:10.1.25.42
+  https://niks3.greyrock.io/nix-cache-info` answered `HTTP 200 from 10.1.25.42` with `StoreDir: /nix/store` on
+  `resolver-01.vps.greyrock.io` (0.17 s), `resolver-02.vps.greyrock.io` (0.16 s), `public-edge.vps.greyrock.io`
+  (0.28 s) and `fluxer.vps.greyrock.io` (0.23 s); each rule's counter showed 1 packet. The test was undone (each
+  peer's allowed IPs and `ip route get 10.1.25.42` back as before), so the name and route are made by the NixOS host
+  configurations (Builds and the binary cache, above), not on the Fedora hosts.
 
 ### Hosts, in order
 
