@@ -197,9 +197,9 @@ Fedora greenboot health check are host configuration, written as modules.
   saves the existing accessors (`bao list -format=json auth/approle/role/<host>/secret-id`), and afterwards destroys
   each with `bao write auth/approle/role/<host>/secret-id-accessor/destroy secret_id_accessor=<accessor>`
   ([Install (step 13)](#install-step-13), steps 1 and 6, has the commands). They never enter the repository.
-- The OpenBao unseal server on dns-01 reads the break-glass vault: that bootstrap stays a step the
-  owner runs, documented with exact commands when dns-01 is converted. Until it is back, the NAS
-  OpenBao cannot unseal itself after a restart, so dns-01 is converted while the NAS stays up.
+- The OpenBao unseal server on dns-01 reads the break-glass vault: its three files come from the owner's 1Password,
+  a step the owner runs ([Install (step 23)](#install-step-23), step 1). Until it is back, the NAS OpenBao cannot
+  unseal itself after a restart, so dns-01 is converted while the NAS stays up.
 
 ### Installing
 
@@ -1112,7 +1112,7 @@ go with it):
 
 The same issuer, name and user are each path's custom metadata (`issuer`, `name`, `used_by`).
 
-What the install (step 23) needs besides dns-02's ([Install (step 19)](#install-step-19)):
+What the install (step 24, runbook [Install (step 23)](#install-step-23)) needs besides dns-02's ([Install (step 19)](#install-step-19)):
 
 - State: `02-technitium_config` (1.0G, mostly the query logs; to `/var/lib/private/technitium-dns-server/`),
   `05-kea_leases` and `05-kea_config` (to `/var/lib/private/kea/`), and `openbao-unseal_data` (424K, the Raft data;
@@ -1121,21 +1121,362 @@ What the install (step 23) needs besides dns-02's ([Install (step 19)](#install-
   the anonymous volume `c4372e68…`.
 - The OpenBao unlocker's three files, from the owner's 1Password (vault `OpenBao`, which no agent reads), never from
   OpenBao: the owner writes them into the `--extra-files` tree on tmpfs at `var/lib/openbao-unseal/` (root, 0400,
-  directory 0700), in one `op` call chain, then compares them by hash with the Fedora host's
-  (`sudo sha256sum /var/opt/openbao-unseal/*`; `static.key` must stay 64 bytes, no newline added):
+  directory 0700), in one `op` call chain, then they are compared by hash with the Fedora host's
+  (`/var/opt/openbao-unseal/static.key`, `tls.crt`, `tls.key`, named one by one: `todd` cannot read the directory, so
+  a `*` there is not expanded; `static.key` must stay 64 bytes, no newline added; [Install (step 23)](#install-step-23),
+  step 1):
 
   ```fish
-  set -l u $XDG_RUNTIME_DIR/dns-01-extra/var/lib/openbao-unseal; install -d -m 700 $u; and op document get 'Unlocker dns-01 - static key' --vault OpenBao --out-file $u/static.key; and op document get 'Unlocker dns-01 - TLS certificate' --vault OpenBao --out-file $u/tls.crt; and op document get 'Unlocker dns-01 - TLS key' --vault OpenBao --out-file $u/tls.key; and chmod 400 $u/*; and sha256sum $u/*
+  set -l u $XDG_RUNTIME_DIR/dns-01-files/var/lib/openbao-unseal; install -d -m 700 $u; and op document get 'Unlocker dns-01 - static key' --vault OpenBao --out-file $u/static.key; and op document get 'Unlocker dns-01 - TLS certificate' --vault OpenBao --out-file $u/tls.crt; and op document get 'Unlocker dns-01 - TLS key' --vault OpenBao --out-file $u/tls.key; and chmod 400 $u/*; and sha256sum $u/*
   ```
 
 - During the outage the NAS OpenBao keeps running unsealed; it only needs the unlocker after a restart of its own, so
-  the NAS must not restart until dns-01's `openbao` answers `Sealed false`. nixpkgs' OpenBao is one patch release
-  older than the container's: check the newer release's changelog for a storage change before the install
-  (unverified).
+  the NAS must not restart until dns-01's `openbao` answers `Sealed false`. nixpkgs' OpenBao (2.7.3 in the locked
+  nixpkgs, `nix eval` of `pkgs.openbao.version`) is one patch release older than the container's (2.7.4, the
+  unlocker's own `sys/seal-status`), so the install downgrades it. The 2.7.4 changelog (OpenBao `CHANGELOG.md`, "2.7.4,
+  December 17, 2026", read 2026-12-22) lists no storage, Raft or seal format change: its SECURITY items are request
+  and policy path canonicalisation (`allowed_parameters`, policy names), limits on cached authorisation requests,
+  policy merges with Control Groups, a root-namespace Shamir key overwrite during namespace root key rotation, MySQL
+  `allowAllFiles` and `sys/pprof` `debug=2`; its BUG FIXES are the file audit device after reopening, HA leader
+  discovery on standbys, child-namespace unseal ("invalid storage prefixing", namespaces the unlocker does not use),
+  a `generate-root` panic and OIDC redirects in the UI. 2.7.3 therefore reads the 2.7.4 Raft data unchanged; what the
+  downgrade loses is those security fixes, on an API only the NAS can reach (firewall). nixpkgs `master` already has
+  2.7.4 (`pkgs/by-name/op/openbao/package.nix`, read 2026-12-22; `nixos-unstable` still 2.7.3), so Renovate's lock
+  file maintenance brings it back.
 - dns-02 serves DNS and DHCP alone meanwhile (it is the Kea standby and the Technitium secondary), and PXE clients get
-  no boot file. Technitium's reverse-proxy setting needs `10.1.20.23` for the console to see real clients, as on dns-02.
+  no boot file. dns-01's Technitium already trusts `X-Forwarded-For` from `10.1.20.23` (`settings/get`:
+  `webServiceReverseProxyAddresses` `["10.1.20.23"]`, console on `[::]`, read 2026-12-22), so Caddy's clients show
+  as themselves; dns-02's still lists `172.16.0.0/12`, so its console sees Caddy (`10.1.20.25`) as the client.
 - home-ops at the install: dns-01's names (`dns-01`, `dns-01-dns-sync`, `dns-01-kea-sync`) move from dexd to the
   DNSEndpoint `dns-hosts`, and `dns-01-netboot` goes; the `comin` scrape target `dns-01.internal.greyrock.io:4243`.
+  `dns-01.greyrock.io` is the address the cluster's Technitium external-dns writes to (`TECHNITIUM_URL`, failover
+  `dns-02.greyrock.io`), so the move cannot delete it first and let external-dns add it, as for dns-02: external-dns
+  would have nothing to write to. The runbook adopts the records instead: external-dns's ownership TXT record is
+  added beside each A record and dexd's removed, with dexd stopped (step 4).
+
+#### Install (step 23)
+
+[Install (step 19)](#install-step-19) with dns-01's values (`10.1.20.23`, Kea `10.1.20.29`, the disk
+`/dev/disk/by-id/ata-INTEL_SSDSC2BB800G4_PHWL4343005F800RGN`, the JetKVM `kvm-dns-01`), Caddy from the start with its
+own account (no `acme.json` is carried), and what only dns-01 has: dexd's names adopted by external-dns, the OpenBao
+unlocker's Raft data and its three files from the owner's 1Password, dns-sync, netboot and the Technitium backup.
+Every block runs from a desktop, in fish, where `nix` is installed; the agent runs them at the owner's go with tank's
+key, except the `op` command in step 1 and the NAS command in step 10, which the owner runs. `on`, `tech` and the
+Fedora/NixOS split of `kea-command.py` are as in step 19.
+
+The outage, from the `systemctl stop docker` in step 5 until dns-01's services answer after the first boot (dns-02's
+took 4 min 5 s, 14:46:15 to 14:50:20; dns-01's tar is four times larger):
+
+- DNS: dns-02 alone. Every Kea scope but `192.168.24.0/24` lists `10.1.20.23` first, so clients wait for it to time out
+  and ask `10.1.20.25`. office-gw's capture rules (`dns: force lan|guest|cameras to dns-01`, home-ops
+  `docs/network/router-baseline.md`) send every query from `LAN`, guest and cameras that is not addressed to either
+  dns server to `10.1.20.23`, so a client with a hard-coded resolver has no DNS for the outage; VLAN 20 is not
+  captured. dns-02's Technitium (the secondary) answers from its copies of every zone and shows dns-01 as
+  Unreachable. The cluster's Technitium external-dns cannot write (dns-02 holds only secondary zones): make no change
+  to a DNSEndpoint, HTTPRoute or Service meanwhile.
+- DHCP: dns-02's Kea is the hot-standby standby; it takes over every scope once it sees its partner gone (state
+  `partner-down`), and dns-01's Kea syncs from it after the boot and returns to `hot-standby` as primary. The relays
+  also send to `10.1.20.29`; nothing answers there meanwhile. Make no IP address change in NetBox: the
+  `kea-sync dns-01` and `dns-sync dns-01` webhooks (`https://dns-01-kea-sync.greyrock.io/hook`,
+  `https://dns-01-dns-sync.greyrock.io/hook`) fail, and dns-sync runs only on dns-01.
+- PXE: no boot file (`next-server` `10.1.20.23`); UEFI HTTP boot from `boot.netboot.xyz` is unaffected.
+- OpenBao: the NAS OpenBao stays unsealed (it stayed so through a reboot of dns-01, home-ops `docker/nas/README.md`),
+  but it cannot unseal after a restart of its own until the unlocker is back: the NAS must not restart, and nothing
+  may restart its OpenBao container, until step 10 shows the unlocker `sealed false`.
+- Alerts that fire meanwhile (no silences): `TargetDown` for dns-01's exporters, `OpenBaoDown` for the unlocker
+  (`job="openbao"`, `openbao="unlocker"`), blackbox's DNS probes of `10.1.20.23:53`.
+
+Read 2026-12-22, before the install, as tank, changing nothing: the system on `main` (`9d16e59`) is
+`85jm1f54sq48c5zzb8dc5mkzkil8ka36-nixos-system-dns-01-…` (`nix eval` of `toplevel.outPath`), in niks3
+(`https://niks3.greyrock.io/85jm1f54sq48c5zzb8dc5mkzkil8ka36.narinfo` 200); one disk, `sda` 745.2G (INTEL
+SSDSC2BB800G4, serial `PHWL4343005F800RGN`); the volumes (`du -sh`): `02-technitium_config` 1.0G (`apps` 997M, the
+query logs; `stats` 25M; `cache.bin` 3.1M; `zones` 88K), `05-kea_leases` 16K (`kea-leases4.csv`, `kea-leases4.csv.2`),
+`05-kea_config` 36K (`kea-dhcp4.conf`), `openbao-unseal_data` 424K (`vault.db` and `raft/raft.db`; the container mounts
+it at `/openbao/file`, its Raft `path`, so its contents are the NixOS Raft directory as they are), and, not carried,
+`01-traefik_acme` 16K, `08-netbootxyz_config` 35M, `08-netbootxyz_assets` 0, `05-kea_control`, `doco-cd_data` 116M,
+`c4372e68…` 20K. `/var/opt/openbao-unseal` holds `static.key` (64 bytes), `tls.crt` (652) and `tls.key` (241), uid
+100, 0400. `scripts/kea-command.py ha-heartbeat` gives `hot-standby` on dns-01 (scope `dns-01`) and dns-02 (no scope)
+at 20:37:50Z; dns-01's `admin/cluster/state` shows `dns-02.dns.internal.greyrock.io Secondary Connected` (lastSeen
+20:37:53Z) and dns-02's shows `dns-01.dns.internal.greyrock.io Primary Connected`; the unlocker's
+`sys/seal-status` (from dns-01) is `sealed false`, type `static`, `2.7.4`, `raft`; the NAS OpenBao's is `sealed false`,
+type `transit`. dns-01's API tokens (`admin/sessions/list`): `dexd-nas`, `dexd-dns-01` (user `dexd`), `dns-sync`,
+`technitium-backup` (user `backup`). Every dexd record (`dns-01`, `dns-01-dns-sync`, `dns-01-kea-sync`,
+`dns-01-netboot`) is A `10.1.20.23` with TXT `a-<name>` `heritage=dexd-technitium,…/owner=dexd-dns-01,…`; dns-02's
+names carry external-dns's TXT `k8s.main.a-<name>` with `"heritage=external-dns,external-dns/owner=main,
+external-dns/resource=crd/network/dns-hosts"` (the quotes are part of the text). dexd v2.0.1 deletes nothing when it
+stops (`cmd/dexd-technitium/main.go`: SIGTERM ends the controller loop), but it reconciles on Docker events, so step 4
+stops it by name before anything else stops. `https://dns-01.greyrock.io/` serves Traefik's `CN=*.greyrock.io`
+(Google Trust Services, expires `Mar 12 17:32:07 2027 GMT`); Caddy gets its own.
+
+1. Owner: note the Fedora host's `secret_id` accessors (destroyed in step 14), mint a new `secret_id` for AppRole
+   `dns-01`, store both IDs in `kv/admin/approle/dns-01` (a new version), and put them in the `--extra-files` tree:
+
+   ```fish
+   set -x BAO_ADDR https://bao.greyrock.io
+   set D $XDG_RUNTIME_DIR/dns-01-files
+   set A $D/var/lib/openbao-agent/approle
+   install -d -m 755 $D $D/var $D/var/lib; install -d -m 700 $D/var/lib/openbao-agent $A
+   bao list -format=json auth/approle/role/dns-01/secret-id > $XDG_RUNTIME_DIR/dns-01-old-accessors.json
+   bao read -field=role_id auth/approle/role/dns-01/role-id > $A/role_id
+   bao write -f -field=secret_id auth/approle/role/dns-01/secret-id > $A/secret_id
+   chmod 400 $A/role_id $A/secret_id
+   jq -n --rawfile r $A/role_id --rawfile s $A/secret_id '{role_id: ($r | rtrimstr("\n")), secret_id: ($s | rtrimstr("\n"))}' | bao kv put -mount=kv admin/approle/dns-01 - >/dev/null
+   jq length $XDG_RUNTIME_DIR/dns-01-old-accessors.json; wc -c $A/role_id $A/secret_id
+   ```
+
+   The accessor count is at least 1 and neither file is empty. Then the owner writes the unlocker's three files from
+   1Password with the `op` command under [dns-01](#dns-01) (it writes into `$D/var/lib/openbao-unseal`). The agent
+   defines `on` and `tech` (step 19, step 1, with `dns-01` for the host) and compares them with the Fedora host's:
+
+   ```fish
+   set U $D/var/lib/openbao-unseal
+   diff (on dns-01 sudo sha256sum /var/opt/openbao-unseal/{static.key,tls.crt,tls.key} | string split -f1 ' ' | psub) (sha256sum $U/{static.key,tls.crt,tls.key} | string split -f1 ' ' | psub); and echo unlocker files match
+   wc -c < $U/static.key; stat -c '%a %n' $U $U/*
+   ```
+
+   `unlocker files match`; `64`; the directory `700`, the files `400`. The braces expand on the desktop, so the remote
+   `sha256sum` gets three names (a `*` would reach `todd`'s shell, which cannot read the directory). Do not go on
+   otherwise: an unlocker started with another `static.key` cannot unseal its Raft data.
+
+2. home-ops, agent: add dns-01's names to the DNSEndpoint before dexd stops, so external-dns already wants them. Add
+   `dns-01.greyrock.io`, `dns-01-dns-sync.greyrock.io` and `dns-01-kea-sync.greyrock.io` (A `10.1.20.23`) to
+   `kubernetes/apps/network/external-dns/technitium/dns-hosts-dnsendpoint.yaml` (and its header comment), merge on
+   green and reconcile the Flux Kustomization that applies it. external-dns does not take over records another owner
+   made (Decisions), so nothing changes yet:
+
+   ```fish
+   for n in dns-01.greyrock.io dns-01-dns-sync.greyrock.io dns-01-kea-sync.greyrock.io; dig +short @10.1.20.23 $n A; dig +short @10.1.20.23 a-$n TXT; dig +short @10.1.20.23 k8s.main.a-$n TXT; end
+   KUBECONFIG=~/src/greyrock-labs/home-ops/kubeconfig kubectl -n network logs deploy/externaldns-technitium -c external-dns --since 10m | grep -iE 'dns-01|error'
+   ```
+
+   Each name still answers `10.1.20.23` with dexd's TXT. If external-dns created its own `k8s.main.a-` TXT for a name
+   anyway, step 4 skips adding it.
+
+3. Before Docker stops, check that dns-02 carries DNS and DHCP and that the NAS OpenBao is unsealed:
+
+   ```fish
+   dig +short @10.1.20.25 cloudflare.com; dig +short @10.1.20.25 dns-01.internal.greyrock.io
+   on dns-02 sudo nix shell nixpkgs#python3 -c python3 - ha-heartbeat < scripts/kea-command.py
+   tech dns-02 admin/cluster/state | jq -r '.response.clusterNodes[] | "\(.name) \(.type) \(.state) \(.lastSeen)"'
+   curl -sS https://bao.greyrock.io/v1/sys/seal-status | jq -c '{sealed, type}'
+   ```
+
+   `dig` answers both names (`10.1.20.23` for the second); dns-02's Kea `state` is `hot-standby`; dns-02 sees dns-01
+   `Primary Connected`; the NAS OpenBao is `{"sealed":false,"type":"transit"}`. Do not go on otherwise.
+
+4. Stop dexd and doco-cd (doco-cd would recreate dexd), then hand dexd's names to external-dns in dns-01's Technitium
+   (still Fedora): add external-dns's ownership TXT record beside each A record, copied byte for byte from dns-02's
+   (`characterStringsBase64`), remove dexd's, and remove `dns-01-netboot` (no web UI on NixOS):
+
+   ```fish
+   on dns-01 sudo docker stop doco-cd dexd
+   function rec --argument-names name; tech dns-01 "zones/records/get?zone=greyrock.io&domain=$name" | jq -r '.response.records[] | select(.type == "TXT") | .rData.characterStringsBase64 | join(",")'; end
+   set own (rec k8s.main.a-dns-02.greyrock.io)
+   for n in dns-01.greyrock.io dns-01-dns-sync.greyrock.io dns-01-kea-sync.greyrock.io
+       test -n "$(rec k8s.main.a-$n)"; or tech dns-01 "zones/records/add?zone=greyrock.io&domain=k8s.main.a-$n&type=TXT&ttl=3600&characterStringsBase64="(string escape --style=url -- $own) | jq -r .status
+       tech dns-01 "zones/records/delete?zone=greyrock.io&domain=a-$n&type=TXT&characterStringsBase64="(string escape --style=url -- (rec a-$n)) | jq -r .status
+   end
+   tech dns-01 "zones/records/delete?zone=greyrock.io&domain=a-dns-01-netboot.greyrock.io&type=TXT&characterStringsBase64="(string escape --style=url -- (rec a-dns-01-netboot.greyrock.io)) | jq -r .status
+   tech dns-01 "zones/records/delete?zone=greyrock.io&domain=dns-01-netboot.greyrock.io&type=A&ipAddress=10.1.20.23" | jq -r .status
+   ```
+
+   Every call answers `ok`. Then let external-dns run (restart it, so it does not wait for its interval) and check that
+   it owns the three names and changes nothing:
+
+   ```fish
+   KUBECONFIG=~/src/greyrock-labs/home-ops/kubeconfig kubectl -n network rollout restart deploy/externaldns-technitium
+   KUBECONFIG=~/src/greyrock-labs/home-ops/kubeconfig kubectl -n network rollout status deploy/externaldns-technitium
+   for s in 10.1.20.23 10.1.20.25; for n in dns-01.greyrock.io dns-01-dns-sync.greyrock.io dns-01-kea-sync.greyrock.io dns-01-netboot.greyrock.io; echo "$s $n: "(dig +short @$s $n A)" | "(dig +short @$s a-$n TXT)" | "(dig +short @$s k8s.main.a-$n TXT); end; end
+   KUBECONFIG=~/src/greyrock-labs/home-ops/kubeconfig kubectl -n network logs deploy/externaldns-technitium -c external-dns --since 5m | grep -iE 'dns-01|error|skipping'
+   ```
+
+   On both servers the three names answer `10.1.20.23` with only the `k8s.main.a-` TXT naming `crd/network/dns-hosts`,
+   and `dns-01-netboot.greyrock.io` answers nothing; external-dns logs no create, delete, skip or error for them
+   (`All records are already up to date`). The `dexd` stack stays stopped and leaves with Docker; its token goes in step 14.
+
+5. Check the disk, stop Docker (every container), copy the four volumes into a tar on the desktop and to dns-02 (the
+   second copy), and compare the checksums. The outage starts here:
+
+   ```fish
+   echo 'lsblk -o NAME,SIZE,TYPE,MODEL,SERIAL; sudo systemctl stop docker.socket docker.service; systemctl is-active docker' | on dns-01 bash -s
+   set T $XDG_RUNTIME_DIR/dns-01-state.tar
+   set V 02-technitium_config/_data 05-kea_leases/_data 05-kea_config/_data openbao-unseal_data/_data
+   on dns-01 sudo tar -C /var/lib/docker/volumes -cf - $V > $T
+   echo "cd /var/lib/docker/volumes && find $V -type f -print0 | xargs -0 sha256sum" | on dns-01 sudo bash -s > $T.sums
+   on dns-02 sudo install -m 0600 /dev/stdin /root/dns-01-state.tar < $T
+   on dns-02 sudo sha256sum /root/dns-01-state.tar; sha256sum $T; count < $T.sums
+   ```
+
+   One disk, `sda`, 745.2G, the INTEL SSD with serial `PHWL4343005F800RGN`. `docker` is `inactive`. The two tar
+   checksums must match. The tar is about 1 GB; `$XDG_RUNTIME_DIR` must hold it and its unpacked copy (the
+   workstation's tmpfs has 6.3G).
+
+6. Unpack the state into the `--extra-files` tree and compare every file with the Fedora checksums:
+
+   ```fish
+   set L $D/var/lib
+   set P $L/private
+   install -d -m 700 $P $P/technitium-dns-server $P/kea $P/openbao
+   tar -C $P/technitium-dns-server --strip-components=2 -xf $T 02-technitium_config/_data
+   tar -C $P/kea --strip-components=2 -xf $T 05-kea_leases/_data 05-kea_config/_data
+   tar -C $P/openbao --strip-components=2 -xf $T openbao-unseal_data/_data
+   function sums; env LC_ALL=C sort; end
+   function localsums; env -C $L sh -c 'find private/technitium-dns-server private/kea private/openbao -type f -print0 | xargs -0 sha256sum' | sums; end
+   diff (string replace 02-technitium_config/_data private/technitium-dns-server < $T.sums | string replace 05-kea_leases/_data private/kea | string replace 05-kea_config/_data private/kea | string replace openbao-unseal_data/_data private/openbao | sums | psub) (localsums | psub); and echo state matches
+   find $P/openbao -type f
+   ```
+
+   The diff prints `state matches`; `private/openbao` holds `vault.db` and `raft/raft.db`. `var/lib/private`, its three
+   directories, `var/lib/openbao-unseal` and the AppRole directories are 700, the rest 755; systemd gives each
+   DynamicUser state directory (`technitium-dns-server`, `kea`, `openbao`) to its service user at start.
+
+7. Install, without the reboot (this wipes the disk):
+
+   ```fish
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#dns-01 --target-host todd@dns-01.internal.greyrock.io -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
+   ```
+
+   It ends `installation finished!` with `85jm1f54…-nixos-system-dns-01` (or the system of a later `main`) from niks3.
+   The kexec installer keeps `10.1.20.23` and `10.1.20.29` (static, written back). If the host does not answer after
+   the kexec, the JetKVM (`kvm-dns-01`, `10.1.20.24`) shows the installer's console.
+
+8. Check the placed files in the installer, then boot the system:
+
+   ```fish
+   function inst; command ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key root@dns-01.internal.greyrock.io $argv; end
+   echo 'ls -ld /mnt /mnt/var/lib/private /mnt/var/lib/private/* /mnt/var/lib/openbao-unseal /mnt/var/lib/openbao-agent/approle; ls -l /mnt/var/lib/private/kea /mnt/var/lib/private/openbao /mnt/var/lib/openbao-unseal /mnt/var/lib/openbao-agent/approle' | inst bash -s
+   echo 'cd /mnt/var/lib && find private/technitium-dns-server private/kea private/openbao -type f -print0 | xargs -0 sha256sum' | inst bash -s | sums | diff - (localsums | psub); and echo state matches
+   diff (inst sha256sum /mnt/var/lib/openbao-unseal/{static.key,tls.crt,tls.key} | string split -f1 ' ' | psub) (sha256sum $U/{static.key,tls.crt,tls.key} | string split -f1 ' ' | psub); and echo unlocker files match
+   inst 'umount -R /mnt; reboot'
+   ```
+
+   `/mnt` is `drwxr-xr-x`, the other directories `drwx------ root root`, the AppRole and unlocker files
+   `-r-------- root root`; both diffs print their `match` line. The kexec installer answers with the Fedora host's key
+   (Installing, above).
+
+9. After the first boot (the host key is new), check every service. Caddy needs its first certificate before
+   `https://dns-01.greyrock.io` answers (a DNS challenge through Cloudflare, a minute or two), so the cluster state is
+   read from dns-02 first:
+
+   ```fish
+   ssh-keygen -R dns-01.internal.greyrock.io
+   echo 'systemctl --failed --no-legend; systemctl is-active systemd-networkd openbao-agent-host technitium-dns-server kea-dhcp4-server kea-sync dns-sync caddy netboot-tftp openbao prometheus-node-exporter prometheus-smartctl-exporter comin technitium-backup.timer; ip -br a show enp85s0; sudo journalctl -b -u openbao-agent-host | grep -c "authentication successful"; ls /run/secrets; sudo journalctl -b -u kea-sync --no-pager | tail -n 3; sudo journalctl -b -u dns-sync --no-pager | tail -n 3' | on dns-01 bash -s
+   for n in cloudflare.com dns-02.internal.greyrock.io dns-01.greyrock.io; dig +short @10.1.20.23 $n; end
+   on dns-01 sudo nix shell nixpkgs#python3 -c python3 - ha-heartbeat < scripts/kea-command.py
+   on dns-02 sudo nix shell nixpkgs#python3 -c python3 - ha-heartbeat < scripts/kea-command.py
+   tech dns-02 admin/cluster/state | jq -r '.response.clusterNodes[] | "\(.name) \(.type) \(.state) \(.lastSeen)"'
+   curl -sv -o /dev/null https://dns-01.greyrock.io/ 2>&1 | grep -E 'SSL connection using|subject:|issuer:|expire date:|< HTTP'
+   ```
+
+   Expected: no failed units; every unit `active`; both addresses on `enp85s0`; at least one `authentication
+   successful` (from `10.1.20.23`, the address the AppRole is bound to); `/run/secrets` holds `caddy-env`,
+   `dns-sync-env`, `kea-sync-env` and `technitium-backup-env`; kea-sync's last lines show its startup sync and
+   `listening on 10.1.20.29:8090`, dns-sync's `10.1.20.23:8091`; `dig` answers all three names (`10.1.20.23` for the
+   last). Kea's `state` is `hot-standby` on both hosts, dns-01 with scope `dns-01` (it passes through `waiting`,
+   `syncing` and `ready` first; wait a minute and ask again). dns-02 shows `dns-01.dns.internal.greyrock.io Primary
+   Connected` with a fresh `lastSeen`; if not, and dns-02's Technitium log shows a DANE validation error, run `tech
+   dns-01 'admin/cluster/updateIpAddress?ipAddresses=10.1.20.23'` and check again. The console answers `HTTP/2 200`
+   over TLS 1.3 with `X25519MLKEM768`, subject `CN=*.greyrock.io`, issuer Google Trust Services, an expire date about
+   90 days out (Caddy's own certificate). Then `tech dns-01 admin/cluster/state` shows dns-02 `Secondary Connected`.
+
+10. The OpenBao unlocker, and the NAS's path to it:
+
+    ```fish
+    on dns-01 curl -sk https://10.1.20.23:8200/v1/sys/seal-status | jq -c '{sealed, type, version, storage_type, initialized}'
+    on dns-01 sudo journalctl -b -u openbao --no-pager | grep -iE 'unseal|error|raft' | tail -n 8
+    ```
+
+    `{"sealed":false,"type":"static","version":"2.7.3","storage_type":"raft","initialized":true}` (from the host itself:
+    the API admits only the NAS from outside), and the log shows the static seal unsealing and no error. Prometheus
+    reads `vault_core_unsealed{openbao="unlocker"}` 1 once it scrapes `10.1.20.23:9201` again (step 13).
+    The owner checks the NAS's side, on the NAS: `sudo docker exec openbao-backup /backup/backup.sh now` connects to
+    `https://10.1.20.23:8200` with the unseal CA and writes `openbao_unseal_tls_not_after_seconds`, which Prometheus
+    then shows for `nas.internal.greyrock.io:9100` (home-ops `docker/nas/README.md`). From here the NAS may restart.
+
+11. dns-01's own jobs:
+
+    ```fish
+    on dns-01 sudo systemctl start technitium-backup
+    echo 'systemctl show -p Result,ExecMainStatus technitium-backup; sudo journalctl -u technitium-backup --no-pager | tail -n 5; cat /var/lib/node-exporter/technitium_backup.prom' | on dns-01 bash -s
+    on dns-01 sudo timeout 180 tcpdump -i lo -nn -A -l 'tcp src port 8090 or tcp src port 8091' | grep --line-buffered 'HTTP/1'
+    ```
+
+    The backup ends `Result=success`, `ExecMainStatus=0`, logs the upload to R2 (bucket `home-ops-technitium-backups`)
+    and writes `technitium_backup_last_success_timestamp_seconds` (its first run against R2). During the `tcpdump`,
+    create and delete `198.51.100.1/32` in NetBox (description `kea-sync webhook check`, no tag), as in step 19,
+    step 8: kea-sync (8090) and dns-sync (8091) each answer `202 Accepted` twice (a bad signature gives `403`). PXE: a
+    client on VLAN 10 or 20 loads `netboot.xyz-snponly.efi`, and `on dns-01 sudo journalctl -u netboot-tftp` (dnsmasq
+    logs to the journal, `--log-facility=-`) shows the transfer; without such a client, `nix shell nixpkgs#tftp-hpa -c
+    tftp 10.1.20.23 -c get netboot.xyz-snponly.efi` from a VLAN 10 desktop and its `sha256sum` (`8ccb8ca9…`).
+
+12. Remove the copies once every check passed:
+
+    ```fish
+    on dns-02 sudo rm -v /root/dns-01-state.tar
+    rm -r $D $T $T.sums
+    ```
+
+    `$XDG_RUNTIME_DIR/dns-01-old-accessors.json` stays for step 14.
+
+13. comin and Prometheus: `on dns-01 comin status` shows `main` deployed. The agent merges the home-ops pull request
+    that adds `dns-01.internal.greyrock.io:4243` to the `comin` scrape config
+    (`kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml`), then checks Prometheus: `up` is
+    1 for `dns-01.internal.greyrock.io:9100`, `:9633`, `:4243` and `10.1.20.23:9201` (`job="openbao"`),
+    `vault_core_unsealed{openbao="unlocker"}` is 1, `comin_deployment_info` for the host shows `main`,
+    `technitium_backup_last_success_timestamp_seconds{instance="dns-01.internal.greyrock.io:9100"}` is the run in step
+    11, and blackbox's DNS probes of `10.1.20.23:53` succeed.
+
+14. Cleanup ([Cleanup checklist](#cleanup-checklist-every-host); the list under dns-01 in Status). The NixOS host reads
+    only `kv/hosts/dns-01/` `cloudflare-caddy`, `google-trust-services-eab-caddy`, `kea-sync`, `netbox-dns-sync`,
+    `technitium-dns-sync`, `technitium-backup`, `technitium-backups-age` and `cloudflare-r2-technitium-backups` (`grep -rhoE
+    'secret "kv/data/[^"]+"' nixos/modules/ nixos/hosts/dns-01/`, those the dns-01 traits use); every one stays. Fedora
+    read, besides those, `cloudflare-traefik` (the token is revoked: step 22), `google-trust-services-eab` (Traefik's
+    ACME account; nothing to revoke), `technitium-dexd` (Technitium token `dexd-dns-01`), `kv/shared/technitium`
+    (Technitium's `TECHNITIUM_ADMIN_PASSWORD`, read only at a first start) and, from the playbook,
+    `kv/ansible/dns-01/doco-cd`. Delete the `dexd-dns-01` token on dns-01 as `admin` and check its value is refused:
+
+    ```fish
+    set p (tech dns-01 admin/sessions/list | jq -r '.response.sessions[] | select(.username == "dexd" and .tokenName == "dexd-dns-01") | .partialToken')
+    tech dns-01 "admin/sessions/delete?partialToken=$p" | jq -r .status
+    tech dns-01 admin/sessions/list | jq -r '.response.sessions[] | "\(.username) \(.tokenName)"'
+    curl -sS -H "Authorization: Bearer "(bao kv get -field=token kv/hosts/dns-01/technitium-dexd) https://dns-01.greyrock.io/api/user/profile/get | jq -r .status
+    ```
+
+    `ok`, then only `dexd dexd-nas` for `dexd` (the user stays for the NAS) beside `dns-sync` and `technitium-backup`,
+    then `invalid-token`. Check Cloudflare refuses the Traefik token (`curl -sS -H "Authorization: Bearer "(bao kv get
+    -field=password kv/hosts/dns-01/cloudflare-traefik) 'https://api.cloudflare.com/client/v4/zones?name=greyrock.io' |
+    jq -r '.errors[0].message'` gives `Invalid access token`). Then the agent soft-deletes the four paths nothing reads,
+    with its own token (doco-cd no longer runs, so `docker/dns-01/.doco-cd.yaml` naming them resolves nothing):
+
+    ```fish
+    for p in hosts/dns-01/technitium-dexd hosts/dns-01/cloudflare-traefik hosts/dns-01/google-trust-services-eab ansible/dns-01/doco-cd; bao kv delete kv/$p; end
+    ```
+
+    It proves that safe (no failed units, `openbao-agent-host` without errors after a restart, the four `/run/secrets`
+    files rendered, DNS, the console and both webhooks answering, Kea in `hot-standby`), then gives the owner the
+    hard-delete commands (`bao kv metadata delete` for each of the four) and checks `bao kv metadata get` answers `No
+    value found` for each. `kv/shared/technitium` stays: it is the record of Technitium's `admin` password, which
+    `tech` uses. The owner destroys the Fedora host's `secret_id`:
+
+    ```fish
+    for a in (jq -r '.[]' $XDG_RUNTIME_DIR/dns-01-old-accessors.json); bao write auth/approle/role/dns-01/secret-id-accessor/destroy secret_id_accessor=$a; end
+    bao list auth/approle/role/dns-01/secret-id
+    rm $XDG_RUNTIME_DIR/dns-01-old-accessors.json
+    ```
+
+    One accessor is left, the NixOS host's; after `on dns-01 sudo systemctl restart openbao-agent-host` the agent logs
+    `authentication successful`. office-gw: `/ip firewall filter print stats where comment~"dns-01"` lists nothing (read
+    2026-12-22: the resolver-01 dexd rule is already gone), and the `nat` rules `dns: masquerade lan redirect to dns-01`
+    and `dns: force lan|guest|cameras to dns-01` stay (the address does not change; their counters rise again after the
+    boot). No webhook can reach the old doco-cd (the NixOS host does not run it; `ss -tlnp`).
+
+15. Not in this step: home-ops removes `docker/dns-01` and `ansible/dns` (the last dns host) in its own pull request
+    (step 25, as step 21 did for dns-02): `dns-01: []` in `scripts/openbao/nixos_hosts.yaml` (dns-01 reads only
+    `kv/hosts/dns-01/`), after which the owner reapplies `host-dns-01` (`scripts/openbao/apply.py policies`; it drops
+    `kv/data/shared/technitium`), and every doc naming `docker/dns-01` or netboot.xyz's container (`docs/network/
+    router-baseline.md` "netboot.xyz runs on dns-01 (`docker/dns-01/08-netbootxyz`)", the alert comments in
+    `prometheusrules/technitium-backup.yaml` and `openbao.yaml`, `scrapeconfigs/openbao.yaml`, the external-dns
+    HelmRelease's "use the Traefik routes" comment) is updated in the same pull request.
 
 ### State to carry over
 
@@ -1225,13 +1566,13 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 23: dns-01's install runbook.** Write `#### Install (step 23)` under [dns-01](#dns-01), from
-[Install (step 19)](#install-step-19) with dns-01's values and what only it has: the extra state (`openbao-unseal_data`
-to `/var/lib/private/openbao/`), the OpenBao unlocker's three files written by the owner from 1Password into the
-`--extra-files` tree (the command under [dns-01](#dns-01)) and compared by hash with the Fedora host's, the outage
-(dns-02 alone for DNS and DHCP, no PXE boot file, the NAS must not restart until the unlocker answers `Sealed false`),
-the check of OpenBao's changelog for the one patch release nixpkgs is behind, and the home-ops changes at the install
-(the DNSEndpoint for dns-01's names, the comin scrape target). Nothing is installed in this step: the runbook only.
+**Step 24: dns-01's install, run by the owner with the agent.** [Install (step 23)](#install-step-23), steps 1 to 14:
+the owner mints the `secret_id` and writes the unlocker's three files from 1Password (step 1) and runs the NAS check
+(step 10); the agent runs the rest at the owner's go with tank's key, including the two home-ops pull requests (the
+DNSEndpoint before dexd stops, the comin scrape target after the boot) and the cleanup, and ticks the dns-01 items in
+Status with what each check gave. Before step 1, read again what the runbook read on 2026-12-22 (the system on `main`
+in niks3, the volumes, Kea HA and the Technitium cluster) and stop on any difference. Step 25 then removes home-ops
+`docker/dns-01` and `ansible/dns` (step 15 of the runbook).
 
 ## Status
 
@@ -1710,6 +2051,24 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `/run/secrets/caddy-env` and `kea-sync-env` present; `caddy`, `kea-sync`, `kea-dhcp4-server` and
     `technitium-dns-server` active.
 - [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
+  - [x] Install runbook ([Install (step 23)](#install-step-23)). 2026-12-22, read as tank over SSH and the APIs,
+    changing nothing: `nix eval` of dns-01's `toplevel.outPath` on `main` (`9d16e59`) gives
+    `85jm1f54sq48c5zzb8dc5mkzkil8ka36-nixos-system-dns-01-…`, whose narinfo answers 200 in niks3; `lsblk` shows one disk,
+    `sda` 745.2G, serial `PHWL4343005F800RGN`; `sudo du -sh` of the volumes gives `02-technitium_config` 1.0G,
+    `05-kea_leases` 16K, `05-kea_config` 36K, `openbao-unseal_data` 424K (`vault.db`, `raft/raft.db`; `docker inspect
+    openbao-unseal` mounts it at `/openbao/file`, the Raft `path` in `config.hcl`); `scripts/kea-command.py
+    ha-heartbeat` gives `hot-standby` on dns-01 (scope `dns-01`) and dns-02 at 20:37:50Z; `admin/cluster/state` shows
+    dns-02 `Secondary Connected` from dns-01 and dns-01 `Primary Connected` from dns-02; the unlocker's
+    `sys/seal-status` is `sealed false`, `static`, `2.7.4`, the NAS OpenBao's `sealed false`, `transit`. The locked
+    nixpkgs has OpenBao 2.7.3 (`nix eval`); the 2.7.4 changelog lists no storage change (its items are under
+    [dns-01](#dns-01)). dns-01's names are dexd's (TXT `a-<name>`, owner `dexd-dns-01`) and `dns-01.greyrock.io` is
+    external-dns's own Technitium address (`TECHNITIUM_URL` in home-ops
+    `kubernetes/apps/network/external-dns/technitium/helmrelease.yaml`), so the runbook has external-dns adopt them
+    (step 4) instead of the delete-then-add used for dns-02; the ownership TXT is copied from dns-02's
+    (`zones/records/get`, `characterStringsBase64`), and the record API's parameters are from Technitium's
+    `APIDOCS.md`; none of these writes has been run. dexd v2.0.1's source deletes nothing on SIGTERM. NetBox has the
+    event rules `dns-sync dns-01` (IP addresses and services) and `kea-sync dns-01` (IP addresses). Nothing was
+    installed.
   - [x] Configuration in this flake (step 22, [dns-01](#dns-01)). 2026-12-22: `nixos/hosts/dns-01/` on the dns role with
     `dnsSync` and the new traits `netboot`, `technitiumBackup` and `openbaoUnseal`, and `pkgs/netbootxyz-snponly`
     (the release's file, sha256 `8ccb8ca9…`, equal to the one the container serves). `scripts/flake-check.sh` logged
@@ -1736,7 +2095,9 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `technitium-dns-sync` (Technitium tokens), `technitium-backups-age`, `kea-sync` and `netbox-dns-sync` (NetBox
     tokens, webhook secrets); `kv/ansible/dns-01/doco-cd` (goes); `kv/shared/technitium` (stays: the
     Technitium `admin` login `tech` uses; dns-02 no longer reads it); the Fedora `secret_id`. office-gw: the `dns: … to dns-01` NAT rules stay (the address does not
-    change); `upstream dns: resolver-01 dexd to dns-01 Technitium API` goes with resolver-01 if not already gone.
+    change); `/ip firewall filter print stats where comment~"dns-01"` lists nothing (2026-12-22: `upstream dns:
+    resolver-01 dexd to dns-01 Technitium API` went with resolver-01). DNS: `dns-01-netboot.greyrock.io` goes (step 4).
+    The commands are in [Install (step 23)](#install-step-23), step 14.
 - [ ] public-edge
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
     `gatus` and `google-trust-services-eab` (each kept only if the NixOS host reads it); `kv/ansible/public-edge/`
