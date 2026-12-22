@@ -187,8 +187,10 @@ Fedora greenboot health check are host configuration, written as modules.
   (root, mode 0400), placed at install: nixos-anywhere `--extra-files` from a tmpfs directory, as Ansible writes
   `/var/opt/doco-cd/openbao-approle` today. The owner mints a new `secret_id` for the host's AppRole for the install
   and stores it with the `role_id` in `kv/admin/approle/<host>` (a new version); the Fedora host's `secret_id` is
-  destroyed (`bao write auth/approle/role/<host>/secret-id/destroy`) once the NixOS host is up. They never enter the
-  repository.
+  destroyed once the NixOS host is up. Destroy it by accessor, which needs no secret value: before minting, the owner
+  saves the existing accessors (`bao list -format=json auth/approle/role/<host>/secret-id`), and afterwards destroys
+  each with `bao write auth/approle/role/<host>/secret-id-accessor/destroy secret_id_accessor=<accessor>`
+  ([Install (step 13)](#install-step-13), steps 1 and 6, has the commands). They never enter the repository.
 - The OpenBao unseal server on dns-01 reads the break-glass vault: that bootstrap stays a step the
   owner runs, documented with exact commands when dns-01 is converted. Until it is back, the NAS
   OpenBao cannot unseal itself after a restart, so dns-01 is converted while the NAS stays up.
@@ -572,6 +574,40 @@ Per host, copied off before the reinstall and restored before the host takes tra
   (user's sessions), before its path is soft-deleted. Google Trust Services EAB keys need nothing outside OpenBao:
   one already bound to an ACME account cannot register another. The host's section lists its paths.
 
+#### Cleanup checklist (every host)
+
+A host's "Cleaned up" item (Status) lists what was found for it when it was written; this checklist is what the
+session that converts the host runs, so nothing the Fedora host left is missed even if the list is out of date.
+resolver-02 is the worked example (its Status item and [Install (step 13)](#install-step-13)).
+
+1. List everything the Fedora host read from OpenBao: `external_secrets` in home-ops `docker/<host>/.doco-cd.yaml`, the
+   `kv:` lookups in its playbook (`grep -rhoE "kv:kv:[^ ]+" ansible/`, including `ansible/{{ inventory_hostname }}/…`),
+   and every path under `kv/hosts/<host>/` and `kv/ansible/<host>/` (`bao kv list`), since a path nothing references
+   is a leftover too.
+2. List what the NixOS host reads: `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/ nixos/hosts/<host>/`, plus files
+   placed at install (the tunnel key from `kv/ansible/<host>/wireguard-mikrotik`).
+3. Each path in the first list and not the second goes, unless something else reads it: grep home-ops (cluster
+   ExternalSecrets, other hosts) and this repository for it. Shared paths (`kv/cluster/*`, `kv/shared/*`) usually stay.
+   `kv/ansible/<host>/doco-cd` (doco-cd's API and webhook secrets) always goes.
+4. Revoke each credential where it was issued before its path is soft-deleted, and check the old value is refused:
+   Cloudflare API and R2 tokens in the Cloudflare dashboard (owner; the API then answers `Invalid access token`),
+   Technitium API tokens in dns-01's Technitium (user's sessions; the token then answers `invalid-token`), NetBox API
+   tokens in NetBox. Check a credential the NixOS host keeps still works.
+5. Soft-delete with the agent's token, prove it safe (no failed units, the OpenBao agent without errors, the host's
+   services answering), then give the owner the hard-delete commands in one fish block and check `bao kv metadata get`
+   answers `No value found` for each.
+6. AppRole: the owner destroys the Fedora host's `secret_id` by accessor (Secrets, above); `bao list
+   auth/approle/role/<host>/secret-id` then lists none of the saved accessors (normally only the NixOS host's is
+   left), and `systemctl restart openbao-agent-host` logs `authentication successful`.
+7. office-gw: `/ip firewall filter print stats where comment~"<host>"` (and `nat`). A rule the NixOS host uses shows
+   its counter rising after the first boot and stays; one whose counter stays flat and whose purpose is gone is
+   removed (`remove <id>`, the id read just before), and home-ops `docs/network/router-baseline.md`,
+   `docs/network/upstream-dns.md` and `docs/network/tools/gen_office_gw.py` are brought in line with the router.
+8. Anything else issued for the Fedora host's services: a webhook to its doco-cd (the owner checks the repository's
+   hooks; tank cannot list them), CrowdSec LAPI registrations the NixOS host does not reuse, DNS records of services
+   that are gone.
+9. The "Cleaned up" item names every path, token and rule with what was done (removed, or kept and why) and the check.
+
 ## How this work runs
 
 One step per session, to keep each session small:
@@ -582,8 +618,9 @@ One step per session, to keep each session small:
    "Last updated", and merging that with its change.
 3. Its last message gives the owner the prompt for the following session, in one code block.
 4. Cleanup is part of the step that causes it, never a later one: secrets, tokens, router rules and records left
-   with no user are removed in the same session (the rule under "home-ops side", and `AGENTS.md`), and each host has
-   a "cleaned up" item below that is ticked only with what was removed and how that was checked.
+   with no user are removed in the same session (the rule under "home-ops side", and `AGENTS.md`), by running the
+   [Cleanup checklist](#cleanup-checklist-every-host) for the host, and each host has a "Cleaned up" item below that
+   is ticked only with what was removed or kept and how that was checked.
 
 ## Next step
 
@@ -820,14 +857,44 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     `kv/admin/approle/resolver-02` (the new `secret_id`). The only references left to the deleted paths are in home-ops
     `docker/resolver-02/.doco-cd.yaml` and the `dns-upstream` playbook's doco-cd lookup, which nothing runs for
     resolver-02; the next step removes them.
-- [ ] resolver-01 (cleanup as for resolver-02, plus `ansible/dns-upstream` and the office-gw rule `upstream dns:
-  resolver-01 dexd to dns-01 Technitium API`, unused since dexd left the resolvers)
-- [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first; cleanup: its dexd token
-  `dexd-dns-02` and `kv/hosts/dns-02/technitium-dexd`, and every other secret only its Docker stacks read)
-- [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner; cleanup: `dexd-dns-01`, `kv/hosts/dns-01/technitium-dexd`,
-  the Technitium user `dexd` once no token is left, and every other secret only its Docker stacks read)
-- [ ] public-edge (cleanup: every secret only its Docker stacks read, Cloudflare tokens revoked)
-- [ ] fluxer (cleanup: every secret only its Docker stacks read, Cloudflare tokens revoked)
+- [ ] resolver-01
+  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/resolver-01/`
+    `cloudflare-traefik` (Cloudflare token: revoke), `google-trust-services-eab` and `technitium` (kept: the NixOS host
+    reads it); `kv/ansible/resolver-01/` `doco-cd` (goes) and `wireguard-mikrotik` (kept: the tunnel key); the Fedora
+    `secret_id`; office-gw rules `upstream dns: resolver-01 dexd to dns-01 Technitium API` (unused since dexd left the
+    resolvers: remove) and `upstream dns: resolver-01 doco-cd to NAS OpenBao` (kept: the NixOS agent logs in through
+    it); home-ops `ansible/dns-upstream` (removed with `docker/resolver-01`, no resolver being left on Fedora).
+- [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
+  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-02/`
+    `technitium-dexd` (Technitium token `dexd-dns-02`: delete, then the path), `cloudflare-traefik` (Cloudflare token)
+    and `google-trust-services-eab` (each kept only if the NixOS Traefik reads it), `kea-sync` (`netbox_token`, issued
+    in NetBox, and `webhook_secret`: kept only if kea-sync runs on NixOS); `kv/ansible/dns-02/doco-cd` (goes);
+    `kv/shared/technitium` (shared with dns-01: stays); the Fedora `secret_id`. office-gw: no rule names dns-02.
+- [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
+  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-01/`
+    `technitium-dexd` (Technitium token `dexd-dns-01`: delete, then the path; then the Technitium user `dexd` once no
+    token is left), and, each kept only if the NixOS host reads it: `cloudflare-traefik` (Cloudflare token),
+    `google-trust-services-eab`, `cloudflare-r2-technitium-backups` (R2 token), `technitium-backup` and
+    `technitium-dns-sync` (Technitium tokens), `technitium-backups-age`, `kea-sync` and `netbox-dns-sync` (NetBox
+    tokens, webhook secrets); `kv/ansible/dns-01/doco-cd` (goes); `kv/shared/technitium` (stays while dns-02 or the
+    cluster reads it); the Fedora `secret_id`. office-gw: the `dns: … to dns-01` NAT rules stay (the address does not
+    change); `upstream dns: resolver-01 dexd to dns-01 Technitium API` goes with resolver-01 if not already gone.
+- [ ] public-edge
+  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/public-edge/`
+    `gatus` and `google-trust-services-eab` (each kept only if the NixOS host reads it); `kv/ansible/public-edge/`
+    `doco-cd` (goes) and `wireguard-mikrotik` (kept: the tunnel key); `kv/shared/public-edge-acme` (also read by
+    fluxer: stays while it does); the Fedora `secret_id`. office-gw: `public edge: public-edge doco-cd to NAS OpenBao`
+    (kept if the NixOS agent logs in through it), `public-edge to envoy-external`, `to niks3 on envoy-internal`, the
+    drop rule and `wireguard public edge` stay; `gen_office_gw.py` also has `public edge: public-edge to attic on
+    builder`, which office-gw does not (`print` 2026-12-22): settle that difference.
+- [ ] fluxer
+  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/fluxer/`
+    `cloudflare-email` (Cloudflare SMTP credential: kept if Fluxer still sends mail from NixOS) and
+    `google-trust-services-eab`; `kv/ansible/fluxer/` `doco-cd` (goes), `cloudflare-r2-fluxer-backups` (R2 token: kept
+    only if the NixOS backup reads it) and `wireguard-mikrotik` (kept: the tunnel key); `kv/cluster/gatus-fluxer-backup-heartbeat`
+    (also read by the cluster's gatus-cadshosting: stays); the Fedora `secret_id`. office-gw: `fluxer: fluxer doco-cd to
+    NAS OpenBao` (kept if the NixOS agent logs in through it), `to niks3 on envoy-internal`, the drop rule and
+    `wireguard fluxer` stay.
 
 ### After
 

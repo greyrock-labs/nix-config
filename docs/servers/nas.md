@@ -163,6 +163,8 @@ A box is ticked only when it was verified; the line says how.
 - [ ] Buckets copied from those files into Garage (`rclone copy`, `rclone check` clean) and every S3
   consumer moved to new keys and checked (Moving the buckets, step 5).
 - [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.
-- [ ] Cleaned up in the same session ([servers](README.md#how-this-work-runs)): `dexd-nas` and `kv/hosts/nas/technitium-dexd`,
-  the S3 keys the move replaced, and every other secret only the TrueNAS apps or Docker stacks read; Cloudflare tokens
-  revoked by the owner.
+- [ ] Cleaned up in the same session ([servers](README.md#how-this-work-runs), [Cleanup checklist](README.md#cleanup-checklist-every-host)):
+  `dexd-nas` and `kv/hosts/nas/technitium-dexd`, the S3 keys the move replaced, and every other secret only the TrueNAS
+  apps or Docker stacks read; Cloudflare tokens revoked by the owner. Found 2026-12-22 under `kv/hosts/nas/`, each kept
+  only if the NixOS host reads it: `cloudflare-r2-openbao-backups` (R2 token), `cloudflare-traefik` (Cloudflare token),
+  `google-trust-services-eab`, `openbao-backups-age`, `zot`; `kv/ansible/nas/doco-cd` (goes).
