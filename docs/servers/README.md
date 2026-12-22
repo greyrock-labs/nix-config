@@ -240,7 +240,7 @@ the in-memory installer.
 #### tailscale-exit-01
 
 `nixos/hosts/tailscale-exit-01/` (step 9, 2026-12-22), written from home-ops `ansible/tailscale-exit-01/playbook.yaml`
-and `docker/tailscale-exit-01/`, with facts read on the Fedora host over SSH as tank (`hostnamectl`, `lsblk`,
+and `docker/tailscale-exit-01/` (both removed by home-ops #1858; read them in its history), with facts read on the Fedora host over SSH as tank (`hostnamectl`, `lsblk`,
 `ls -l /dev/disk/by-id/`, `/sys/firmware/efi`, `/sys/bus/pci/devices`, `ip`, `nmcli`, `chronyc sources`, `tailscale
 debug prefs` in the container):
 
@@ -390,15 +390,14 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 11: remove tailscale-exit-01's Fedora setup from home-ops.** The host runs NixOS since 2026-12-22 (Status).
-In one home-ops PR: remove `docker/tailscale-exit-01/` and `ansible/tailscale-exit-01/` (doco-cd no longer runs there, so
-removing the stack directory deletes nothing live), and update every home-ops doc that names them or describes the host
-as Fedora IoT, Ansible or doco-cd (grep for `tailscale-exit-01`, for example `docs/monitoring/README.md`, "deployed by
-their `exporters` stacks"), pointing to this repository instead. Check `scripts/openbao/host_policies.py` makes no
-change (the host has no `host-` policy). Also: doco-cd's API key and webhook secret at `kv/ansible/tailscale-exit-01/doco-cd`
-are unused now; delete them as home-ops `.agents/instructions/openbao.instructions.md` allows (ask the owner if the
-agent's policy cannot), and check whether a Forgejo webhook on home-ops calls tailscale-exit-01's doco-cd and remove it.
-Done when the PR is merged, nothing in home-ops points to the Fedora host, and the secret and any webhook are gone.
+**Step 12: resolver-02's configuration.** Add `nixos/hosts/resolver-02/` (RackNerd VPS, Chicago) and the resolver
+features resolver-01 will share (Technitium, Traefik, CrowdSec, Gatus, dexd-technitium, the `wg-home` tunnel,
+node-exporter, comin, sshd and the firewall; "What runs where" above), written from home-ops
+`ansible/dns-upstream/` and `docker/resolver-02/`, with facts read on the host over SSH as tank
+(`resolver-02.vps.greyrock.io`, user `todd`), the BIOS disk layout from `nixos/modules/disk-bios.nix` and the
+OpenBao agent with AppRole `resolver-02`. Done when `scripts/flake-check.sh` passes, the `Flake check` job builds
+and pushes its closure, and the docs say what the install still needs (state to carry over, static network).
+Nothing is installed in this step.
 
 ## Status
 
@@ -489,7 +488,7 @@ For each host: configuration in this flake, evaluated and built in CI; state cop
 state restored; every service checked (answers, scraped, its Gatus check green); home-ops
 `docker/<host>` and `ansible/<host>` removed in a PR.
 
-- [ ] tailscale-exit-01
+- [x] tailscale-exit-01
   - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, #116: `scripts/flake-check.sh` logged
     `checking NixOS configuration 'nixosConfigurations.tailscale-exit-01'` and `all checks passed!`. `Flake check` run 8742
     logged `hosts: tailscale-exit-01 todds-desktop todds-workstation`, `built:
@@ -520,7 +519,17 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     the closure CI built and cached. home-ops #1857 merged (comin scrape target); Prometheus: `up` 1 for
     `tailscale-exit-01.internal.greyrock.io:9100` (node-exporter), `:9633` (smartctl-exporter) and `:4243` (comin),
     `smartctl_device{device="nvme0",serial_number="24101J810574"}`, `comin_deployment_info{status="done"}` at `cb70c5b`.
-  - [ ] home-ops `docker/tailscale-exit-01` and `ansible/tailscale-exit-01` removed in a PR
+  - [x] home-ops `docker/tailscale-exit-01` and `ansible/tailscale-exit-01` removed in a PR. 2026-12-22, home-ops #1858
+    (merged, `3335368`): over SSH as tank the host showed `PRETTY_NAME="NixOS 27.05 (Axolotl)"`, no `docker`, no
+    `/var/opt/doco-cd`, so removing the stack deleted nothing live. Docs now point here: `docs/overview.md`,
+    `docs/README.md`, `docs/operations.md` (new "NixOS hosts"), `docs/platform.md`, `docs/runbooks.md`,
+    `docs/monitoring/README.md`, the add-docker-app skill; `grep -rn 'docker/tailscale-exit-01\|ansible/tailscale-exit-01'`
+    finds nothing. `scripts/openbao/host_policies.py --check` exited 0 and a write run changed nothing (`7 host
+    policies`, none for tailscale-exit-01). Webhook: tank cannot list home-ops hooks (`GET …/hooks`: 403, admin
+    needed); the old doco-cd published no port, firewalld never opened 8880 and it polled the GitHub mirror, so no
+    webhook could reach it; the owner checks the repository's webhook settings. Open: the unused doco-cd secret
+    `kv/ansible/tailscale-exit-01/doco-cd` (version 1) still exists; the agent's soft-delete was held for the owner's
+    approval, and its policy cannot remove the metadata.
 - [ ] resolver-02
 - [ ] resolver-01
 - [ ] dns-02 (Kea moves to the stable series here; it is not rolled back under doco-cd first)
