@@ -55,6 +55,7 @@ shared `ansible/dns-upstream/` (#1870).
 | 2026-12-22 | Home servers keep their address from Kea's DHCP reservation, with DNS and NTP from the same lease; systemd-networkd, not NetworkManager | Owner: NTP comes from DHCP. tailscale-exit-01 runs this way on Fedora (`ipv4.method auto`, chrony's servers from `/run/chrony-dhcp`, 10.1.20.16 to .19). Not for dns-01/02, which run Kea themselves |
 | 2026-12-22 | A converted host's internal names are a DNSEndpoint in home-ops, labelled `dns-scope: internal`, written to dns-01's Technitium by the cluster's Technitium external-dns; dexd goes with Docker | dexd-technitium reads only Docker labels (`internal/source`, v2.0.1 and `main`) and most converted hosts run no Docker. The Technitium external-dns already reads every DNSEndpoint (sources `crd`, `gateway-httproute`, `service`); the Cloudflare instance skips those labelled `dns-scope: internal` (`--label-filter=dns-scope!=internal`, home-ops #1859; before it, all 3 DNSEndpoints and 64 HTTPRoutes matched the filter and none carried the label, and after it the instance logged no deletes and its 22 source endpoints and the 20 public answers at Cloudflare were unchanged). The resolvers' names moved first (home-ops #1860, #1862: `kubernetes/apps/network/external-dns/technitium/resolvers-dnsendpoint.yaml`); dns-01/02 and the NAS follow at their conversion |
 | 2026-12-22 | Caddy, not Traefik, serves the resolvers' console and Gatus | Owner's preference. Caddy has no DNS providers built in: `pkgs/caddy-cloudflare` is nixpkgs' Caddy with `caddy-dns/cloudflare` (`caddy.withPlugins`), for the Google Trust Services certificate's DNS challenge. Caddy cannot read Traefik's `acme.json`, so it registers its own ACME account with a new EAB key |
+| 2026-12-22 | Caddy replaces Traefik on dns-01 and dns-02 too | Owner's decision at dns-02's install (step 19), after the resolvers (above). dns-02 was installed with Traefik and the carried-over `acme.json`; Caddy cannot read that file, so each dns host gets its own Cloudflare token and a new EAB key, as the resolvers did (step 20) |
 | 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
 
 ## What runs where, and its NixOS replacement
@@ -976,12 +977,17 @@ with scope `dns-01`, dns-02 with none); dns-01's `/api/admin/cluster/state` show
    stays `Unreachable` and dns-01's Technitium log shows a DANE validation error, run `tech dns-02
    'admin/cluster/updateIpAddress?ipAddresses=10.1.20.25'` and check again. The console answers `HTTP/2 200` over TLS
    1.3 with `X25519MLKEM768`, subject `CN=*.greyrock.io`, issuer `O=Google Trust Services` and expire date
-   `Mar 12 16:46:37 2027 GMT`: the carried-over certificate, not a new one.
+   `Mar 12 16:46:37 2027 GMT`: the carried-over certificate, not a new one. At the install Traefik served `CN=TRAEFIK
+   DEFAULT CERT` instead and logged `open /var/lib/traefik/acme.json: permission denied`: the tmpfiles `z` rule cannot
+   give the root-owned file to `traefik`, as systemd-tmpfiles refuses it (`Detected unsafe path transition
+   /var/lib/traefik (owned by traefik) → /var/lib/traefik/acme.json (owned by root)`). `sudo chown traefik:traefik
+   /var/lib/traefik/acme.json; sudo systemctl restart traefik` fixed it; Caddy replaces Traefik next (step 20).
 
    NetBox's `kea-sync dns-02` webhook (`https://dns-02-kea-sync.greyrock.io/hook`, event rule on IP address changes)
    must reach kea-sync. kea-sync logs nothing when the configuration is unchanged, so watch Traefik's connection to it
-   on `lo` while an IP address that no reservation or DNS name uses is created and deleted in NetBox (`192.0.2.1/32`,
-   description `kea-sync webhook check`, no tag; the agent through the NetBox API or the owner in the UI):
+   on `lo` while an IP address that no reservation or DNS name uses is created and deleted in NetBox (`198.51.100.1/32`,
+   description `kea-sync webhook check`, no tag; not `192.0.2.1`, which is the `dns-probe` target; the agent through the
+   NetBox API or the owner in the UI):
 
    ```fish
    on dns-02 sudo timeout 120 tcpdump -i lo -nn -A -l 'tcp src port 8090' | grep --line-buffered 'HTTP/1.0'
@@ -1129,13 +1135,19 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 19: dns-02's install.** Write the runbook for dns-02 under [dns-02](#dns-02) (as [Install (step 16)](#install-step-16)
-did for resolver-01) and merge it, then, at the owner's go, install it in place with nixos-anywhere from the running Fedora
-host: the AppRole's new `secret_id` (owner), dexd's records replaced by a DNSEndpoint in home-ops, Docker stopped, the
-four volumes in "What the install needs" carried over with checksums, the install, and every service checked (DNS and
-DHCP from dns-02, the Technitium cluster Connected on dns-01, Kea back in `hot-standby` on both, Traefik's two names,
-the OpenBao agent, scraped, comin deploying), then the [Cleanup checklist](#cleanup-checklist-every-host). dns-01 serves
-DNS and DHCP alone during the outage. Removing home-ops `docker/dns-02` is the step after.
+**Step 20: Caddy replaces Traefik on dns-02** (Decisions). In `nixos/modules/dns/`, Caddy (`pkgs/caddy-cloudflare`, as
+the resolvers have it in `nixos/modules/resolver.nix`) serves `https://<host>.greyrock.io` (the Technitium console) and
+`https://<host>-kea-sync.greyrock.io/hook` (kea-sync) on the host's first address, `*.greyrock.io` from Google Trust
+Services with the Cloudflare DNS challenge, TLS 1.3 with `x25519mlkem768` first, HTTP to HTTPS; Traefik, its tmpfiles
+rule and `traefik-env` go. Before the merge the owner mints a Cloudflare API token (Zone DNS edit on `greyrock.io`) into
+`kv/hosts/dns-02/cloudflare-caddy` (`password`) and a new Google Trust Services EAB key into
+`kv/hosts/dns-02/google-trust-services-eab-caddy` (`kid`, `hmac`), each different by sha256 from the Traefik ones and
+from both resolvers'; recorded as the rules say. comin deploys it; then check both names (200, `CN=*.greyrock.io` from
+Google Trust Services, TLS 1.3 with `X25519MLKEM768`) and NetBox's webhook reaching kea-sync (`202` on `lo`, as in
+[Install (step 19)](#install-step-19), step 8). Cleanup: the owner revokes the Traefik Cloudflare token, the agent
+soft-deletes `kv/hosts/dns-02/cloudflare-traefik` and `kv/hosts/dns-02/google-trust-services-eab`, proves it safe and
+gives the hard-delete commands; `/var/lib/traefik` is removed from the host. Removing home-ops `docker/dns-02` (with
+`scripts/openbao/nixos_hosts.yaml` allowing a host with no shared path) is step 21.
 
 ## Status
 
@@ -1492,16 +1504,62 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     tailscale-exit-01 todds-desktop todds-workstation`, `built:
     /nix/store/cs5833myfjpchsvmgakjf6jgnfpdya33-nixos-system-dns-02-…` and `Uploading 48 paths … (709 already cached)`,
     that system among them; `https://niks3.greyrock.io/cs5833myfjpchsvmgakjf6jgnfpdya33.narinfo` answers 200.
-  - [ ] Names at home from a DNSEndpoint instead of dexd.
-  - [ ] State copied off, installed, state restored.
-  - [ ] Every service checked (DNS and DHCP answer, the Technitium cluster and Kea HA back, Traefik's names, scraped,
-    comin deploys).
-  - [ ] home-ops `docker/dns-02` removed in a PR (`ansible/dns` stays until dns-01 is converted).
-  - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-02/`
-    `technitium-dexd` (Technitium token `dexd-dns-02`: delete, then the path), `cloudflare-traefik` (Cloudflare token)
-    and `google-trust-services-eab` (kept: the NixOS Traefik reads both, step 18), `kea-sync` (`netbox_token`, issued
-    in NetBox, and `webhook_secret`: kept, kea-sync runs on NixOS); `kv/ansible/dns-02/doco-cd` (goes);
-    `kv/shared/technitium` (shared with dns-01: stays); the Fedora `secret_id`. office-gw: no rule names dns-02.
+  - [x] Names at home from a DNSEndpoint instead of dexd. 2026-12-22, home-ops #1871 (merged `db14eb6b`: `dexd.enabled`
+    removed from dns-02's Traefik) and #1872 (merged `70f4a8f0`: DNSEndpoint `dns-hosts`, label `dns-scope: internal`,
+    in `kubernetes/apps/network/external-dns/technitium/`). doco-cd polls the GitHub mirror, so the first `docker restart
+    doco-cd` still saw the old commit; after the mirror had it, a second restart relabelled Traefik and dexd logged
+    `deleted=2` (19:42:33Z), after which `dig @10.1.20.23` answered nothing for `dns-02.greyrock.io`,
+    `dns-02-kea-sync.greyrock.io` or their `a-` TXT records. After #1872 (Flux `externaldns-technitium` reconciled)
+    dns-01 and dns-02 answer `10.1.20.25` for both names, with TXT `k8s.main.a-<name>`
+    `external-dns/resource=crd/network/dns-hosts`. The dexd stack stays in `docker/dns-02` until it is removed.
+  - [x] State copied off, installed, state restored. 2026-12-22, run by the agent as tank at the owner's go
+    ([Install (step 19)](#install-step-19)). The owner minted the new `secret_id` (1 old accessor saved; `role_id` and
+    `secret_id` 36 bytes each). Before the stop, `dig @10.1.20.23` answered `cloudflare.com` and
+    `dns-02.internal.greyrock.io` and dns-01's Kea was `hot-standby` (scope `dns-01`). Docker stopped at 14:46:15 EST
+    (`inactive`; one disk, `sda` 745.2G, serial `PHWL52240391800RGN`). The tar (254791680 bytes, 340 files) had sha256
+    `fb4b1283…` on dns-01 and on the workstation; unpacked, all 340 files matched the Fedora checksums, and again in
+    the installer (`state matches`), with `var/lib/private`, its two directories, `var/lib/traefik` and the AppRole
+    directory `drwx------` and the AppRole files `-r-------- root root`. nixos-anywhere (kexec, disko, install) ended
+    `installation finished!`, exit 0, with the system `cs5833my…-nixos-system-dns-02` (CI's, from niks3); the kexec
+    installer kept `10.1.20.25`. Rebooted at 14:49:44; NixOS answered SSH at 14:50:20. The copies were deleted (`rm -v`
+    on dns-01: `removed '/root/dns-02-state.tar'`; the tmpfs tree, the tar and its checksum files on the workstation).
+  - [x] Every service checked (DNS and DHCP answer, the Technitium cluster and Kea HA back, Traefik's names, scraped,
+    comin deploys). 2026-12-22, after the first boot: `systemctl --failed` empty; `systemd-networkd`,
+    `openbao-agent-host`, `technitium-dns-server`, `kea-dhcp4-server`, `kea-sync`, `traefik`,
+    `prometheus-node-exporter`, `prometheus-smartctl-exporter` and `comin` all `active`; `enp85s0` has `10.1.20.25/24`
+    and `10.1.20.30/24`; the agent logged `authentication successful` (from `10.1.20.25`) and rendered `traefik-env` and
+    `kea-sync-env`; kea-sync logged `listening on 10.1.20.30:8090`. `dig @10.1.20.25` answers `cloudflare.com`,
+    `dns-01.internal.greyrock.io` (`10.1.20.23`) and `dns-02.greyrock.io` (`10.1.20.25`). `scripts/kea-command.py
+    ha-heartbeat` gave `hot-standby` on dns-01 (scope `dns-01`) and on dns-02 (no scope) at 14:50:36. dns-01's
+    `admin/cluster/state` shows `dns-02.dns.internal.greyrock.io Secondary Connected`, `lastSeen` 19:50:22Z, with no
+    Update IP Address needed. Traefik first served its default certificate (`acme.json` root-owned, the tmpfiles rule
+    refused: [Install (step 19)](#install-step-19), step 8); after `chown traefik:traefik` and a restart,
+    `https://dns-02.greyrock.io/` answers `HTTP/2 200`, TLS 1.3 with `X25519MLKEM768`, subject `CN=*.greyrock.io`, issuer
+    `O=Google Trust Services`, expire date `Mar 12 16:46:37 2027 GMT` (the carried-over certificate), and Traefik logs no
+    `ERR` since. NetBox's `kea-sync dns-02` webhook: with `tcpdump -i lo 'tcp src port 8090'` running, creating and
+    deleting `198.51.100.1/32` (NetBox IP 193) gave `HTTP/1.0 202 Accepted` twice. comin deployed `main` (`0671b83`,
+    `cs5833my…`). home-ops #1873 (merged `197bd64d`) added `dns-02.internal.greyrock.io:4243` to the `comin` scrape
+    config; Prometheus has `up` 1 for `dns-02.internal.greyrock.io:9100`, `:9633` and `:4243`,
+    `comin_deployment_info{commit_id="0671b83…",status="done"}`, and blackbox `probe_success` 1 for `10.1.20.25:53`
+    (`dns_home`, `dns_home_public`).
+  - [ ] Caddy replaces Traefik (step 20, Decisions).
+  - [x] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)) for the install (step 19); the Traefik
+    secrets follow with Caddy (step 20). 2026-12-22: in dns-01's Technitium, as `admin`, `/api/admin/sessions/delete`
+    removed `dexd-dns-02` (partial token `9d7a3992…`, `status ok`); `/api/admin/sessions/list` then lists only
+    `dexd-nas` and `dexd-dns-01` for `dexd`, and the old token answers `invalid-token` at `/api/user/profile/get`. The
+    agent soft-deleted version 1 of `kv/hosts/dns-02/technitium-dexd` and `kv/ansible/dns-02/doco-cd` (19:53:56Z); at
+    19:55Z dns-02 had no failed units, `openbao-agent-host` no warnings in 15 minutes, both `/run/secrets` files
+    rendered, DNS answering, the console `200` and Kea `hot-standby`. The owner then deleted both paths' metadata (`bao
+    kv metadata get` answers `No value found` for each; `kv/ansible/dns-02/` is empty) and destroyed the Fedora host's
+    `secret_id` by its saved accessor: `bao list auth/approle/role/dns-02/secret-id` shows one accessor, and after
+    `systemctl restart openbao-agent-host` the agent logged `authentication successful` (14:56:40), so it is the NixOS
+    host's. office-gw: `/ip firewall filter` and `nat print count-only where comment~"dns-02"` both give 0. No webhook
+    could reach the old doco-cd (the NixOS host listens only on SSH, DNS, Traefik, Technitium, Kea, kea-sync and the
+    exporters, `ss -tlnp`). Kept: `kv/hosts/dns-02/cloudflare-traefik` and `google-trust-services-eab` (Traefik reads
+    them until Caddy replaces it in step 20, which revokes and deletes them), `kv/hosts/dns-02/kea-sync` (kea-sync's
+    NetBox token and webhook secret), `kv/shared/technitium` (dns-01 and the cluster), `kv/admin/approle/dns-02` (the
+    new `secret_id`). home-ops `docker/dns-02` still names the deleted paths until step 21 removes it; nothing runs it.
+  - [ ] home-ops `docker/dns-02` removed in a PR (step 21; `ansible/dns` stays until dns-01 is converted).
 - [ ] dns-01 (with the OpenBao unseal bootstrap, run by the owner)
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/dns-01/`
     `technitium-dexd` (Technitium token `dexd-dns-01`: delete, then the path; then the Technitium user `dexd` once no
