@@ -20,6 +20,18 @@
     fallback = true;
   };
 
+  # comin adds a system generation for every deployment and nothing else removes them; the boot menu's limit of 10 trims
+  # only the menu. Weekly, generations older than 30 days go, and with them what only they used. The running, the booted
+  # and each profile's current generation always stay. Identical files in the store are then hard-linked.
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 30d";
+    persistent = true;
+    randomizedDelaySec = "1h";
+  };
+  nix.optimise.automatic = true;
+
   nixpkgs.config.allowUnfree = true;
 
   time.timeZone = "America/New_York";
