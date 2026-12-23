@@ -86,7 +86,7 @@ for most of the system, not only for files in the home directory:
 | Fan control | `it87` module (`ignore_resource_conflict=1`, loaded at boot), CoolerControl daemon with `config.toml` and `config-ui.json` in `/etc/coolercontrol` | `boot.extraModulePackages`, `programs.coolercontrol`, the two files |
 | RGB lighting | `i2c-dev` module, user service `openrgb.service`, system unit that restarts it 3 s after resume | `services.hardware.openrgb`, the unit below |
 | Plasma colour scheme | `plasma-apply-colorscheme CatppuccinMochaMauve` | plasma-manager |
-| 1Password | desktop app, its SSH agent signs commits and approves sudo | package plus `programs._1password-gui` |
+| 1Password | desktop app, its SSH agent signs commits (and approved sudo until it became passwordless) | package plus `programs._1password-gui` |
 
 The resume unit, copied from the running system:
 

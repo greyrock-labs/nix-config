@@ -31,6 +31,12 @@ in
   };
 
   config = lib.mkMerge [
+    # Passwordless sudo on the desktops for wheel, whose only member is the primary user (servers: server.nix). sudo
+    # then skips PAM authentication, so the agent and fingerprint rules for sudo below only matter with this off.
+    (lib.mkIf cfg.traits.desktop {
+      security.sudo.wheelNeedsPassword = false;
+    })
+
     # sudo approved by the SSH agent; the fingerprint and the password still work when the agent cannot sign. The
     # key file must stay root-owned: a file the user could write would let any process of the user add a key and
     # approve sudo.

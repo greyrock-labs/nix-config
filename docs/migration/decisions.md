@@ -44,7 +44,10 @@ confirmed it; change it here when the owner decides otherwise.
   system's `/etc/security/authorized_keys` on 2026-12-20 and they are the same key). It is copied once into the root-owned
   `/etc/ssh/agent-auth-keys` after the first boot ([install](install.md#4-after-the-first-boot)). It is not synced
   into a file the user owns, because that would let any process of the user approve sudo. Until the file exists,
-  sudo takes the fingerprint or the password.
+  sudo takes the fingerprint or the password. Not in use since 2026-12-23: the owner chose passwordless sudo for
+  `todd` on every desktop (`security.sudo.wheelNeedsPassword = false` for the `desktop` trait in
+  `nixos/modules/security.nix`), so sudo never asks and any process of the user can become root. The agent and
+  fingerprint rules stay configured and apply again if that line is removed; polkit prompts still ask.
 - **Kernel.** The stock kernel is the low-risk default; a CachyOS-style kernel is possible from a
   community flake. Not chosen.
 - **`stateVersion`.** `26.11` in the desktop host and in the home configuration (2026-12-20: the latest stable

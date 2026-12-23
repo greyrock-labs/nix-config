@@ -142,10 +142,11 @@ machine boots the installer from the network again. Then `reboot`.
    files with the old system's ([home](home.md)), as the status list says.
 3. Enrol a fingerprint: `fprintd-enroll`.
    Install the sudo approval key (root-owned on purpose: a file the user can write would let any process of the user
-   approve sudo). Until it exists, sudo takes the fingerprint or the password:
+   approve sudo). sudo is passwordless on the desktops, so it is only used if that is turned off
+   ([decisions](decisions.md#open)):
    `bao kv get -field=ssh_public_key kv/workstation/dotfiles-private | sudo install -D -m 644 -o root -g root /dev/stdin /etc/ssh/agent-auth-keys`.
 4. Test what could not be tested before, and tick it in the [status list](README.md#status) with the result:
-   sudo and polkit with the fingerprint; time servers from the DHCP lease (`timedatectl timesync-status`); a Plasma
+   sudo without a prompt (`sudo -k; sudo -n true`) and polkit with the fingerprint; time servers from the DHCP lease (`timedatectl timesync-status`); a Plasma
    Wayland session. The desktop also: the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and resume;
    NVIDIA (`nvidia-smi`); FFXIV launches and logs in. The workstation also: VA-API on the Intel GPU (`vainfo`, from
    `nix shell nixpkgs#libva-utils`, lists the `iHD` driver).
