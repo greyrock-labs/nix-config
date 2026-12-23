@@ -7,9 +7,8 @@ the bucket's URL are not recorded here.
 ## What it does
 
 - **Where to.** A restic repository in the machine's own bucket on the NAS, at `s3.greyrock.io`. One bucket, one S3 key
-  pair and one restic password per machine; nothing is shared between machines. The buckets move from TrueNAS's S3
-  service to Garage one at a time ([nas](servers/nas.md#moving-the-buckets)); the repository URL and the password stay, only
-  the S3 key changes.
+  pair and one restic password per machine; nothing is shared between machines. Both buckets are on Garage since
+  2026-12-23 ([nas](servers/nas.md#moving-the-buckets)).
 - **When.** Daily (`OnCalendar=daily`, up to an hour of random delay). A run missed while the machine was off happens
   at the next boot (`Persistent=true`). It runs at the lowest CPU and disk priority.
 - **What.** All of `/home`, except regenerable or synced data: `.cache`, Steam, the trash, `.rustup`,
@@ -29,11 +28,11 @@ the bucket's URL are not recorded here.
 
 | Machine | Bucket | Repository URL and password | S3 key |
 | --- | --- | --- | --- |
-| todds-desktop | `restic-todds-desktop` (TrueNAS) | `kv/workstation/backup-todds-desktop` | the same path, until its bucket moves; then `kv/workstation/garage-s3-restic-todds-desktop` |
-| todds-workstation | `restic-todds-workstation` (Garage) | `kv/workstation/backup-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` |
+| todds-desktop | `restic-todds-desktop` | `kv/workstation/backup-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` |
+| todds-workstation | `restic-todds-workstation` | `kv/workstation/backup-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` |
 
 The fields are `repository` and `password` in the first path, `access_key_id` and `secret_access_key` in the second. The first
-path also still has the old TrueNAS key (`aws_access_key_id`, `aws_secret_access_key`). On `todds-workstation` nothing reads it any
+path also still has the old TrueNAS key (`aws_access_key_id`, `aws_secret_access_key`). Nothing reads it any
 more; it stays for a way back until the last bucket has moved, then the owner revokes it and a new version of the path without
 those two fields is written. The path itself is never deleted, because the restic password is in it.
 

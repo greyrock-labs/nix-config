@@ -26,7 +26,7 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
   - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable. On Garage since 2026-12-23; `s3d` keeps the old copy.
   - `claude-sync`: the desktops' Claude settings sync. On Garage since 2026-12-23; `s3d` keeps the old copy.
   - `restic-todds-desktop`, `restic-todds-workstation`: each desktop's `/home` backup
-    ([backup](../backup.md)), on `tank` (`/mnt/tank/s3/`).
+    ([backup](../backup.md)). On Garage since 2026-12-23; `s3d` keeps the old copies on `tank` (`/mnt/tank/s3/`).
 - **doco-cd stacks** (`docker/nas/`):
   - `00-frr`: BGP announcement of `10.1.25.21/32` (Traefik's address) to `office-gw` and `office-crs309`.
   - `01-dexd`: Docker labels to Technitium records.
@@ -132,7 +132,7 @@ but no key may create any. Seven access keys, all enabled, none expiring, all us
 | `cnpg` | `kv/cluster/truenas-s3-cnpg` (CloudNativePG and `offsite-sync`) |
 | `niks3-cache` | `kv/cluster/truenas-s3-nix-cache` (no reader since step 36; removed with the last consumer) |
 | `claude-sync` | `kv/workstation/claude-sync-<hostname>` (no reader since step 35; removed with the last consumer) |
-| `restic-<hostname>` | `kv/workstation/backup-<hostname>`, beside the repository URL and the restic password (for `todds-workstation` nothing reads the key since step 37; the key goes with the last consumer, the path stays) |
+| `restic-<hostname>` | `kv/workstation/backup-<hostname>`, beside the repository URL and the restic password (nothing reads the keys since steps 37 and 38; they go with the last consumer, the paths stay) |
 
 On Garage: each key gets read and write on its own bucket and nothing else. Only `niks3` is also the owner of its bucket, because Garage lets
 nobody else read or set lifecycle rules ("Garage's setup").
@@ -207,7 +207,7 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 - **Metadata snapshots:** `metadata_auto_snapshot_interval` is set. The same known-issues page says a filesystem
   snapshot of the metadata directory may be inconsistent, so the ZFS snapshots are not the only copy. It is `6h`, in
   `snapshots/` in the metadata directory; the first automatic one has not been seen yet (no
-  `snapshots/` on 2026-12-23 at 12:45; the last move started the container at 12:58). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
+  `snapshots/` on 2026-12-23 at 12:45; none at 14:05, when the move of `restic-todds-desktop` recreated the container; it started at 14:06). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
   (`src/model/snapshot.rs`), and every bucket move recreates the container and starts that again: look at least 3 hours after the
   last move.
 - **Durability:** `metadata_fsync` and `data_fsync` are on, because there is no replica; NixOS keeps both.
@@ -253,7 +253,7 @@ lock (its known-issues page): check whether a consumer needs either before it mo
 (`internal/storage/s3/s3.go`) only puts, gets, deletes (also in batches), lists and heads. niks3 needs neither: it puts, gets, heads,
 deletes (also in batches), presigns and makes multipart uploads, and its source expects Garage's answer to an abort. restic needs neither:
 it puts, gets (also ranges), heads, lists and deletes single objects and asks for the bucket's location; it would make a multipart upload only
-above 200 MiB (`internal/backend/s3/s3.go`), and its largest object here is 22.5 MB.
+above 200 MiB (`internal/backend/s3/s3.go`), and its largest object in the two buckets is 24.3 MB.
 
 A copy gives every object a new modification time. A consumer that compares it sees everything as new: claude-sync did, so each
 desktop pushed before its first pull ([home](../migration/home.md#claude-sync)). niks3 does not: its garbage
@@ -283,6 +283,11 @@ Both services run, so the data moves over S3 with rclone, from `s3d` to Garage. 
 critical first: `claude-sync`, `niks3-cache`, `restic-todds-workstation`, `restic-todds-desktop`, `cnpg`, `kopiur`.
 For each, with the rclone remotes `s3d` = `http://10.1.20.12:9000` (`s3d` itself, whatever Traefik routes) and `garage` =
 `https://garage.greyrock.io`:
+
+Run rclone on a machine with a wired link (`todds-desktop`, 2.5 GbE; `todds-workstation` is on Wi-Fi). Measured with
+`restic-todds-desktop` and `tank`'s scrub paused: 57, 78 and 106 MiB/s with `--transfers` 16, 32 and 64. The scrub cost about a fifth
+at 32 (64 instead of 81 MiB/s); `sudo zpool scrub -p tank` pauses it and `sudo zpool scrub tank` resumes it. `rclone check --download`
+reads both copies, at 280 MiB/s with `--checkers 48`.
 
 1. Check that the Garage bucket is empty (`rclone lsf garage:<b>` prints nothing) and that the consumer's key has no
    permission on it yet: only the key rclone copies with can write there until step 4. Then copy while the consumer
@@ -346,7 +351,8 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   the ten media mounts and the paperless one match the two exports, and the running containers match `docker/nas`.
 - [ ] A finished scrub of `tank` and `drone` without errors before the install ("Tasks"). The owner started both by hand on
   2026-12-23; `zpool status`: `drone` `scrub repaired 0B in 00:01:04 with 0 errors`, `tank` still in progress (12:09: 9.13% done,
-  0B repaired, about 6.5 hours to go; 12:45: 16.74%, 0B repaired, about 6.25 hours to go). Tick it when
+  0B repaired, about 6.5 hours to go; 12:45: 16.74%, 0B repaired, about 6.25 hours to go; paused from 13:18 to 14:05 for
+  the copy of `restic-todds-desktop`, resumed at 21.71%, 0B repaired, about 6.5 hours to go). Tick it when
   `sudo zpool status tank` shows its scrub finished with 0 errors.
 - [x] Garage runs on TrueNAS in Docker (home-ops `docker/nas/04-garage`) beside `s3d`, set up as "Garage's setup" says:
   six empty buckets, one key per consumer in OpenBao, and a test object written, read and deleted through
@@ -408,7 +414,23 @@ A box is ticked only when it was verified; the line says how. Each open item is 
       `diff -r` printed nothing; no lock left; the timer is active again;
     - `5139bfae` is in the Garage bucket and not on `s3d`, whose copy still has 1373 objects. `s3d` still gets `cnpg` and `kopiur` writes, Garage's `cnpg`,
       `kopiur` and `restic-todds-desktop` are empty; claude-sync's bucket lists and niks3 serves a nar.
-  - [ ] `restic-todds-desktop`
+  - [x] `restic-todds-desktop`, 2026-12-23 (home-ops #1916). restic, Garage and Traefik had the versions of the rehearsal for
+    `restic-todds-workstation`, so it was not repeated; no object is above 200 MiB (largest 24.3 MB):
+    - `rclone copy --metadata` with a temporary key, run on `todds-desktop`: 10255 objects, 164.291 GiB, no error. The backup was stopped as
+      [backup](../backup.md#stopping-it) says; no restic process, no object under `locks/`. A deployment started the timer again 5 minutes
+      later; without `home.env` no backup ran;
+    - `rclone sync --dry-run` and `rclone sync`: nothing to transfer or delete; `rclone check --download`: `0 differences found`, 10255 matching files;
+      size, `Content-Type` and `Content-Encoding` equal for all. The temporary key was then deleted (403);
+    - `bucket info restic-todds-desktop`: `RW` for the key of that name and no other; the key gets 403 on `restic-todds-workstation` and `cnpg`. An
+      unsigned request to `https://s3.greyrock.io/<bucket>` gets Garage's error for the four moved buckets, and `s3d`'s for `cnpg`, `kopiur` and
+      `restic-todds-desktopx`;
+    - `/etc/restic/home.env` written again: URL and password unchanged, the S3 key equals `kv/workstation/garage-s3-restic-todds-desktop` and differs from
+      the old one (hashes);
+    - `restic-home snapshots` listed the four old snapshots from Garage; then the unit ran with `Result=success`: snapshot `5db76b3c` (112.428 MiB
+      stored), `forget --prune` removed that day's earlier one, the 1% check passed; `restic-home check`: `no errors were found`; `~/.config/fish` restored,
+      `diff -r` printed nothing; no lock left; the timer is active;
+    - `5db76b3c` is in the Garage bucket and not on `s3d`, whose copy still has 10255 objects. `s3d` still gets `cnpg` and `kopiur` writes, Garage's `cnpg` and
+      `kopiur` are empty; claude-sync's and `restic-todds-workstation`'s buckets list with their Garage keys and niks3 serves a narinfo.
   - [ ] `cnpg`, with `offsite-sync`
   - [ ] `kopiur`, with its replication to R2
   - [ ] Cleaned up: the old S3 keys and their OpenBao paths, `s3.greyrock.io` answered by Garage alone, home-ops' docs.
