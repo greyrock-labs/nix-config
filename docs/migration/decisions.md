@@ -36,7 +36,7 @@ confirmed it; change it here when the owner decides otherwise.
 - **Secrets on the machines.** Chosen 2026-12-19 for the home environment: the owner's OpenBao, read by
   `home-secrets-sync` after `bao-login` ([home](home.md#personal-data-and-secrets)). Nothing secret or personal is
   committed. System-level secrets (proposed 2026-12-20, first used by the `/home` backup): a root-only file written once on the
-  machine from its own OpenBao path, as `/etc/ssh/agent-auth-keys` is ([backup](../backup.md)).
+  machine from its own OpenBao paths, as `/etc/ssh/agent-auth-keys` is ([backup](../backup.md)).
 - **SSH-agent approval for sudo.** The dotfiles approve sudo with a key from the 1Password agent
   (`pam_ssh_agent_auth`). Decided (2026-12-20): the approval is on wherever the 1Password trait is
   (`mySystem.security.sshAgentAuth.enable`), the configuration does not write the approval file, and the key lives in OpenBao

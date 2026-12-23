@@ -2360,15 +2360,15 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 37: the third bucket moves to Garage, `restic-todds-workstation`** (`todds-workstation`'s `/home` backup, [backup](../backup.md)), the
-first open bucket in [nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says and as `niks3-cache` did in step 36. Its
-consumer is the unit `restic-backups-home` on `todds-workstation`, which reads its key from `/etc/restic/home.env` (root, written by the owner
-from `kv/workstation/backup-todds-workstation`). It keeps the repository URL and the restic password; only the S3 key changes, to the one at
-`kv/workstation/garage-s3-restic-todds-workstation`. Check first in restic's source whether it needs conditional writes, object lock or
-modification times. Its old S3 key stays until the last consumer has moved; the OpenBao path with it also holds the restic password, so that path
-is not deleted in the clean-up. Only this bucket moves. Two read-only checks
-are still open: Garage's first automatic metadata snapshot, and `tank`'s finished scrub, which ticks the scrub item. The other buckets follow
-in the order given there, before anything about the NixOS install; every step after that is the first open item there.
+**Step 38: the fourth bucket moves to Garage, `restic-todds-desktop`** (`todds-desktop`'s `/home` backup, [backup](../backup.md)), the
+first open bucket in [nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says and as `restic-todds-workstation` did in
+step 37: same consumer, same restic, so its source check and rehearsal need no repeat unless restic or Garage changed version. Its
+consumer is the unit `restic-backups-home` on `todds-desktop`, stopped as [backup](../backup.md#stopping-it) says. The repository URL and the
+restic password stay in `kv/workstation/backup-todds-desktop`; only the S3 key changes, to the one at
+`kv/workstation/garage-s3-restic-todds-desktop`. It is the largest bucket (165G). Its old S3 key stays until the last consumer has moved. Only
+this bucket moves. Two read-only checks are still open: Garage's first automatic metadata snapshot, 3 hours after its last start, and
+`tank`'s finished scrub, which ticks the scrub item. The other buckets follow in the order given there, before anything about the NixOS
+install; every step after that is the first open item there.
 
 ## Status
 

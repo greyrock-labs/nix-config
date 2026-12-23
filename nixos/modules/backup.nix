@@ -14,7 +14,7 @@ in
     # A restic snapshot of /home to this machine's own bucket on the NAS's S3 service, once a day; a run missed
     # while the machine was off happens at the next boot. Nothing private is in this repository: the repository
     # URL, its password and the bucket's S3 keys are in a root-only environment file written once from this
-    # machine's own OpenBao path (docs/backup.md). Until that file exists the unit fails at each run.
+    # machine's own OpenBao paths (docs/backup.md). Until that file exists the unit fails at each run.
     # `systemctl start restic-backups-home` runs it at once; `sudo restic-home snapshots` lists the snapshots.
     services.restic.backups.home = {
       environmentFile = "/etc/restic/home.env";
