@@ -12,7 +12,7 @@ This repository is a NixOS flake for two personal machines (a desktop and a work
 user environment (dotfiles) in home-manager. It is being built to replace an existing CachyOS
 install. Before doing any work read [docs/migration/README.md](docs/migration/README.md): it holds
 the plan, the current status, the decisions taken and the next steps, so that any agent can pick
-the work up where the last one stopped. Servers are being added (tailscale-exit-01, dns-01, dns-02, resolver-01, resolver-02 and public-edge run NixOS):
+the work up where the last one stopped. Seven servers run NixOS from it too (tailscale-exit-01, dns-01, dns-02, resolver-01, resolver-02, public-edge and fluxer), and the NAS is to follow:
 for that work read [docs/servers/README.md](docs/servers/README.md) first. [docs/README.md](docs/README.md) indexes everything else.
 
 ## Project conventions
