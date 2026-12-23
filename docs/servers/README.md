@@ -2360,14 +2360,14 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 35: the first consumer moves to Garage, `claude-sync`** on both desktops, the first open bucket in
-[nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says: copy the bucket with rclone, stop claude-sync on
-both desktops, make the final pass and `rclone check`, give both new keys access, send the bucket's path on `s3.greyrock.io` to
-Garage in Traefik, give both desktops their new keys (the endpoint does not change), and check a pull and a push on each. Its old S3 keys and their
-OpenBao paths stay until the last consumer has moved (the clean-up item there). Only this bucket moves. Two read-only checks go
-with it: Garage's first automatic metadata snapshot exists, and `tank`'s scrub finished without errors, which ticks the
-scrub item. The other buckets follow in the order given there, before anything about the NixOS install; every step after that is
-the first open item there.
+**Step 36: the second bucket moves to Garage, `niks3-cache`** (this flake's binary cache, [cache](../cache.md)), the first open
+bucket in [nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says and as `claude-sync` did in step 35. Its
+consumer is niks3 in the cluster (home-ops `kubernetes/apps/dev/niks3`), which keeps the endpoint `s3.greyrock.io` and gets the key at
+`kv/cluster/garage-s3-niks3`. It hands CI jobs presigned URLs, so those must work through Traefik's path rule too. Check first
+in its source whether it needs conditional writes. Its old S3 key and OpenBao path stay until the last consumer has moved. Only
+this bucket moves. Two read-only checks are still open from step 35: Garage's first automatic metadata snapshot, and `tank`'s
+finished scrub, which ticks the scrub item. The other buckets follow in the order given there, before anything about the
+NixOS install; every step after that is the first open item there.
 
 ## Status
 

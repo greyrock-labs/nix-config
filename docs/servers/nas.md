@@ -24,7 +24,7 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
   - `kopiur`: cluster app backups (kopiur), mirrored to R2.
   - `cnpg`: CloudNativePG backups, mirrored to R2 by `offsite-sync`.
   - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable.
-  - `claude-sync`: the desktops' Claude settings sync.
+  - `claude-sync`: the desktops' Claude settings sync. On Garage since 2026-12-23; `s3d` keeps the old copy.
   - `restic-todds-desktop`, `restic-todds-workstation`: each desktop's `/home` backup
     ([backup](../backup.md)), on `tank` (`/mnt/tank/s3/`).
 - **doco-cd stacks** (`docker/nas/`):
@@ -34,7 +34,7 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
   - `03-exporters`: node-exporter and smartctl-exporter.
   - `05-coolercontrol`: fan control.
   - `06-zot`: the container registry `registry.greyrock.io`.
-  - `04-garage`: Garage, the S3 service that replaces TrueNAS's ("S3" below); no consumer uses it yet.
+  - `04-garage`: Garage, the S3 service that replaces TrueNAS's ("S3" below); `claude-sync` is on it, the other buckets still are not.
   - `07-openbao`: OpenBao `bao.greyrock.io`, unsealed through dns-01's unlocker (transit seal), with a
     nightly snapshot to R2.
 - **Configured in the TrueNAS UI, not in any repository:** everything under "Inventory from TrueNAS".
@@ -131,7 +131,7 @@ but no key may create any. Seven access keys, all enabled, none expiring, all us
 | `kopiur` | `kv/cluster/truenas-s3-kopiur` |
 | `cnpg` | `kv/cluster/truenas-s3-cnpg` (CloudNativePG and `offsite-sync`) |
 | `niks3-cache` | `kv/cluster/truenas-s3-nix-cache` |
-| `claude-sync` | `kv/workstation/claude-sync-<hostname>` |
+| `claude-sync` | `kv/workstation/claude-sync-<hostname>` (no reader since step 35; removed with the last consumer) |
 | `restic-<hostname>` | `kv/workstation/backup-<hostname>` |
 
 On Garage: each key gets read and write on its own bucket and nothing else, which is what ownership gives it today.
@@ -205,7 +205,10 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   [known issues](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/)).
 - **Metadata snapshots:** `metadata_auto_snapshot_interval` is set. The same known-issues page says a filesystem
   snapshot of the metadata directory may be inconsistent, so the ZFS snapshots are not the only copy. It is `6h`, in
-  `snapshots/` in the metadata directory; the first automatic one has not been seen yet (check it in step 35).
+  `snapshots/` in the metadata directory; the first automatic one has not been seen yet (no
+  `snapshots/` on 2026-12-23 at 12:09). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
+  (`src/model/snapshot.rs`), and every bucket move recreates the container and starts that again: look at least 3 hours after the
+  last move.
 - **Durability:** `metadata_fsync` and `data_fsync` are on, because there is no replica; NixOS keeps both.
 - **Layout:** the container starts with `--single-node`, which wrote layout version 1 on the first start. NixOS needs no flag:
   the layout is in the metadata.
@@ -217,7 +220,11 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   `s3d`, so a consumer keeps its endpoint and changes only its key. In home-ops: a second router on the `garage` container (`docker/nas/04-garage`),
   rule ``Host(`s3.greyrock.io`) && (Path(`/<b>`) || PathPrefix(`/<b>/`))`` with one path pair per moved bucket, priority above
   the `1000` of `truenas-s3`. It works because every consumer uses path-style requests (Traefik routes only the exact name) and
-  Garage accepts any `Host` header for them. Not tried yet; the first bucket proves it.
+  Garage accepts any `Host` header for them. Proved with `claude-sync` (step 35), the router is `garage-s3`: `Path` is for
+  requests on the bucket itself (list, batch delete), and the slash keeps a bucket whose name only starts the same on `s3d`. Neither
+  service knows the other's keys, so a request that reaches the wrong one gets 403. The router has
+  `dexd.routers.garage-s3.skip`, because the name's record belongs to Traefik's container. After the merge restart doco-cd; a restart
+  within a second or two of the merge still read the old commit, so check the label on the container and restart it again if it is missing.
 - **Keys:** one per consumer, each at its own new OpenBao path, recorded as the owner's rules say. `offsite-sync`
   shares CloudNativePG's key today (`kv/cluster/truenas-s3-cnpg`); on Garage it gets its own, read-only.
   Fields `access_key_id` and `secret_access_key`. Issuer of all: Garage on `nas`, revoked with
@@ -237,8 +244,12 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   (README). Its repository has a `flake.nix` and a `nix/` directory; whether they provide a package is not checked yet.
   If not, package it in `pkgs/` (Go backend, Node frontend) or run its image with `virtualisation.oci-containers`.
 
-Not yet tested against Garage: niks3, restic and claude-sync. Garage has no conditional writes (`If-None-Match`) and no object
-lock (its known-issues page): check whether a consumer needs either before it moves.
+Not yet tested against Garage: niks3 and restic. Garage has no conditional writes (`If-None-Match`) and no object
+lock (its known-issues page): check whether a consumer needs either before it moves. claude-sync needs neither: its S3 client
+(`internal/storage/s3/s3.go`) only puts, gets, deletes (also in batches), lists and heads.
+
+A copy gives every object a new modification time. A consumer that compares it sees everything as new: claude-sync did, so each
+desktop pushed before its first pull ([home](../migration/home.md#claude-sync)). Check this for the others too.
 
 #### Moving the buckets
 
@@ -320,7 +331,8 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   `alertclasses.config`, `alert.list` and `service.query`, each limited to named fields without credentials. Compared with home-ops:
   the ten media mounts and the paperless one match the two exports, and the running containers match `docker/nas`.
 - [ ] A finished scrub of `tank` and `drone` without errors before the install ("Tasks"). The owner started both by hand on
-  2026-12-23; `zpool status`: `drone` `scrub repaired 0B in 00:01:04 with 0 errors`, `tank` still in progress. Tick it when
+  2026-12-23; `zpool status`: `drone` `scrub repaired 0B in 00:01:04 with 0 errors`, `tank` still in progress (12:09: 9.13% done,
+  0B repaired, about 6.5 hours to go). Tick it when
   `sudo zpool status tank` shows its scrub finished with 0 errors.
 - [x] Garage runs on TrueNAS in Docker (home-ops `docker/nas/04-garage`) beside `s3d`, set up as "Garage's setup" says:
   six empty buckets, one key per consumer in OpenBao, and a test object written, read and deleted through
@@ -336,7 +348,16 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - `https://s3.greyrock.io/` still answers `AccessDenied` (403) from `s3d`.
 - [ ] The consumers moved to Garage one at a time ("Moving the buckets"), each checked. This may take several sessions;
   tick each bucket when its check passed:
-  - [ ] `claude-sync`
+  - [x] `claude-sync`, 2026-12-23 (home-ops #1911, nix-config #165):
+    - route tested first in local containers (the NAS's Traefik and Garage images, a second Garage as `s3d`): signed requests of rclone
+      and claude-sync reached the right service, keys with `${HOME}`, multipart and batch delete included;
+    - claude-sync stopped on both desktops by moving `~/.claude-sync/config.yaml` away, after a last pull and push to `s3d`;
+    - `rclone copy` with a temporary key; `rclone sync --dry-run` and `rclone sync`: nothing to transfer or delete; `rclone check` and
+      `rclone check --download`: `0 differences found`, 1049 matching files. The temporary key was deleted afterwards (403);
+    - `bucket info claude-sync`: `RW` for the two desktops' keys and no other; each of them gets 403 on `niks3-cache`;
+    - an unsigned request to `https://s3.greyrock.io/<bucket>` gets Garage's error for `claude-sync` and `s3d`'s for the other five;
+    - with the new keys (compared by hash) and no conflict: `todds-workstation` pushed 1 file and pulled 1047; `todds-desktop` pushed 1
+      and pulled 1048; the file it pushed was only in Garage and `todds-workstation` pulled it.
   - [ ] `niks3-cache`
   - [ ] `restic-todds-workstation`
   - [ ] `restic-todds-desktop`
