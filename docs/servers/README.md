@@ -63,6 +63,7 @@ the pair (Technitium's settings, Kea, the NetBox syncs, blocking, backups, the u
 | 2026-12-22 | Caddy replaces Traefik on dns-01 and dns-02 too | Owner's decision at dns-02's install (step 19), after the resolvers (above). dns-02 was installed with Traefik and the carried-over `acme.json`; Caddy cannot read that file, so each dns host gets its own Cloudflare token and a new EAB key, as the resolvers did (step 20) |
 | 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
 | 2026-12-23 | `s3.greyrock.io` stays and is answered by Garage in the end; `garage.greyrock.io` becomes garage-ui at the NAS's move to NixOS | Owner |
+| 2026-12-23 | Servers follow the stable nixpkgs release (`nixpkgs-stable`), desktops stay on unstable ([dependencies](../dependencies.md#two-nixpkgs-releases)) | Owner. DNS, DHCP, the edge and the NAS gain nothing from unstable. Done while both had the same Technitium, Kea, Caddy, Garage and ZFS versions, so no state met an older program |
 | 2026-12-23 | Caddy, not Traefik, on the NAS under NixOS; Traefik stays only while TrueNAS does | Owner |
 
 ## What runs where, and its NixOS replacement
@@ -158,7 +159,7 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Updates and review
 
-- Renovate's lock file maintenance moves nixpkgs for every machine at once and never automerges. On a pull
+- Renovate's lock file maintenance moves both nixpkgs releases, and so every machine, at once and never automerges. On a pull
   request that changes `flake.lock`, CI builds every host and posts one comment with each host's `nvd diff` against
   where the branch leaves `main` (`scripts/flake-diff.sh`, `scripts/closure-diff-comment.py`), updated on every push,
   so a lock PR can be reviewed per host and package.
@@ -169,7 +170,7 @@ Fedora greenboot health check are host configuration, written as modules.
   (home-ops `kubernetes/apps/forgejo-runner`: the Docker sidecar is limited to 12 CPUs and 40 GiB, the store is one
   persistent 120 GiB claim on `k8s-02`). Checked 2026-12-21 before adding the workstation: the claim's 7-day peak
   use was 41 GiB (`kubelet_volume_stats_used_bytes`), the job's runs that built the desktop with a warm store took 28 to
-  83 s (`fjo run list`, PRs #94 to #100). Servers share nixpkgs with the desktops and have no desktop
+  83 s (`fjo run list`, PRs #94 to #100). Servers have had their own nixpkgs release since 2026-12-23 and have no desktop
   environment, so each is expected to add little; measure as they are added. Look
   again if a job nears its 90-minute timeout or the claim fills past `max-free`.
 

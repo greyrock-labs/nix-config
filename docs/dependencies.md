@@ -8,7 +8,7 @@ the branch prefix `renovate-`, labels and the timezone.
 
 | Dependency | Where | How |
 | --- | --- | --- |
-| Flake inputs (nixpkgs, home-manager, plasma-manager, disko, lanzaboote, comin) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
+| Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, lanzaboote, comin) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
 | Claude Code (flake input `claude-code`, [sadjow/claude-code-nix](https://github.com/sadjow/claude-code-nix)) | the commit in its `url` in `flake.nix`, and `flake.lock` | Nix manager, in its own pull request that automerges (below) |
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
@@ -32,6 +32,18 @@ Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (
 `caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
 the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release: either pull request's
 `Flake check` build fails with a hash mismatch at this package until someone puts the printed hash in `package.nix`.
+
+## Two nixpkgs releases
+
+The desktops are built from `nixpkgs` (`nixos-unstable`), the servers from `nixpkgs-stable` (a release branch, `nixos-YY.MM`): `mkDesktop` and
+`mkServer` in `flake.nix`. home-manager and lanzaboote follow unstable, so the modules that need them (`nixos/modules/desktop.nix`) are imported on
+desktops only. A module both kinds import has to evaluate on both releases, which the `Flake check` proves. Each package in the flake's `packages` is built
+from the release of the machines that use it.
+
+Lock file maintenance moves both to the newest commit of their branch, but nothing moves the servers to a new release: a release gets updates for about seven
+months, so change the branch in `flake.nix` by hand when the next one is out, read its release notes for the services in
+[servers](servers/README.md#what-runs-where-and-its-nixos-replacement), and leave every `system.stateVersion` as it is. Never move a server to an older release than it ran
+without comparing the versions of what holds state (Technitium, Kea, OpenBao, Caddy, Gatus, Garage).
 
 ## How changes reach a machine
 

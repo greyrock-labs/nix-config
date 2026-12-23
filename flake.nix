@@ -2,7 +2,9 @@
   description = "NixOS configuration for a desktop, a workstation and the home servers";
 
   inputs = {
+    # The desktops follow unstable, for current drivers, kernels and Plasma; the servers the stable release.
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-26.11";
 
     home-manager = {
       url = "github:nix-community/home-manager";
@@ -44,39 +46,48 @@
   outputs =
     {
       nixpkgs,
+      nixpkgs-stable,
       home-manager,
       ...
     }@inputs:
     let
       system = "x86_64-linux";
 
-      # One helper builds every machine from the same base modules; a host directory only adds
-      # hardware and the list of features it enables.
+      # Every machine gets the same base modules; a host directory only adds hardware and the list of features it
+      # enables. The kind decides the nixpkgs release and whether the desktop modules, which need home-manager and
+      # lanzaboote (both follow unstable), are there at all.
       mkSystem =
-        modules:
-        nixpkgs.lib.nixosSystem {
+        release: modules:
+        release.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit inputs; };
           modules = [
             ./nixos/global.nix
             ./nixos/modules
-            home-manager.nixosModules.home-manager
             inputs.disko.nixosModules.disko
-            inputs.lanzaboote.nixosModules.lanzaboote
             inputs.comin.nixosModules.default
           ]
           ++ modules;
         };
-      mkHost =
-        { hostname }:
-        mkSystem [
-          ./nixos/hosts/${hostname}
-          { networking.hostName = hostname; }
-        ];
+      host = hostname: [
+        ./nixos/hosts/${hostname}
+        { networking.hostName = hostname; }
+      ];
+      mkDesktop =
+        hostname:
+        mkSystem nixpkgs (
+          [
+            ./nixos/modules/desktop.nix
+            home-manager.nixosModules.home-manager
+            inputs.lanzaboote.nixosModules.lanzaboote
+          ]
+          ++ host hostname
+        );
+      mkServer = hostname: mkSystem nixpkgs-stable (host hostname);
 
       # A server with the BIOS disk layout (nixos/modules/disk-bios.nix), as resolver-02 uses it. `nix flake check
       # --no-build` (scripts/flake-check.sh, CI) evaluates its system and disko script; nothing builds them.
-      diskBiosCheck = mkSystem [
+      diskBiosCheck = mkSystem nixpkgs-stable [
         {
           networking.hostName = "disk-bios-check";
           mySystem.traits.server = true;
@@ -88,20 +99,25 @@
     {
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt-tree;
 
-      # Packages built in this repository (the unfree ones need allowUnfree, as on the hosts).
+      # Packages built in this repository, each from the nixpkgs of the machines that use it, so CI caches what they install
+      # (the unfree ones need allowUnfree, as on the hosts).
       packages.${system} =
         let
-          pkgs = import nixpkgs {
-            inherit system;
-            config.allowUnfree = true;
-          };
+          pkgsOf =
+            release:
+            import release {
+              inherit system;
+              config.allowUnfree = true;
+            };
+          desktop = pkgsOf nixpkgs;
+          server = pkgsOf nixpkgs-stable;
         in
         {
-          claude-desktop = pkgs.callPackage ./pkgs/claude-desktop/package.nix { };
-          caddy-cloudflare = pkgs.callPackage ./pkgs/caddy-cloudflare/package.nix { };
-          caddy-l4 = pkgs.callPackage ./pkgs/caddy-l4/package.nix { };
-          netbootxyz-snponly = pkgs.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
-          xivlauncher-rb = pkgs.callPackage ./pkgs/xivlauncher-rb/package.nix { };
+          claude-desktop = desktop.callPackage ./pkgs/claude-desktop/package.nix { };
+          xivlauncher-rb = desktop.callPackage ./pkgs/xivlauncher-rb/package.nix { };
+          caddy-cloudflare = server.callPackage ./pkgs/caddy-cloudflare/package.nix { };
+          caddy-l4 = server.callPackage ./pkgs/caddy-l4/package.nix { };
+          netbootxyz-snponly = server.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
         };
 
       checks.${system} = {
@@ -109,16 +125,19 @@
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
       };
 
-      nixosConfigurations = {
-        todds-desktop = mkHost { hostname = "todds-desktop"; };
-        todds-workstation = mkHost { hostname = "todds-workstation"; };
-        tailscale-exit-01 = mkHost { hostname = "tailscale-exit-01"; };
-        resolver-01 = mkHost { hostname = "resolver-01"; };
-        resolver-02 = mkHost { hostname = "resolver-02"; };
-        public-edge = mkHost { hostname = "public-edge"; };
-        dns-01 = mkHost { hostname = "dns-01"; };
-        dns-02 = mkHost { hostname = "dns-02"; };
-        fluxer = mkHost { hostname = "fluxer"; };
-      };
+      nixosConfigurations =
+        nixpkgs.lib.genAttrs [
+          "todds-desktop"
+          "todds-workstation"
+        ] mkDesktop
+        // nixpkgs.lib.genAttrs [
+          "tailscale-exit-01"
+          "resolver-01"
+          "resolver-02"
+          "public-edge"
+          "dns-01"
+          "dns-02"
+          "fluxer"
+        ] mkServer;
     };
 }

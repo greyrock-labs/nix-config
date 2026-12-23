@@ -1,6 +1,6 @@
 # Secure Boot
 
-Both machines boot through lanzaboote (`mySystem.boot.secureBoot.enable`, `nixos/modules/boot.nix`): it installs
+Both machines boot through lanzaboote (`mySystem.boot.secureBoot.enable`, `nixos/modules/secure-boot.nix`): it installs
 systemd-boot and signs it and every generation's unified kernel image with the owner's keys in `/var/lib/sbctl`.
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
 are enrolled beside them, so Windows and option ROMs (the desktop's graphics card, network boot) still start. Each machine

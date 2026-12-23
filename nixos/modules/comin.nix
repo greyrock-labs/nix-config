@@ -35,7 +35,7 @@ in
     '';
   };
 
-  # The comin NixOS module itself comes from the comin flake input (flake.nix, mkHost).
+  # The comin NixOS module itself comes from the comin flake input (flake.nix, mkSystem).
   config = lib.mkIf config.mySystem.traits.comin {
     # Pulls main of the repository on Forgejo (public, so no token) every minute and switches to it: a merged pull
     # request reaches the machine at its next poll, mostly as downloads, because CI builds the configuration and
@@ -47,7 +47,7 @@ in
     services.comin = {
       enable = true;
       # comin evaluates nixosConfigurations.<hostname>; the flake names each configuration after its host
-      # (flake.nix, mkHost), which is comin's default.
+      # (flake.nix, `nixosConfigurations`), which is comin's default.
       remotes = [
         {
           name = "origin";

@@ -183,9 +183,9 @@ The old stack is in home-ops' history: `git show b32f7827^:docker/codswallop/04-
 One node, replication factor 1. Chosen so that NixOS can take it over unchanged. It runs as home-ops `docker/nas/04-garage`;
 how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 
-- **Version:** the container's tag is never newer than `garage_2` in this flake's locked nixpkgs, and Renovate does
+- **Version:** the container's tag is never newer than `garage_2` in this flake's locked `nixpkgs-stable` (the servers' release), and Renovate does
   not raise it past that before the install, so that NixOS never starts an older Garage on newer data. The cap is
-  home-ops `.renovate/apps/garage.json5`, raised by hand after this flake's nixpkgs has the newer version.
+  home-ops `.renovate/apps/garage.json5`, raised by hand after `nixpkgs-stable` has the newer version.
 - **Datasets:** metadata on the SSD pool (`drone/garage/meta`), data on `tank` (`tank/garage/data`), where the largest
   buckets already live; Garage places data per node, not per bucket. The owner created them, `recordsize` 16K and 1M,
   owned by `3006:3006` with mode `0700`.
@@ -332,7 +332,7 @@ copy on the NAS. `kopiur` and `cnpg` are also in R2; the two restic buckets have
   snapshot OpenBao (Raft); dns-01's unlocker must be up so OpenBao unseals on NixOS. The owner picks
   when.
 - **Pool import.** NixOS's ZFS must support every feature the pools have active. Compare
-  `zpool get all` feature flags on TrueNAS with the nixpkgs ZFS release before the install. The
+  `zpool get all` feature flags on TrueNAS with the ZFS release of `nixpkgs-stable` before the install. The
   pools are never upgraded during the move; a failed install is rolled back by reinstalling TrueNAS
   on the boot NVMe and importing them.
 - **Install:** on the boot NVMe only (disko must name it by its stable device id); the data disks are
