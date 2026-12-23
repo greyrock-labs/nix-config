@@ -116,6 +116,10 @@ Fedora greenboot health check are host configuration, written as modules.
   `branches.testing.name`); nothing per host has to change to use the testing branch.
 - A merged pull request reaches every machine at its next poll. Kernel and initrd changes wait for a
   reboot; comin reports `need to reboot` and never reboots (next item).
+- A commit that arrives while a host still builds the previous one can leave comin stuck: it cancels the build, never evaluates the new commit
+  and reports no failure. On 2026-12-23 it stopped all four VPSs, whose downloads are slow, after several merges within minutes. `comin
+  status` then says `Build canceled`; `sudo systemctl restart comin` or the next commit starts it again. `nixos_comin_stuck`
+  (`nixos/modules/comin.nix`) reports it, and home-ops alerts (`CominStuck`).
 - Reboots (`nixos/modules/reboot.nix`; owner, 2026-12-23): at 04:30 local time dns-02 and resolver-02 on even days of the month, dns-01, resolver-01,
   public-edge and tailscale-exit-01 on odd days (a security fix should not wait a week), and only when the deployed kernel is not the running one. A server skips the night when a deployment runs, when
   its boot default is not the running system (a testing branch), or when a check fails: a dns host needs the other one resolving and Kea's

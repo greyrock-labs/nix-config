@@ -22,6 +22,32 @@ let
     ${config.nix.package}/bin/nix-env --profile /nix/var/nix/profiles/system --set "$out"
     "$out/bin/switch-to-configuration" boot
   '';
+
+  metricsDir = "/run/comin-stuck";
+  # comin drops a commit that arrives while the previous one still builds: it cancels that build and never evaluates the new
+  # commit, with nothing failed in its own metrics (all four VPSs, 2026-12-23; `systemctl restart comin` starts it again, and so
+  # does the next commit). Stuck is: the commit fetched is not the one last evaluated, and nothing is evaluating or building. The
+  # commit deployed is no measure, because comin does not deploy a commit that changes nothing on the host.
+  stuckMetric = pkgs.writeShellApplication {
+    name = "comin-stuck-metric";
+    runtimeInputs = [
+      config.services.comin.package
+      pkgs.jq
+    ];
+    text = ''
+      stuck=$(comin status --json | jq -r '
+        (.fetcher.git_repository_status.selected_commit_id // "") as $fetched
+        | (.builder.generation.source.git.selected_commit_id // "") as $evaluated
+        | if $fetched != "" and $fetched != $evaluated and (.builder.is_evaluating or .builder.is_building | not)
+          then 1 else 0 end')
+      {
+        echo '# HELP nixos_comin_stuck Whether comin has fetched a commit that it does not evaluate (1) or not (0).'
+        echo '# TYPE nixos_comin_stuck gauge'
+        echo "nixos_comin_stuck $stuck"
+      } >${metricsDir}/comin.prom.tmp
+      mv ${metricsDir}/comin.prom.tmp ${metricsDir}/comin.prom
+    '';
+  };
 in
 {
   options.mySystem.comin.deployDelay = lib.mkOption {
@@ -88,5 +114,21 @@ in
     # kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml); its port is open to the
     # scrapers only (nixos/modules/monitoring.nix).
     mySystem.monitoring.ports = [ config.services.comin.exporter.port ];
+
+    # home-ops alert CominStuck, through node-exporter.
+    services.prometheus.exporters.node.extraFlags = [ "--collector.textfile.directory=${metricsDir}" ];
+    systemd.tmpfiles.rules = [ "d ${metricsDir} 0755 root root -" ];
+    systemd.services.comin-stuck = {
+      description = "Write the comin-stuck metric";
+      after = [ "comin.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe stuckMetric;
+      };
+    };
+    systemd.timers.comin-stuck = {
+      wantedBy = [ "timers.target" ];
+      timerConfig.OnCalendar = "*:2/5";
+    };
   };
 }
