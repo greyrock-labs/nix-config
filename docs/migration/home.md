@@ -25,12 +25,27 @@ them are written by one command, `home-secrets-sync`, which the owner runs after
 | `kv/admin/sops-age-keys` | `age_keys.txt` | `~/.config/sops/age/keys.txt` |
 | `kv/workstation/github-mise` | `password` | `~/.config/mise/secrets.env.toml` |
 | `kv/workstation/claude-sync-age` | `age_key` | `~/.claude-sync/age-key.txt` |
-| `kv/workstation/claude-sync-<hostname>` | `access_key_id`, `secret_access_key` | `~/.claude-sync/config.yaml` (from `files/private/claude-sync-config.yaml.in`) |
+| `kv/workstation/garage-s3-claude-sync-<hostname>` | `access_key_id`, `secret_access_key` | `~/.claude-sync/config.yaml` (from `files/private/claude-sync-config.yaml.in`) |
 
 `kv/workstation/dotfiles-private` is new and the same on every machine. The per-machine claude-sync path is named
-after the machine's hostname, which `nixos/home/private.nix` puts into the script; the `host_id` field the path
-still holds is no longer read (it named the desktop, so a second machine would have used the desktop's credentials). Secret files are
+after the machine's hostname, which `nixos/home/private.nix` puts into the script. Secret files are
 written with mode 600, replaced atomically. The script is checked with ShellCheck at build time.
+
+### claude-sync
+
+claude-sync has no service or timer: the hooks in `~/.claude/settings.json` (which it syncs itself) run
+`claude-sync pull -q` when a Claude Code session starts and `claude-sync push -q` when one ends, and ignore errors. To
+stop it on a machine, move `~/.claude-sync/config.yaml` away: every command then ends with `config not found`, also from sessions
+that are still open. `home-secrets-sync` writes the file again.
+
+Its bucket is on Garage (`https://s3.greyrock.io/claude-sync`, [nas](../servers/nas.md#garages-setup)); each machine has its own key there. The keys
+from before, at `kv/workstation/claude-sync-<hostname>`, belong to TrueNAS's S3 service, have no reader any more and are removed when the last
+consumer has moved.
+
+`pull` compares an object's time in the bucket with the last upload this machine recorded. After the objects were
+copied to another bucket they all look new, so the first pull downloads everything again, and a file changed here since the last push
+is reported as a conflict (the bucket's copy is saved beside it as `.conflict.<time>`). After such a copy run
+`claude-sync push` before the first `pull`.
 
 ## Status per slice
 
