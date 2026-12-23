@@ -104,6 +104,7 @@ in
           jq
           lsof
           nvme-cli
+          openssl
           pciutils
           rsync
           smartmontools

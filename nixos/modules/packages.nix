@@ -46,6 +46,7 @@
       nano
       nilfs-utils
       nfs-utils
+      openssl
       perl
       picocom
       pv
