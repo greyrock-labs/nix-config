@@ -43,3 +43,4 @@ wireplumber: services.pipewire, which runs it
 wpa_supplicant: NetworkManager's backend, enabled by the NetworkManager module
 xdg-user-dirs: Plasma creates the default folders and the restored home has them
 xf86-video-amdgpu: obsolete X driver; the kernel amdgpu driver drives the integrated GPU
+libva-nvidia-driver: added by the NixOS NVIDIA module (hardware.nvidia.videoAcceleration)

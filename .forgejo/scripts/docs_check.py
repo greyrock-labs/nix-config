@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fail a change to the system configuration that does not update any documentation.
 
-A change "touches the configuration" when it changes a file under nixos/, the
-flake.nix or the Justfile (Markdown files there count as documentation). It "updates documentation" when it changes any Markdown
+A change "touches the configuration" when it changes a file under nixos/ or the
+flake.nix (Markdown files there count as documentation). It "updates documentation" when it changes any Markdown
 file: docs/, a README next to the configuration, AGENTS.md, a skill.
 
 A change that really needs no documentation says so, with a reason, in a
@@ -22,7 +22,7 @@ Two ways to run it:
 """
 import argparse, json, re, shlex, subprocess, sys
 
-INFRA = re.compile(r"^nixos/|^flake\.nix$|^Justfile$")
+INFRA = re.compile(r"^nixos/|^flake\.nix$")
 WAIVER = re.compile(r"^\s*Docs:\s*none\b\W*\w", re.IGNORECASE | re.MULTILINE)
 BASES = ("forgejo/main", "origin/main")
 

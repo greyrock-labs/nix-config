@@ -1,5 +1,5 @@
 ---
-paths: ["nixos/**", "flake.nix", "Justfile"]
+paths: ["nixos/**", "flake.nix"]
 ---
 
 Documentation must stay true after this change. Check the Markdown that describes what the

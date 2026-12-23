@@ -89,7 +89,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `konsole` | `kdePackages.konsole` |
 | `kvantum-theme-catppuccin-git` | `catppuccin-kvantum` |
 | `kwalletmanager` | `kdePackages.kwalletmanager` |
-| `libva-nvidia-driver` | `nvidia-vaapi-driver` |
+| `libva-nvidia-driver` | `nvidia-vaapi-driver`, which the NixOS NVIDIA module adds by itself (`hardware.nvidia.videoAcceleration`) |
 | `lmstudio-bin` | `lmstudio` |
 | `mesa-utils` | `mesa-demos` |
 | `noto-fonts-cjk` | `noto-fonts-cjk-sans` |

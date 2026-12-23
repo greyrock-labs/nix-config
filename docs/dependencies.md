@@ -13,8 +13,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
-| dexd-technitium (`pkgs/dexd-technitium`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (Forgejo tags of `greyrock-labs/dexd-technitium`); the source hash and `vendorHash` are filled in by hand, as the file's comment says |
-| The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `mholt/caddy-l4`); `hash` is filled in by hand, as the file's comment says |
+| The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (GitHub tags of `mholt/caddy-l4`); `hash` is filled in by hand, as the file's comment says |
 | The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); `hash` is filled in by hand, as the file's comment says |
 | netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); `hash` (of the release's `netboot.xyz-snponly.efi`) is filled in by hand, as the file's comment says |
 | Fluxer's server image (`ghcr.io/fluxerapp/fluxer`), run on fluxer in `virtualisation.oci-containers` | `image` in `nixos/modules/fluxer/default.nix` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest in `nixos/**/*.nix`; never automerges (`.renovate/autoMerge.json5`) |
@@ -28,13 +27,6 @@ set to squash-merge once the Flake check has built it. It pushes and opens the p
 (`Doer.IsActions()` in `services/actions/notifier_helper.go`, checked in v17.0.4), so the required check would never
 run. The package's patches stop the build when the app's code no longer matches them, so an upstream change fails in
 CI, not on a machine.
-
-dexd-technitium (`pkgs/dexd-technitium`) is our own Go program, built from its Forgejo repository. Renovate opens a pull
-request that moves `version` to a new tag, but cannot compute the source hash or `vendorHash`, so the `Flake check`
-build of that pull request fails with a hash mismatch until someone fills them in (the log prints the new hash; the
-steps are in the package's comment). Its `go.mod` asks for the newest Go patch release, which nixpkgs often lacks
-yet; the package lowers the directive to the minor release at build time (`postPatch`), so only a new Go minor that
-nixpkgs does not have stops it.
 
 Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (`pkgs/caddy-cloudflare`) are each nixpkgs'
 `caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves

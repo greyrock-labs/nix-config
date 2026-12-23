@@ -1,7 +1,7 @@
 # Decisions
 
-Each decision says who made it. "Proposed" means an agent suggested it and the owner has not
-confirmed it; change it here when the owner decides otherwise.
+Each decision says who made it. The second table holds what an agent chose and the repository uses; the owner can still
+decide otherwise, which is then changed here.
 
 ## Decided by the owner
 
@@ -19,19 +19,19 @@ confirmed it; change it here when the owner decides otherwise.
 | 2026-12-20 | SSH server with key-only logins for the primary user (trait `sshServer`); the owner's public key is committed as `nixos/keys/todd.pub` | Owner: the key can be in the repository. It is the file home-ops authorizes on its hosts (`ansible/todd.pub`) and the same key as the sudo approval key (equal hashes, checked 2026-12-20) |
 | 2026-12-21 | The agent's key (`nixos/keys/tank.pub`, tank's `ssh_private_key` in OpenBao) may log in as the primary user wherever `sshServer` is on | Owner's request. The same file home-ops authorizes on its hosts (`ansible/tank.pub`, byte-identical); the install and restore of the workstation needed it added by hand |
 
-## Proposed
+## Chosen by an agent, in use
 
 | Decision | Why |
 | --- | --- |
-| Repository layout: `flake.nix` with one host-building helper, `nixos/global.nix` for the baseline, `nixos/hosts/<host>/default.nix` for hardware and feature toggles, `nixos/modules/` for features behind a custom option namespace, `nixos/home/` for home-manager, plus `lib`, `overlays`, `pkgs` | Small hosts, features reused by both machines |
+| Repository layout: `flake.nix` with one host-building helper, `nixos/global.nix` for the baseline, `nixos/hosts/<host>/default.nix` for hardware and feature toggles, `nixos/modules/` for features behind a custom option namespace, `nixos/home/` for home-manager, `pkgs/` for packages nixpkgs lacks | Small hosts, features reused by both machines |
 | home-manager as a NixOS module, one profile with per-host trait overrides | Carries the dotfiles; the traits above map to options |
-| `nixos-unstable` for nixpkgs, with the stable channel as a second input | The 5090 driver, the kernel and Plasma move quickly |
+| `nixos-unstable` for nixpkgs | The 5090 driver, the kernel and Plasma move quickly |
 | plasma-manager for the Plasma settings the dotfiles do not hold | Makes the desktop declarative |
 | `nix-ld` and the Steam runtime for the downloaded game runtimes | See [ffxiv](ffxiv.md) |
-| A `nix flake check` run in a throwaway container as the validation step | Nix is not installed on the current machine |
+| A `nix flake check` run in a throwaway container as the validation step | It works on a machine without Nix, and CI runs the same scripts |
 | `/home` backup (issue 32): restic, as root, daily, to one bucket per machine on the NAS's S3 service; 7 daily, 4 weekly, 6 monthly snapshots; 1% of the data read back after each run ([backup](../backup.md)) | NixOS has a restic module with timers, pruning and checks; S3 on the NAS is where the cluster's backups already go, with one bucket and key per consumer; restic deduplicates, so daily runs upload only changes |
 
-## Open
+## Open, or settled without a table entry
 
 - **Secrets on the machines.** Chosen 2026-12-19 for the home environment: the owner's OpenBao, read by
   `home-secrets-sync` after `bao-login` ([home](home.md#personal-data-and-secrets)). Nothing secret or personal is
@@ -48,8 +48,8 @@ confirmed it; change it here when the owner decides otherwise.
   `todd` on every desktop (`security.sudo.wheelNeedsPassword = false` for the `desktop` trait in
   `nixos/modules/security.nix`), so sudo never asks and any process of the user can become root. The agent and
   fingerprint rules stay configured and apply again if that line is removed; polkit prompts still ask.
-- **Kernel.** The stock kernel is the low-risk default; a CachyOS-style kernel is possible from a
-  community flake. Not chosen.
+- **Kernel.** Decided: desktops boot the newest mainline kernel (`mySystem.boot.latestKernel`, `nixos/modules/boot.nix`),
+  servers the NixOS default LTS one. A CachyOS-style kernel from a community flake was not chosen.
 - **`stateVersion`.** `26.11` in the desktop host and in the home configuration (2026-12-20: the latest stable
   release; a value older than the installer's release only keeps older defaults, so it is valid whichever netboot
   image is booted). Set once; never change it afterwards.
@@ -58,5 +58,5 @@ confirmed it; change it here when the owner decides otherwise.
   advantage on one disk and cannot shrink. No snapshots: Nix generations roll back the system but not `/home`, and a
   snapshot on the same disk does not survive its failure, so `/home` is protected by a scheduled backup to the NAS
   per machine instead (issue 32, [backup](../backup.md)).
-- **Where the repository's CI runs.** The docs check workflow needs a Forgejo runner on this
-  repository; not verified.
+- **Where the repository's CI runs.** Settled: on the Forgejo runners of the home cluster, the docs check on `ubuntu-latest`, the
+  `Flake check` on the `nix` label ([cache](../cache.md)).

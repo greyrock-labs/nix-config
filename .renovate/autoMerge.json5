@@ -1,8 +1,8 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   // The shared preset automerges every update once CI passes. A flake input or lock file update
-  // changes what the machines run, and CI only evaluates the configuration (it does not build or
-  // boot it), so these wait for the owner.
+  // changes what the machines run, and CI evaluates and builds every host but does not boot any,
+  // so these wait for the owner.
   packageRules: [
     {
       description: "Flake input and lock file updates never automerge",

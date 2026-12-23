@@ -21,7 +21,7 @@ from it before building anything themselves.
   instead of failing the build.
 - CI: the `Flake check` job (`.forgejo/workflows/flake-check.yaml`, which runs `scripts/ci-flake.sh`) builds every host's
   system closure (every name in `nixosConfigurations`) and every package in the flake's `packages`, in one `nix build`,
-  so a package no host uses yet (dexd-technitium) is cached too, with the cache as an extra substituter when a
+  so a package no host uses yet is cached too, with the cache as an extra substituter when a
   pull request changes what the build reads, then pushes them all, so each machine's comin mostly downloads.
   `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on the `nix` runner
   label (defined in the home-ops repository), one at a time, capped at 8 cores and 2 parallel builds. The label keeps Docker's data, and with it the

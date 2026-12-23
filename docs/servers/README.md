@@ -88,7 +88,7 @@ options) and the images in home-ops `docker/<host>/`.
 | `dns-sync.py`, `kea-sync.py` | dns-sync on dns-01 only, kea-sync on both | systemd services with `python3`: `nixos/modules/dns/dns-sync.nix` (trait `dnsSync`) and `nixos/modules/dns` | the scripts and `kea-base.json` moved to `nixos/modules/dns/` |
 | rclone backup | dns-01 | systemd timer with `rclone` (`nixos/modules/dns/technitium-backup.nix`, trait `technitiumBackup`) | |
 | netboot.xyz | dns-01 | dnsmasq, TFTP only, single port (`nixos/modules/dns/netboot.nix`, trait `netboot`), serving `pkgs/netbootxyz-snponly` | nixpkgs' `netbootxyz-efi` is the release's `netboot.xyz.efi`, not the `netboot.xyz-snponly.efi` Kea hands out, so the package fetches that file from the same release (decision below) |
-| dexd-technitium | none: the dns hosts and the resolvers use a DNSEndpoint (decision above) | `pkgs/dexd-technitium` (`buildGoModule`, source from its Forgejo repository) | its `go.mod` asks for a newer Go patch than nixpkgs has; the package lowers the directive to the minor release at build time ([dependencies](../dependencies.md)). It reads only Docker labels, so converted hosts use a DNSEndpoint instead (decision above) |
+| dexd-technitium | none: every converted host uses a DNSEndpoint (decision above) | not needed | it reads only Docker labels. It was packaged in `pkgs/` until 2026-12-23, when the owner removed it because no NixOS host will run it |
 | Fluxer server | fluxer | `virtualisation.oci-containers` with podman, on the host's network (`nixos/modules/fluxer`) | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
 | Fluxer backup sweep (age, rclone to R2) | fluxer | systemd path, timer and service (`nixos/modules/fluxer`) | |
 | doco-cd | all | not needed | comin deploys |
@@ -105,7 +105,7 @@ Fedora greenboot health check are host configuration, written as modules.
   the gateways, NTP), written once.
 - `nixos/modules/`: one module per service or feature, switched on by host traits. dns-01/02 and
   resolver-01/02 share their modules and differ only in values.
-- `pkgs/`: dexd-technitium, Caddy with layer4, Caddy with the Cloudflare DNS provider, netboot.xyz's `netboot.xyz-snponly.efi`
+- `pkgs/`: Caddy with layer4, Caddy with the Cloudflare DNS provider, netboot.xyz's `netboot.xyz-snponly.efi`
   and anything else nixpkgs lacks.
 
 ### Deployment: comin
@@ -137,10 +137,10 @@ Fedora greenboot health check are host configuration, written as modules.
 
 - comin evaluates and builds on each machine; it downloads whatever the cache already has. CI builds
   every host's closure (every name in `nixosConfigurations`, so a new host needs no CI change) and every package in the
-  flake's `packages` (so dexd-technitium is cached before any host uses it) and pushes them to niks3,
+  flake's `packages` (so a package is cached before any host uses it) and pushes them to niks3,
   so machines mostly download ([cache](../cache.md)).
 - Everything from nixpkgs comes from cache.nixos.org, which the VPSs reach over the internet like any
-  NixOS host. Only what this flake builds itself (dexd-technitium, the two Caddy builds, the system
+  NixOS host. Only what this flake builds itself (the two Caddy builds, the system
   closures) is in niks3, which is reachable from the internal network only ([cache](../cache.md)). The
   VPSs reach it over their WireGuard tunnels to `office-gw`, which forward only named destinations:
   office-gw accepts new TCP 443 to envoy-internal (`10.1.25.42`, where `niks3.greyrock.io` is served) from

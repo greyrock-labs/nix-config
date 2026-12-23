@@ -100,7 +100,6 @@
           claude-desktop = pkgs.callPackage ./pkgs/claude-desktop/package.nix { };
           caddy-cloudflare = pkgs.callPackage ./pkgs/caddy-cloudflare/package.nix { };
           caddy-l4 = pkgs.callPackage ./pkgs/caddy-l4/package.nix { };
-          dexd-technitium = pkgs.callPackage ./pkgs/dexd-technitium/package.nix { };
           netbootxyz-snponly = pkgs.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
           xivlauncher-rb = pkgs.callPackage ./pkgs/xivlauncher-rb/package.nix { };
         };

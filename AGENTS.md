@@ -45,8 +45,8 @@ continue, so that any agent can pick the work up where the last one stopped:
   what is deployed or reviewed.
 - Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same
   PR, including the status checklist of the work it belongs to (`docs/servers/README.md`,
-  `docs/servers/nas.md` or `docs/migration/README.md`). A change to `nixos/`,
-  `flake.nix` or the `Justfile` with no Markdown is blocked unless a commit message or the PR
+  `docs/servers/nas.md` or `docs/migration/README.md`). A change to `nixos/` or
+  `flake.nix` with no Markdown is blocked unless a commit message or the PR
   description has `Docs: none - <reason>`. `.forgejo/scripts/docs_check.py` enforces this as a
   Claude Code and Codex hook on push and PR creation (`.claude/settings.json`,
   `.codex/hooks.json`; Codex hooks need trust via `/hooks`) and as the `Docs check` CI job

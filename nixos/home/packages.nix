@@ -92,8 +92,7 @@
       gst-plugins-good
       gst-plugins-rs
       gst-plugins-ugly
-    ])
-    ++ [ pkgs.nvidia-vaapi-driver ];
+    ]);
 
   programs.firefox.enable = true;
 }
