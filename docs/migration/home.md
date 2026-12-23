@@ -89,7 +89,7 @@ is reported as a conflict (the bucket's copy is saved beside it as `.conflict.<t
   second copy, which exits because each allows one instance.
 - `systemd/user/openrgb.service`: home-manager writes the unit (same settings, sections in another order) and
   `ExecStart` is the Nix store path of `openrgb-with-all-plugins`; the unit exists only with the `openrgb` trait.
-- `kwinrulesrc`: identical text; the two FFXIV rules and their order entries exist only with the `gaming` trait.
+- `kwinrulesrc`: identical text; the two FFXIV rules and their order entries exist only with the `ffxiv` trait.
   KDE can no longer rewrite the file (it is a read-only link), so rules are changed in the repository.
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.
 - `fish/conf.d/00-env.fish`: identical text; the `SSH_AUTH_SOCK` line depends on the `onePassword` trait where

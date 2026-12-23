@@ -13,7 +13,8 @@
       # The machine's kind; exactly one is set. Desktops follow the newest kernel, servers the LTS one.
       desktop = lib.mkEnableOption "a desktop: a machine someone sits at";
       server = lib.mkEnableOption "a server: a headless machine";
-      gaming = lib.mkEnableOption "the gaming stack and the FFXIV window rules";
+      gaming = lib.mkEnableOption "the gaming stack";
+      ffxiv = lib.mkEnableOption "FFXIV: the launcher, its helper scripts and window rules (needs `gaming`)";
       fingerprint = lib.mkEnableOption "fingerprint login for sudo and polkit";
       coolercontrol = lib.mkEnableOption "fan control with CoolerControl";
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
@@ -28,6 +29,10 @@
   };
 
   config.assertions = [
+    {
+      assertion = config.mySystem.traits.ffxiv -> config.mySystem.traits.gaming;
+      message = "mySystem.traits.ffxiv needs mySystem.traits.gaming (nix-ld's libraries, Steam and umu).";
+    }
     {
       assertion = config.mySystem.traits.desktop != config.mySystem.traits.server;
       message = "Set exactly one of mySystem.traits.desktop and mySystem.traits.server.";

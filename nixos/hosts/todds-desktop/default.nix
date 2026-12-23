@@ -20,6 +20,7 @@
     traits = {
       desktop = true;
       gaming = true;
+      ffxiv = true;
       fingerprint = true;
       coolercontrol = true;
       openrgb = true;

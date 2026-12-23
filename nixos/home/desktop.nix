@@ -47,10 +47,10 @@ in
     Install.WantedBy = [ "graphical-session.target" ];
   };
 
-  # KWin window rules. The FFXIV rules (fullscreen forced on) only exist on gaming machines; the Firefox rule is for
+  # KWin window rules. The FFXIV rules (fullscreen forced on) only exist on machines with the ffxiv trait; the Firefox rule is for
   # every machine.
   xdg.configFile."kwinrulesrc".text =
-    lib.optionalString traits.gaming ''
+    lib.optionalString traits.ffxiv ''
       [45a3f37b-58fa-4532-9b57-e970949a6d1d]
       Description=FFXIV Benchmark (Proton)
       fullscreen=true
@@ -76,6 +76,6 @@ in
       wmclassmatch=2
 
       [General]
-      Order=${lib.optionalString traits.gaming "e62ebbe0-d180-4ae3-92f0-2cacef0f4bbf,45a3f37b-58fa-4532-9b57-e970949a6d1d,"}1a7c2f4e-5b0d-4c1e-9a53-0f6d2b8e7c31
+      Order=${lib.optionalString traits.ffxiv "e62ebbe0-d180-4ae3-92f0-2cacef0f4bbf,45a3f37b-58fa-4532-9b57-e970949a6d1d,"}1a7c2f4e-5b0d-4c1e-9a53-0f6d2b8e7c31
     '';
 }

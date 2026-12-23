@@ -33,7 +33,7 @@ The game is the one thing that must keep working through the migration.
 - The launcher itself. nixpkgs' `xivlauncher` is upstream; the RB build is a fork 274 commits
   ahead of it, so `pkgs/xivlauncher-rb/package.nix` is nixpkgs' derivation pointed at the fork
   (branch `RB-patched`, release `rb-v1.4.0.13`, with its `deps.json`). It is exposed as
-  `packages.x86_64-linux.xivlauncher-rb` and installed by the gaming trait.
+  `packages.x86_64-linux.xivlauncher-rb` and installed by the `ffxiv` trait, which needs the `gaming` trait.
 - Compatibility for the binaries the launcher downloads: `programs.nix-ld` with graphics, audio and
   C++ libraries, and `programs.steam` for the container runtime umu uses
   (`nixos/modules/gaming.nix`). The X libraries there are every one Wine's `winex11.so` loads (checked with
@@ -43,7 +43,7 @@ The game is the one thing that must keep working through the migration.
   the owner uses them. `gamemode` is not installed on the CachyOS system, so it is not added. There is no system Wine
   either: nixpkgs' `wineWowPackages.stable` is not in the binary cache and CI ran out of disk building it, and
   the launchers bring their own Wine or Proton.
-- The helper scripts, ported to `nixos/home/ffxiv.nix` (gaming trait) with the sources in `nixos/home/files/ffxiv/`.
+- The helper scripts, ported to `nixos/home/ffxiv.nix` (`ffxiv` trait) with the sources in `nixos/home/files/ffxiv/`.
   They are kept at `~/.local/share/ffxiv-tools/` with the same names. Only what NixOS needs changed: `#!/usr/bin/env bash`
   (there is no `/bin/bash`), `$HOME` instead of the user's home path, and `XIVLAUNCHER_PATH` pointing at the
   `xivlauncher-rb` package (`/nix/store/…/bin/XIVLauncher.Core`) instead of `/opt/xivlauncher-rb/`. Sourcing the old and
@@ -73,7 +73,7 @@ The game is the one thing that must keep working through the migration.
   while the real game ran). An `idle` inhibitor still lets a suspend asked for by hand go through. Starting
   `XIVLauncher.Core` from its own menu entry bypasses the scripts and gets no inhibitor. Not yet checked: a full idle
   timeout passing in a real session without a suspend.
-- The FFXIV KWin window rules (`kwinrulesrc`), a gaming-trait item in the dotfiles repository.
+- The FFXIV KWin window rules (`kwinrulesrc`), a gaming-trait item in the dotfiles repository, here under the `ffxiv` trait.
 
 ## Updating the launcher
 

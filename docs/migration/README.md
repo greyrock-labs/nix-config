@@ -80,7 +80,7 @@ A box is ticked only when it was verified; the line says how.
 - [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped, and declared (2026-12-19):
   `nixos/modules/packages.nix` and `services.nix` (system tools, fonts, the options that replaced packages),
   `nixos/home/packages.nix` (applications, development tools, Plasma applications, the Catppuccin theme), the
-  gaming trait and `pkgs/xivlauncher-rb`. `docs/migration/tools/check_packages.py` proves all 324 names are declared,
+  gaming and ffxiv traits and `pkgs/xivlauncher-rb`. `docs/migration/tools/check_packages.py` proves all 324 names are declared,
   dropped, mapped to an option or listed with a reason in `data/package-exceptions.txt`; the home, system and font
   lists evaluate (93, 358 and 21 packages). `claude-desktop` is not in nixpkgs, so `pkgs/claude-desktop` builds it from Anthropic's Debian package ([dependencies](../dependencies.md)); `fluxer` is `fluxer-bin`, the stable
   channel, which nixpkgs has; `chatgpt` (the ChatGPT desktop app, not on the old system) is added at the owner's request; the boot splash is Plymouth with the NixOS `nixos-bgrt` theme (`mySystem.boot.splash.enable`). The
@@ -97,7 +97,8 @@ A box is ticked only when it was verified; the line says how.
   blank lines and trailing spaces.
 - [x] FFXIV: launcher, runtime libraries, scripts. Declared (2026-12-19): `xivlauncher-rb` derivation
   (fork `rb-v1.4.0.13`), `nix-ld`, Steam, gamescope, MangoHud, Lutris, Heroic and umu in the
-  gaming trait and the KWin window rules (`nixos/home/desktop.nix`); evaluated and built by CI, not launched.
+  gaming trait and the KWin window rules (`nixos/home/desktop.nix`); evaluated and built by CI, not launched. Since 2026-12-23
+  the launcher, the scripts and the window rules are in the `ffxiv` trait, which needs `gaming`.
   The helper scripts and the three desktop entries are ported (`nixos/home/ffxiv.nix`, [ffxiv](ffxiv.md)).
   Launched on the installed desktop (2026-12-20): game logged in with Dalamud, ACT with its four plugins via
   `ffxiv-run-both.sh`. It needed every X library `winex11.so` loads in `nix-ld` (#37; ACT died with

@@ -116,7 +116,8 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | Trait | Desktop | Workstation | Effect |
 | --- | --- | --- | --- |
 | workstation (runs the 1Password app) | yes | yes | 1Password config and agent |
-| gaming | yes | no | FFXIV window rules, game stack (Discord is not part of it: the workstation uses it too) |
+| gaming | yes | no | game stack (Discord is not part of it: the workstation uses it too) |
+| ffxiv | yes | no | FFXIV launcher, helper scripts and window rules; needs gaming (its own trait since 2026-12-23) |
 | fingerprint | yes | yes | `fprintd`, PAM changes |
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |

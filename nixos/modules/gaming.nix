@@ -79,14 +79,18 @@ in
 
     # No system Wine: it is not in the binary cache (a source build of Wine fills a CI runner's disk), and every
     # launcher here brings its own runner (XIVLauncher downloads Wine, Steam has Proton, Lutris and Heroic fetch theirs).
-    environment.systemPackages = with pkgs; [
-      goverlay
-      heroic
-      lutris
-      mangohud
-      umu-launcher
-      winetricks
-      inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.xivlauncher-rb
-    ];
+    environment.systemPackages =
+      with pkgs;
+      [
+        goverlay
+        heroic
+        lutris
+        mangohud
+        umu-launcher
+        winetricks
+      ]
+      ++
+        lib.optional cfg.traits.ffxiv
+          inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.xivlauncher-rb;
   };
 }
