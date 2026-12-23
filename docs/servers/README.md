@@ -75,7 +75,7 @@ options) and the images in home-ops `docker/<host>/`.
 |---|---|---|---|
 | Technitium DNS | dns, resolvers | `services.technitium-dns-server` | same version as deployed |
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
-| Caddy with the Cloudflare DNS provider | resolvers and dns (replacing Traefik, decisions above) | `services.caddy` with `pkgs/caddy-cloudflare` (`nixos/modules/resolver.nix`, `nixos/modules/dns`) (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
+| Caddy with the Cloudflare DNS provider | resolvers and dns (replacing Traefik, decisions above) | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`: `services.caddy`, its credentials and TLS settings, with each host's `sites` set in `nixos/modules/resolver.nix` and `nixos/modules/dns`), with `pkgs/caddy-cloudflare` (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` (`nixos/modules/fluxer`, trait `fluxer`) | nixpkgs' Caddy; HTTP and TLS-ALPN challenges, so no DNS provider |
 | Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`nixos/modules/public-edge.nix`, trait `publicEdge`) (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops ran built `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
@@ -2773,7 +2773,7 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     (`dns_home`, `dns_home_public`).
   - [x] Caddy replaces Traefik (step 20, Decisions). Configuration, #139, 2026-12-22: `nixos/modules/dns/default.nix` runs
     `services.caddy` with `pkgs/caddy-cloudflare` and secret `caddy-env`; Traefik, its `acme.json` tmpfiles rule and
-    `traefik-env` are gone, and dns-sync's route is a `mySystem.dns.webhooks` entry. `scripts/flake-check.sh` logged
+    `traefik-env` are gone, and dns-sync's route is a `mySystem.dns.webhooks` entry (`mySystem.internalCaddy.sites` since 2026-12-23). `scripts/flake-check.sh` logged
     `checking NixOS configuration 'nixosConfigurations.dns-02'` and `all checks passed!`; `scripts/flake-build.sh dns-02`
     built `/nix/store/lipwdzqaqvh281b3yfa1npfn5q1g4msr-nixos-system-dns-02-…`. Evaluated: `services.traefik.enable`
     false, no tmpfiles rule naming Traefik or Caddy, secrets `caddy-env` (units `caddy.service`) and `kea-sync-env`, TCP

@@ -22,6 +22,7 @@
     ./monitoring.nix
     ./tailscale-router.nix
     ./wg-home.nix
+    ./internal-caddy.nix
     ./resolver.nix
     ./public-edge.nix
     ./fluxer

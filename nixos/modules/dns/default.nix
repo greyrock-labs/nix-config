@@ -52,15 +52,6 @@ in
         description = "The other dns host's Kea address, also admitted to Kea's HA port (8005).";
       };
     };
-    webhooks = lib.mkOption {
-      type = lib.types.attrsOf lib.types.str;
-      default = { };
-      internal = true;
-      example = {
-        kea-sync = "10.1.20.30:8090";
-      };
-      description = "Sync services Caddy serves at https://<host>-<name>.greyrock.io/hook only: name to upstream address and port.";
-    };
   };
 
   config = lib.mkIf config.mySystem.traits.dns {
@@ -161,85 +152,25 @@ in
       };
     };
 
-    # The Technitium console (https://<host>.greyrock.io) and the sync webhooks (https://<host>-<name>.greyrock.io/hook,
-    # mySystem.dns.webhooks) behind Caddy on the first address, with a *.greyrock.io certificate from Google Trust
-    # Services (DNS challenge at Cloudflare, through the plugin in pkgs/caddy-cloudflare), as nixos/modules/resolver.nix
-    # has it. TLS 1.3 only, hybrid post-quantum key exchange first, as Traefik had it on Fedora; HTTP/1.1 and HTTP/2
-    # only (UDP 443 is not open); HTTP on port 80 redirected to HTTPS; any other name or path aborted. The names point
-    # at the first address in dns-01's Technitium (home-ops DNSEndpoint `dns-hosts`). Caddy keeps its ACME account and
-    # certificate in /var/lib/caddy.
-    services.caddy = {
+    # The Technitium console (https://<host>.greyrock.io) and the sync webhooks (https://<host>-<name>.greyrock.io/hook) on
+    # the first address (nixos/modules/internal-caddy.nix), HTTP on port 80 redirected. The names point at the first
+    # address in dns-01's Technitium (home-ops DNSEndpoint `dns-hosts`).
+    mySystem.internalCaddy = {
       enable = true;
-      package = pkgs.callPackage ../../../pkgs/caddy-cloudflare/package.nix { };
-      environmentFile = secrets.caddy-env.path;
-      email = "acme@greyrock.io";
-      acmeCA = "https://dv.acme-v02.api.pki.goog/directory";
-      # The EAB key binds to the first ACME account registered with it, so Caddy has its own (secret caddy-env).
-      globalConfig = ''
-        acme_eab {
-          key_id {$GTS_EAB_KID}
-          mac_key {$GTS_EAB_HMAC}
-        }
-        key_type p384
-        default_bind ${cfg.address}
-        servers {
-          protocols h1 h2
-        }
-      '';
-      extraConfig = ''
-        *.greyrock.io {
-          tls {
-            dns cloudflare {$CF_DNS_API_TOKEN}
-            resolvers 1.1.1.1 8.8.8.8
-            protocols tls1.3
-            curves x25519mlkem768 x25519 secp256r1
-          }
-
-          @technitium host ${host}.greyrock.io
-          handle @technitium {
-            reverse_proxy ${cfg.address}:5380
-          }
-        ${lib.concatStrings (
-          lib.mapAttrsToList (
-            name: upstream:
-            let
-              matcher = lib.replaceStrings [ "-" ] [ "_" ] name;
-            in
-            ''
-
-              @${matcher} {
-                host ${host}-${name}.greyrock.io
-                path /hook
-              }
-              handle @${matcher} {
-                reverse_proxy ${upstream}
-              }
-            ''
-          ) cfg.webhooks
-        )}
-          handle {
-            abort
-          }
-        }
-      '';
+      inherit (cfg) address;
+      sites = {
+        ${host}.upstream = "${cfg.address}:5380";
+        "${host}-kea-sync" = {
+          upstream = "${cfg.keaAddress}:${toString keaSyncPort}";
+          path = "/hook";
+        };
+      };
     };
-    mySystem.dns.webhooks.kea-sync = "${cfg.keaAddress}:${toString keaSyncPort}";
 
-    # kea-sync's path and key as home-ops' docker/<host>/.doco-cd.yaml read them, plus Caddy's own two under
-    # kv/hosts/<host>/ (the Fedora Traefik's token and EAB key were its alone); the host's policy host-<host> allows
-    # kv/hosts/<host>/*. kv/shared/technitium (the admin password) is not read: Technitium used it only at its
+    # kea-sync's path and key as home-ops' docker/<host>/.doco-cd.yaml read them; Caddy's own two are in
+    # nixos/modules/internal-caddy.nix. The host's policy host-<host> allows kv/hosts/<host>/*. kv/shared/technitium (the admin password) is not read: Technitium used it only at its
     # first start, and the admin login is in the carried-over state.
     mySystem.openbaoAgent.secrets = {
-      # Read by systemd (EnvironmentFile), so root-only. Caddy's own Cloudflare token (Zone DNS edit on greyrock.io)
-      # and a Google Trust Services EAB key that no other ACME account has used.
-      caddy-env = {
-        template = ''
-          CF_DNS_API_TOKEN={{ with secret "kv/data/hosts/${host}/cloudflare-caddy" }}{{ .Data.data.password }}{{ end }}
-          {{ with secret "kv/data/hosts/${host}/google-trust-services-eab-caddy" }}GTS_EAB_KID={{ .Data.data.kid }}
-          GTS_EAB_HMAC={{ .Data.data.hmac }}{{ end }}
-        '';
-        units = [ "caddy.service" ];
-      };
       # kea-sync's read-only NetBox token (`kea-sync <host>` in NetBox) and the secret NetBox signs its webhook with.
       kea-sync-env = {
         template = ''
