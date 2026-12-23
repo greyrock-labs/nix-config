@@ -38,9 +38,7 @@ claude-sync has no service or timer: the hooks in `~/.claude/settings.json` (whi
 stop it on a machine, move `~/.claude-sync/config.yaml` away: every command then ends with `config not found`, also from sessions
 that are still open. `home-secrets-sync` writes the file again.
 
-Its bucket is on Garage (`https://s3.greyrock.io/claude-sync`, [nas](../servers/nas.md#garages-setup)); each machine has its own key there. The keys
-from before, at `kv/workstation/claude-sync-<hostname>`, belong to TrueNAS's S3 service, have no reader any more and are removed when the last
-consumer has moved.
+Its bucket is on Garage (`https://s3.greyrock.io/claude-sync`, [nas](../servers/nas.md#garages-setup)); each machine has its own key there.
 
 `pull` compares an object's time in the bucket with the last upload this machine recorded. After the objects were
 copied to another bucket they all look new, so the first pull downloads everything again, and a file changed here since the last push

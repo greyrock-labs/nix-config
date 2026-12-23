@@ -2360,15 +2360,12 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 40: the last bucket moves to Garage, `kopiur`, with its replication to R2**, the first open bucket in [nas](nas.md#status), as
-[Moving the buckets](nas.md#moving-the-buckets) says. Its consumers are the kopiur operator, its movers and its Kopia server (home-ops
-`kubernetes/apps/system/kopiur`, `ClusterRepository/nas`), which snapshot every app volume hourly, and `RepositoryReplication/r2`, which copies the
-repository to R2 at 05:00. Every namespace's Secret comes from home-ops `kubernetes/components/kopiur/secret`. The key is at `kv/cluster/garage-s3-kopiur` (`access_key_id`, `secret_access_key`), today they read `kv/cluster/truenas-s3-kopiur`
-(`username`, `password`). First check in kopiur's and Kopia's source that they need nothing Garage lacks (conditional writes, object lock) and that new
-modification times do no harm (does Kopia's maintenance go by the age of blobs?), and rehearse the switch. Every writer, the replication included, is stopped
-before the final sync. 49G, copied by rclone on the NAS itself, not through a desktop. The old key stays: cleaning up the old keys, the
-rest of `s3.greyrock.io` and the docs is the item after it. `tank`'s scrub is paused at 27.85% until this bucket has moved; resume it then. Two
-read-only checks are still open: Garage's first automatic metadata snapshot, 3 hours after its last start (2026-12-23 at 14:38), and the finished scrub.
+**Step 42: the ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release**, the first open item in [nas](nas.md#status) that is not
+a running job. It is read-only: which features are enabled or active on each pool, which ZFS release the locked nixpkgs has, and whether that release can
+import both pools read-write. Steps 40 and 41 are done: all six buckets are on Garage, the old S3 keys and their paths are gone.
+
+Three read-only checks are still open there, looked at first: the replication of `kopiur` to R2 (`RepositoryReplication/r2`), Garage's first
+automatic metadata snapshot, 3 hours after its last start (2026-12-23 at 15:30), and the finished scrub of `tank`.
 Every step after that is the first open item there, before anything about the NixOS install.
 
 ## Status

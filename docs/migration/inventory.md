@@ -31,7 +31,7 @@ Only on the workstation, besides the hardware packages above: `pam-u2f` in the `
 owner's decision 2026-12-20) and Firefox in the autostart list. Every application installed there is already declared
 for the desktop. Home folder: 41G, of which about 13G is backed up (the rest is Nextcloud, caches and toolchains).
 The dotfiles give it only the `fingerprint` trait of the per-host ones; its claude-sync credentials are already at
-`kv/workstation/claude-sync-todds-workstation`.
+`kv/workstation/garage-s3-claude-sync-todds-workstation`.
 
 ## Boot and kernel
 

@@ -32,9 +32,7 @@ the bucket's URL are not recorded here.
 | todds-workstation | `restic-todds-workstation` | `kv/workstation/backup-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` |
 
 The fields are `repository` and `password` in the first path, `access_key_id` and `secret_access_key` in the second. The first
-path also still has the old TrueNAS key (`aws_access_key_id`, `aws_secret_access_key`). Nothing reads it any
-more; it stays for a way back until the last bucket has moved, then the owner revokes it and a new version of the path without
-those two fields is written. The path itself is never deleted, because the restic password is in it.
+path is never deleted, because the restic password is in it.
 
 No off-site copy of these buckets, by the owner's decision (2026-12-20), unlike the cluster's buckets, which home-ops
 mirrors to Cloudflare R2. Not done: a failed run is only visible as a failed unit, with no alert.
@@ -49,8 +47,7 @@ every machine.
    true;`), add the machine to the table above, and merge it through a pull request. A host that needs more
    exclusions sets `mySystem.backup.home.extraExclude`.
 2. Owner, on the NAS: create the bucket and a key that can use only that bucket. `key create` prints the secret once, for the
-   prompts in step 3. While TrueNAS's S3 service still answers part of `s3.greyrock.io`, the bucket's path also has to be in
-   the `garage-s3` router (home-ops `docker/nas/README.md`, "Garage").
+   prompts in step 3.
 
    ```sh
    m=todds-workstation
