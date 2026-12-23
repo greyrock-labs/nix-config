@@ -44,6 +44,9 @@
       };
     };
 
+    # Deploys 30 minutes after dns-02 (docs/servers/README.md, "Deployment: comin").
+    comin.deployDelay = 1800;
+
     traits = {
       server = true;
       sshServer = true;

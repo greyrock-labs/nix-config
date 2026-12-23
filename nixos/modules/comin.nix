@@ -24,6 +24,17 @@ let
   '';
 in
 {
+  options.mySystem.comin.deployDelay = lib.mkOption {
+    type = lib.types.ints.unsigned;
+    default = 0;
+    example = 1800;
+    description = ''
+      Seconds comin waits between building a new commit and switching to it. Hosts that back each other up get
+      different values, so a merge never restarts both at once and a bad one shows on the first before it reaches the
+      second. A newer commit starts the wait again; `comin confirmation accept` on the host ends it.
+    '';
+  };
+
   # The comin NixOS module itself comes from the comin flake input (flake.nix, mkHost).
   config = lib.mkIf config.mySystem.traits.comin {
     # Pulls main of the repository on Forgejo (public, so no token) every minute and switches to it: a merged pull
@@ -45,6 +56,11 @@ in
         }
       ];
       postDeploymentCommand = bootEntry;
+      # Applies to the testing branch too.
+      deployConfirmer = lib.mkIf (config.mySystem.comin.deployDelay > 0) {
+        mode = "auto";
+        autoconfirm_duration = config.mySystem.comin.deployDelay;
+      };
       # Plasma keeps a notification in its history (the bell in the system tray) only when it names an installed
       # desktop entry; comin's notifications named none, so they were gone once the popup closed (tested on Plasma
       # 6.8.4: a test notification without the hint never reached the history, the same with a hidden desktop entry

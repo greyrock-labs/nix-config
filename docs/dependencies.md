@@ -55,7 +55,7 @@ started the last generation built by hand (seen 2026-12-21: comin had deployed k
 6.18.68). The boot menu keeps the newest 10 generations. On a machine with a graphical session comin's desktop notifications
 (building, deployed, reboot needed) stay in Plasma's notification history, the bell in the system tray, until the next
 login: comin is patched (`pkgs/comin/notification-history.patch`) to send them with the desktop-entry hint `comin`, which
-names a hidden `comin.desktop`, because Plasma keeps only notifications that name an installed desktop entry. A failed build or switch leaves the running system as it was. `comin status` shows the deployed commit and the
+names a hidden `comin.desktop`, because Plasma keeps only notifications that name an installed desktop entry. Some servers switch 30 minutes after the others ([waves](servers/README.md#deployment-comin)). A failed build or switch leaves the running system as it was. `comin status` shows the deployed commit and the
 last deployment; `journalctl -u comin` shows the runs; a machine that was asleep or off catches up at its next poll.
 Each host also follows its own `testing-<hostname>` branch: a commit pushed there (on top of `main`) is applied to that
 machine only, with `switch-to-configuration test` (gone after a reboot), and the machine returns to `main` once `main`

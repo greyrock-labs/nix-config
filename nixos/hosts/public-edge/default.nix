@@ -29,6 +29,9 @@
       routerPublicKey = "vR1UTz6+KNftVMkOExlYB3xxPQ+O+2tLRUg0RkcKRVo=";
     };
 
+    # Deploys 30 minutes after the first servers (docs/servers/README.md, "Deployment: comin").
+    comin.deployDelay = 1800;
+
     traits = {
       server = true;
       sshServer = true;

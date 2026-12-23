@@ -29,6 +29,9 @@
 
     fluxer.publicAddress = "192.3.55.67";
 
+    # Deploys 30 minutes after the first servers (docs/servers/README.md, "Deployment: comin").
+    comin.deployDelay = 1800;
+
     traits = {
       server = true;
       # sshd on port 22, as on Fedora (`sshd -T`: port 22).
