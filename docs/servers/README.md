@@ -2358,12 +2358,11 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 33: the TrueNAS inventory**, the first open item in [nas](nas.md#status): datasets and properties, NFS exports
-and their options, users, groups and UIDs, snapshot, replication, scrub and SMART tasks, S3 buckets, users and policies,
-alerts. Read only; nothing changes on the NAS. The owner runs the commands there (`AGENTS.md`): give them as one fish
-block that leaves out every credential (S3 secret keys, password hashes, alert service tokens), and write what the output
-says into [nas](nas.md), which tells what is already known. Every step after it is the first open item there: step 34
-sets up Garage on TrueNAS, and the consumers move to it from step 35 on, before anything about the NixOS install.
+**Step 34: Garage runs on TrueNAS**, the first open setup item in [nas](nas.md#status): a home-ops stack
+`docker/nas/04-garage` beside TrueNAS's S3 service, set up as [nas](nas.md#garages-setup) says, with six empty buckets, one
+key per consumer in OpenBao, and a test object written, read and deleted through `garage.greyrock.io`. No consumer moves
+in this step. The owner creates the two datasets. The scrub item above it in that list is waited for, not worked on. The consumers
+move from step 35 on, before anything about the NixOS install; every step after that is the first open item there.
 
 ## Status
 

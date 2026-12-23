@@ -10,7 +10,7 @@ Last updated: 2026-12-23.
 ## What the NAS does today
 
 Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.md`,
-`docs/nas/drive-inventory.md` and the cluster manifests.
+`docs/nas/drive-inventory.md` and the cluster manifests. What only TrueNAS knows is under "Inventory from TrueNAS".
 
 - **Hardware:** Supermicro SC846, 24 front bays. `10.1.20.12`, VLAN 20.
 - **Pools:**
@@ -36,9 +36,114 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
   - `06-zot`: the container registry `registry.greyrock.io`.
   - `07-openbao`: OpenBao `bao.greyrock.io`, unsealed through dns-01's unlocker (transit seal), with a
     nightly snapshot to R2.
-- **Configured in the TrueNAS UI, not in any repository:** datasets and their properties, shares,
-  users and groups, snapshot and replication tasks, scrubs, SMART tests, the S3 service and its
-  credentials, alerts. These have to be inventoried before anything is written (Status).
+- **Configured in the TrueNAS UI, not in any repository:** everything under "Inventory from TrueNAS".
+
+## Inventory from TrueNAS
+
+Read on the NAS on 2026-12-23 with read-only `midclt call`, `zfs`, `zpool` and `exportfs` commands; credentials were
+never printed. The method names were checked against the middleware source (tag `TS-27.0.1`; the NAS runs
+27.0.0-RC.1).
+
+### Pools and datasets
+
+`tank` and `drone` are `ONLINE` without errors; `ashift` 12, `autotrim` on, `failmode` continue. No dataset is
+encrypted, deduplicated or a volume, and none has a quota except TrueNAS's own `drone/.system/cores`. Both pools set
+`compression=lz4`, `atime=off`, `xattr=sa`, `acltype=posix`, `aclmode=discard` and `aclinherit=discard` at the root, and
+the datasets inherit them unless the table says otherwise. The properties live in the pool, so NixOS gets them with the
+import and sets none.
+
+| Dataset | Used | Differs from the pool | On NixOS |
+|---|---|---|---|
+| `tank/media` | 61.2T | `recordsize=1M` | stays, NFS export |
+| `tank/apps` | 152G | | stays: `paperless` (NFS export), `zot`, `openbao`, `coolercontrol`, `node-exporter`, each a directory |
+| `tank/s3/*` | 187G | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | goes once Garage has the buckets |
+| `drone/s3/*` | 73.5G | the same as `tank/s3/*` | goes once Garage has the buckets |
+| `tank/iso` | 2.18G | | not referenced by home-ops; the owner decides |
+| `tank/homedirs` | 393K | | effectively empty; the owner decides |
+| `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | goes: Docker's data and TrueNAS's app catalogue |
+| `drone/.system` | 2.67G | `mountpoint=legacy` | goes: TrueNAS's logs, configuration backups and netdata |
+
+- Mountpoints are `/mnt/<dataset>` because TrueNAS imports pools with `altroot=/mnt` (`plugins/pool_/import_pool.py`); none is
+  set on `tank` or `drone` themselves. Imported without it they mount at `/tank` and `/drone`, so the host configuration has to
+  bring `/mnt` back: the NFS paths and the containers' directories depend on it.
+- `acltype=nfsv4` is a TrueNAS addition: on Linux, OpenZFS treats it as `off` (`zfsprops(7)`). Only the `s3` datasets use it.
+- `networking.hostId` is `4baf7f2e`, the NAS's present one (`hostid`): with the same id the pools import without force.
+- Docker's named volumes are in `drone/ix-apps`: among them Traefik's `acme` (the wildcard certificate), which NixOS
+  either carries over or has issued again.
+- `/home/truenas_admin` (OpenBao's seal token and CA, doco-cd's credentials) is not on `tank` or `drone`, so the install
+  on the boot NVMe wipes it: OpenBao's seal files have to be put on the NixOS host another way before it can unseal.
+
+### NFS exports
+
+| Path | Clients | Every client becomes | Cluster |
+|---|---|---|---|
+| `/mnt/tank/media` | any host | `media:media`, 2000:2000 | ten mounts; every one of those apps runs as 2000:2000 |
+| `/mnt/tank/apps/paperless` | any host | `k8s:users`, 1000:100 | paperless |
+
+Options from `exportfs -v`: both `rw,sync,wdelay,hide,secure,root_squash,all_squash,sec=sys` with `anonuid` and `anongid` as
+above; `no_subtree_check` on `media` only, because `paperless` is a directory inside `tank/apps`, not a dataset. NFSv3 and
+NFSv4, 12 threads, no Kerberos, no RDMA. The directories are owned by the same ids with mode `2775` and have no extended
+ACL. On NixOS: `services.nfs.server.exports` with the same paths, `all_squash` and numeric ids, limited to the cluster's
+nodes, which TrueNAS does not do today.
+
+### Users and groups
+
+| User | uid:gid | For | On NixOS |
+|---|---|---|---|
+| `media` | 2000:2000 | the media export | stays, same ids |
+| `k8s` | 1000:100 (`users`) | the paperless export; a group `k8s` (1000) exists and has no member | stays, same ids; 1000 must not go to the `todd` user |
+| `kopiur`, `cnpg`, `claude-sync`, `niks3-cache`, `restic-todds-desktop`, `restic-todds-workstation` | 3002, 3003, 3009, 3000, 3004, 3005 (gid the same) | owner of the S3 bucket of the same name | go with the buckets |
+| `kanidm` | 3001:3001 | nothing: it has no bucket and no key any more | goes |
+| `truenas_admin` | 950:950 | administration, passwordless sudo | goes |
+
+None of them except `truenas_admin` can log in. The container data in `tank/apps` has its own ids: `zot` 1000:1000, and
+OpenBao's from its image (100:1000, home-ops `docker/nas/README.md`).
+
+### Tasks
+
+| Task | Today | On NixOS |
+|---|---|---|
+| Snapshots | **none**; the only snapshots are six TrueNAS made of `drone/ix-apps` before its updates | sanoid is new, not a copy; what it keeps is decided with the host configuration |
+| Replication, cloud sync, cloud backup, rsync | none | none; `services.syncoid` is not needed |
+| Scrub | `tank` and `drone` on the 1st of each month at 00:00, threshold 35 days | `services.zfs.autoScrub`, monthly |
+| SMART tests | none; `smartd` is not running. TrueNAS removed them from its UI in 25.10 and would have turned existing ones into cron jobs, and there is none | `services.smartd` with a self-test schedule is new; the smartctl exporter and its alerts stay |
+| Cron jobs | none | |
+| Init script | `sleep 30 && systemctl restart truenas-discoveryd` after boot | goes |
+
+**No scrub is on record for either pool:** `zpool status` prints no `scan:` line, which it does whenever a scrub or a
+finished resilver is recorded. The schedule is on, but TrueNAS skips a run when the pool's history has a `zpool create`,
+`import` or `scrub` in the last 34 days (`plugins/zpool/scrub_impl.py`), and every boot imports the pools. The last boot was
+2026-11-23 (Prometheus, `node_boot_time_seconds`), so the run on 2027-01-01 should start if the NAS is not rebooted
+before it. Both pools need a finished scrub without errors before the install.
+
+### S3
+
+TrueNAS listens on `10.1.20.12:9000` without TLS and has no region set. Six buckets, all enabled, each owned by the user of the same
+name; **no grants or policies**, no versioning, no object lock, no audit. Buckets created over S3 would go to `drone/s3`,
+but no key may create any. Seven access keys, all enabled, none expiring, all used in the last day: one per bucket, and two for
+`claude-sync` (`todds-desktop` and `todds-workstation`).
+
+| Bucket | Key's OpenBao path |
+|---|---|
+| `kopiur` | `kv/cluster/truenas-s3-kopiur` |
+| `cnpg` | `kv/cluster/truenas-s3-cnpg` (CloudNativePG and `offsite-sync`) |
+| `niks3-cache` | `kv/cluster/truenas-s3-nix-cache` |
+| `claude-sync` | `kv/workstation/claude-sync-<hostname>` |
+| `restic-<hostname>` | `kv/workstation/backup-<hostname>` |
+
+On Garage: each key gets read and write on its own bucket and nothing else, which is what ownership gives it today.
+
+### Alerts and the rest
+
+- **Alerts:** two services, `SNMP Trap` and `E-Mail`, both for `WARNING` and above; no mail server is set, so the
+  e-mails cannot be sent. No alert class is changed. The alerts that work are Prometheus's (`ZfsUnexpectedPoolState`, the smartctl
+  rules, `OpenBao*`), which stay. A finished scrub with errors and an overdue scrub have none, so NixOS needs one.
+- **Services on:** NFS, SSH, S3 and SMB. SMB has no share and goes. No iSCSI target, app, VM, container, tunable or
+  reporting exporter; no UPS (its service is off).
+- **Containers:** the eleven that home-ops describes, all running, and no other.
+- **Network:** one interface in use, `enp36s0f0`, MTU 9000, static `10.1.20.12/24` and `10.1.25.21/32` (the address FRR
+  announces), IPv6 by router advertisement, gateway `10.1.20.1`, DNS `10.1.20.23` and `10.1.20.25`, NTP
+  `time1` to `time4.internal.greyrock.io`.
 
 ## Replacements
 
@@ -47,10 +152,9 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | Today | NixOS | Notes |
 |---|---|---|
 | ZFS pools `tank`, `drone` | `boot.supportedFilesystems = [ "zfs" ]`, `boot.zfs.extraPools`, `networking.hostId` | imported as they are; no `zpool upgrade` until the move is settled, so TrueNAS can still import them |
-| Snapshot tasks | `services.sanoid` | retention copied from the TrueNAS tasks |
-| Replication tasks (if any) | `services.syncoid` | |
-| Scrubs, SMART tests | `services.zfs.autoScrub`, `services.smartd` | |
-| NFS exports | `services.nfs.server` | same paths; UIDs and GIDs must match what the cluster writes |
+| Snapshots: none today | `services.sanoid` | new; retention still to be decided |
+| Scrubs; no SMART tests today | `services.zfs.autoScrub`, `services.smartd` | self-tests are new |
+| NFS exports | `services.nfs.server` | same paths, options and ids ("NFS exports") |
 | S3 service | `services.garage`, with garage-ui | Garage replaces it on TrueNAS first, in Docker; NixOS takes over its data. See "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
 | Traefik | `services.traefik` | TrueNAS-run services in its file provider go away |
@@ -76,7 +180,7 @@ Garage ran on this NAS in Docker before, with kopiur and CloudNativePG on it, un
 (2026-11-16) moved S3 to TrueNAS because that is built in, not because of a fault in Garage (owner, 2026-12-23).
 The old stack is in home-ops' history: `git show b32f7827^:docker/codswallop/04-garage/docker-compose.yaml` and
 `config/garage.toml` beside it. #804 says its data stayed in `/mnt/tank/apps/garage/data` and
-`/mnt/drone/apps/garage/meta`; whether it is still there is for the inventory. The new Garage starts empty, not on it.
+`/mnt/drone/apps/garage/meta`; both are gone (2026-12-23). The new Garage starts empty.
 
 #### Garage's setup
 
@@ -86,7 +190,8 @@ One node, replication factor 1. Chosen so that NixOS can take it over unchanged:
   not raise it past that before the install, so that NixOS never starts an older Garage on newer data.
 - **Datasets:** metadata on the SSD pool (`drone/garage/meta`), data on `tank` (`tank/garage/data`), where the largest
   buckets already live; Garage places data per node, not per bucket. The owner creates them.
-- **User:** a fixed UID and GID, which the NixOS host gives its `garage` user too. The old stack ran as `3000:4000`.
+- **User:** a fixed UID and GID, which the NixOS host gives its `garage` user too. The old stack's
+  `3000:4000` cannot be used again: uid 3000 is `niks3-cache` now. `3006:3006` is free (no user or group above has it).
 - **Metadata engine:** `db_engine = "sqlite"`, not the old stack's LMDB. Garage's documentation says LMDB is prone to
   corruption after an unclean shutdown, and that such a database is generally not recoverable; with one node there is
   no replica to rebuild it from
@@ -108,18 +213,18 @@ Not yet tested against Garage: niks3, restic and claude-sync.
 
 #### Moving the buckets
 
-Sizes read on the NAS on 2026-12-21; one dataset per bucket:
+Sizes read on the NAS on 2026-12-23; one dataset per bucket:
 
 | Bucket | Dataset | Size |
 |---|---|---|
-| `kopiur` | `drone/s3/kopiur` | 51G |
-| `niks3-cache` | `drone/s3/niks3-cache` | 14G |
-| `cnpg` | `drone/s3/cnpg` | 7.3G |
-| `claude-sync` | `drone/s3/claude-sync` | 365M |
-| `restic-todds-desktop` | `tank/s3/restic-todds-desktop` | 162G |
-| `restic-todds-workstation` | `tank/s3/restic-todds-workstation` | 5.6G |
+| `kopiur` | `drone/s3/kopiur` | 49.1G |
+| `niks3-cache` | `drone/s3/niks3-cache` | 16.7G |
+| `cnpg` | `drone/s3/cnpg` | 7.39G |
+| `claude-sync` | `drone/s3/claude-sync` | 385M |
+| `restic-todds-desktop` | `tank/s3/restic-todds-desktop` | 165G |
+| `restic-todds-workstation` | `tank/s3/restic-todds-workstation` | 21.9G |
 
-Free space (`zfs list -o name,avail`, 2026-12-21): `tank` 171T, `drone` 1.96T, so a second copy of all 240G fits.
+Free space (`zfs list`, 2026-12-23): `tank` 171T, `drone` 1.96T, so a second copy of all 260G fits.
 
 Both services run, so the data moves over S3 with rclone, from `s3d` to Garage. One bucket at a time, the least
 critical first: `claude-sync`, `niks3-cache`, `restic-todds-workstation`, `restic-todds-desktop`, `cnpg`, `kopiur`.
@@ -174,8 +279,14 @@ How `s3d` stores objects, in case they are ever needed without it: bucket `<b>`'
 
 A box is ticked only when it was verified; the line says how. Each open item is a session of its own, in this order.
 
-- [ ] Inventory from TrueNAS: datasets and properties, NFS exports and their options, users, groups
-  and UIDs, snapshot, replication, scrub and SMART tasks, S3 buckets, users and policies, alerts.
+- [x] Inventory from TrueNAS (step 33), written under "Inventory from TrueNAS". 2026-12-23: one read-only script, run over SSH
+  as `truenas_admin` at the owner's word, ended with exit code 0 and no command failed: `zpool list`, `zpool status -P`,
+  `zfs list`, `zfs get -s local,received all`, `exportfs -v`, and `midclt call` of `sharing.nfs.query`, `nfs.config`,
+  `user.query`, `group.query`, `pool.snapshottask.query`, `replication.query`, `pool.scrub.query`, `cronjob.query`,
+  `initshutdownscript.query`, `s3.config`, `sharing.s3.query`, `s3.accesskey.query`, `alertservice.query`,
+  `alertclasses.config`, `alert.list` and `service.query`, each limited to named fields without credentials. Compared with home-ops:
+  the ten media mounts and the paperless one match the two exports, and the running containers match `docker/nas`.
+- [ ] A finished scrub of `tank` and `drone` without errors before the install ("Tasks"); neither has one on record.
 - [ ] Garage runs on TrueNAS in Docker (home-ops `docker/nas/04-garage`) beside `s3d`, set up as "Garage's setup" says:
   six empty buckets, one key per consumer in OpenBao, and a test object written, read and deleted through
   `garage.greyrock.io`. No consumer moves yet.
