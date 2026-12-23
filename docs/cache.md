@@ -7,7 +7,7 @@ from it before building anything themselves.
 
 - Server: niks3 in the home cluster, `https://niks3.greyrock.io` (internal network only; the VPSs
   reach it over their WireGuard tunnels, [servers](servers/README.md#builds-and-the-binary-cache)). Objects
-  live in an S3 bucket on the NAS; the server signs them with the key `nix-cache-1`.
+  live in the bucket `niks3-cache` of Garage on the NAS (`https://s3.greyrock.io`, [nas](servers/nas.md#garages-setup)); the server signs them with the key `nix-cache-1`.
 - Public key (not secret): `nix-cache-1:m/5YtOVRteRxabEaud00zjL6Te1XC3NoQI1Gl0Ke1iI=`.
 - Reading needs no credentials. Pushing needs a token with the `write` scope.
 - Deployment, credentials and garbage collection are documented with the cluster configuration, not
@@ -33,7 +33,7 @@ from it before building anything themselves.
 
 CI jobs cannot reach the internal gateway behind `niks3.greyrock.io`, so the workflow points
 `NIKS3_SERVER_URL` at the in-cluster Service (`http://niks3.dev.svc.cluster.local`); the token audience stays the
-public URL. The runner's network policy allows this (the niks3 pods and the NAS S3 endpoint that
+public URL. The runner's network policy allows this (the niks3 pods and Garage's S3 endpoint on the NAS that
 receives uploads); a job that cannot reach them prints a timeout and builds without the cache.
 
 The URL and public key are written in two places, `scripts/cache.env` and `nixos/global.nix`.

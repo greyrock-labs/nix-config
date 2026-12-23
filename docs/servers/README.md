@@ -2360,14 +2360,15 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 36: the second bucket moves to Garage, `niks3-cache`** (this flake's binary cache, [cache](../cache.md)), the first open
-bucket in [nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says and as `claude-sync` did in step 35. Its
-consumer is niks3 in the cluster (home-ops `kubernetes/apps/dev/niks3`), which keeps the endpoint `s3.greyrock.io` and gets the key at
-`kv/cluster/garage-s3-niks3`. It hands CI jobs presigned URLs, so those must work through Traefik's path rule too. Check first
-in its source whether it needs conditional writes. Its old S3 key and OpenBao path stay until the last consumer has moved. Only
-this bucket moves. Two read-only checks are still open from step 35: Garage's first automatic metadata snapshot, and `tank`'s
-finished scrub, which ticks the scrub item. The other buckets follow in the order given there, before anything about the
-NixOS install; every step after that is the first open item there.
+**Step 37: the third bucket moves to Garage, `restic-todds-workstation`** (`todds-workstation`'s `/home` backup, [backup](../backup.md)), the
+first open bucket in [nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says and as `niks3-cache` did in step 36. Its
+consumer is the unit `restic-backups-home` on `todds-workstation`, which reads its key from `/etc/restic/home.env` (root, written by the owner
+from `kv/workstation/backup-todds-workstation`). It keeps the repository URL and the restic password; only the S3 key changes, to the one at
+`kv/workstation/garage-s3-restic-todds-workstation`. Check first in restic's source whether it needs conditional writes, object lock or
+modification times. Its old S3 key stays until the last consumer has moved; the OpenBao path with it also holds the restic password, so that path
+is not deleted in the clean-up. Only this bucket moves. Two read-only checks
+are still open: Garage's first automatic metadata snapshot, and `tank`'s finished scrub, which ticks the scrub item. The other buckets follow
+in the order given there, before anything about the NixOS install; every step after that is the first open item there.
 
 ## Status
 
