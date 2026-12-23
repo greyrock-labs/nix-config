@@ -2360,17 +2360,16 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 39: the fifth bucket moves to Garage, `cnpg`, with `offsite-sync`**, the first open bucket in [nas](nas.md#status), as
-[Moving the buckets](nas.md#moving-the-buckets) says. It is the first bucket with two consumers and with live databases behind it:
-CloudNativePG (base backups and WAL archiving of every cluster but `kritika-postgres`, home-ops `kubernetes/components/cnpg`) reads and writes with
-`kv/cluster/garage-s3-cnpg`, and `offsite-sync` (home-ops `kubernetes/apps/system/offsite-sync`, the nightly mirror to R2) reads with
-its own key, `kv/cluster/garage-s3-offsite-sync-cnpg`. Today both read `kv/cluster/truenas-s3-cnpg`, whose fields are `username` and `password`; the
-new paths have `access_key_id` and `secret_access_key`. First check in the source of the backup plugin that it needs nothing Garage lacks
-and that new modification times do no harm, and rehearse the switch. `offsite-sync` stays suspended from before the consumer stops until its
-source is the complete Garage bucket, because it deletes from R2 what its source lacks. The old key stays until the last consumer has moved. Only
-this bucket moves. Two read-only checks are still open: Garage's first automatic metadata snapshot, 3 hours after its last start, and
-`tank`'s finished scrub, which ticks the scrub item. `kopiur` follows, before anything about the NixOS
-install; every step after that is the first open item there.
+**Step 40: the last bucket moves to Garage, `kopiur`, with its replication to R2**, the first open bucket in [nas](nas.md#status), as
+[Moving the buckets](nas.md#moving-the-buckets) says. Its consumers are the kopiur operator, its movers and its Kopia server (home-ops
+`kubernetes/apps/system/kopiur`, `ClusterRepository/nas`), which snapshot every app volume hourly, and `RepositoryReplication/r2`, which copies the
+repository to R2 at 05:00. Every namespace's Secret comes from home-ops `kubernetes/components/kopiur/secret`. The key is at `kv/cluster/garage-s3-kopiur` (`access_key_id`, `secret_access_key`), today they read `kv/cluster/truenas-s3-kopiur`
+(`username`, `password`). First check in kopiur's and Kopia's source that they need nothing Garage lacks (conditional writes, object lock) and that new
+modification times do no harm (does Kopia's maintenance go by the age of blobs?), and rehearse the switch. Every writer, the replication included, is stopped
+before the final sync. 49G, copied by rclone on the NAS itself, not through a desktop. The old key stays: cleaning up the old keys, the
+rest of `s3.greyrock.io` and the docs is the item after it. `tank`'s scrub is paused at 27.85% until this bucket has moved; resume it then. Two
+read-only checks are still open: Garage's first automatic metadata snapshot, 3 hours after its last start (2026-12-23 at 14:38), and the finished scrub.
+Every step after that is the first open item there, before anything about the NixOS install.
 
 ## Status
 
