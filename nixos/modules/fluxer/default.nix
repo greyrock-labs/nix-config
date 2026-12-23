@@ -290,8 +290,8 @@ in
         units = [ "${config.virtualisation.oci-containers.containers.fluxer.serviceName}.service" ];
       };
       # The R2 token (Object Read & Write on the bucket, limited to the host's address). Host policies may not read
-      # kv/ansible/, where Ansible's copy is, so the NixOS host has its own token at kv/hosts/fluxer/
-      # (docs/servers/README.md, "fluxer").
+      # kv/ansible/, where Ansible had it, so the token moves to kv/hosts/fluxer/ at the install (docs/servers/README.md,
+      # "fluxer").
       fluxer-backup-rclone = {
         template = ''
           {{ with secret "kv/data/hosts/${config.networking.hostName}/cloudflare-r2-backups" }}[r2]

@@ -4,7 +4,7 @@ The plan and the current status of moving the home-ops docker hosts into this fl
 every machine (servers and desktops) to one deployment tool, comin. Read this file first; it is
 written so that any agent can continue the work: keep the status below true.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-23.
 
 ## Goal
 
@@ -1884,31 +1884,33 @@ log writer `/var/log/caddy/access.log` with mode `0640`, 10 MB, 5 kept. No other
 manager's pattern, run with Python's `re` on `nixos/modules/fluxer/default.nix`, gives depName
 `ghcr.io/fluxerapp/fluxer`, currentValue `2026.1221.184102` and the digest.
 
-Secrets. The host's policy `host-fluxer` already allows `kv/hosts/fluxer/*`:
+Secrets. The host's policy `host-fluxer` already allows `kv/hosts/fluxer/*`, `kv/cluster/crowdsec` and
+`kv/shared/public-edge-acme`, but not `kv/cluster/gatus-fluxer-backup-heartbeat`, which the owner grants before the install
+([Install (step 30)](#install-step-30), step 1):
 
 | File (`/run/secrets/`) | Read by | From |
 |---|---|---|
 | `caddy-env` | `caddy.service` | `kv/shared/public-edge-acme` `username` (the ACME account's e-mail, also public-edge's; not a credential); `kv/hosts/fluxer/google-trust-services-eab` `kid`, `hmac` (the key fluxer's account registered with) |
 | `fluxer-env` | `podman-fluxer.service` | `kv/hosts/fluxer/cloudflare-email` `credential` (Fluxer's Cloudflare Email Sending token) |
-| `fluxer-backup-rclone` | `fluxer-backup-sweep.service` | `kv/hosts/fluxer/cloudflare-r2-backups` `endpoint`, `access_key_id`, `secret_access_key`: a new R2 token, below |
+| `fluxer-backup-rclone` | `fluxer-backup-sweep.service` | `kv/hosts/fluxer/cloudflare-r2-backups` `endpoint`, `access_key_id`, `secret_access_key`: the R2 token the sweep uses today, moved to this path, below |
 | `fluxer-backup-heartbeat` | `fluxer-backup-sweep.service` | `kv/cluster/gatus-fluxer-backup-heartbeat` `token` (the heartbeat's two ends: this sweep and the cluster's gatus-cadshosting, as with Ansible) |
 | `crowdsec-lapi`, `crowdsec-bouncer` | `crowdsec.service`, `crowdsec-firewall-bouncer.service` | `kv/cluster/crowdsec` `fluxer_machine_password`, `bouncer_key_fluxer` |
 
-The R2 token moves to a new path with a new credential. home-ops `host_policies.py` refuses any `kv/ansible/` path in a
-host policy, so the NixOS agent cannot read Ansible's `kv/ansible/fluxer/cloudflare-r2-fluxer-backups`, and copying the
-value to a new path is not allowed. The owner mints a new R2 token in step 30, before the install, with the same rights
-(Object Read & Write on `bonk-squad-fluxer` only, limited to `192.3.55.67`), and stores it at
-`kv/hosts/fluxer/cloudflare-r2-backups` (`endpoint`, `access_key_id`, `secret_access_key`), with the path's custom
-metadata. Its record:
+The R2 token stays the same and moves to a new path. home-ops `host_policies.py` refuses any `kv/ansible/` path in a host
+policy, so the NixOS agent cannot read Ansible's `kv/ansible/fluxer/cloudflare-r2-fluxer-backups`. The owner decided on
+2026-12-23 that no new token is needed: it is the same host and the same purpose (Object Read & Write on
+`bonk-squad-fluxer` only, limited to `192.3.55.67`). [Install (step 30)](#install-step-30), step 2, writes it to
+`kv/hosts/fluxer/cloudflare-r2-backups` (`endpoint`, `access_key_id`, `secret_access_key`) with the path's custom
+metadata, before the first boot. Its record:
 
-- **Name at the issuer:** set by the step 30 runbook's command and recorded there.
+- **Name at the issuer:** not recorded anywhere yet (neither the old path's metadata nor home-ops has it); step 2 of the
+  install asks the owner for it, stores it in the path's metadata, and the agent writes it here.
 - **Issuer:** Cloudflare, R2 API tokens (dashboard).
 - **Stored at:** `kv/hosts/fluxer/cloudflare-r2-backups#access_key_id`, `#secret_access_key` (and `#endpoint`, not a
-  credential).
+  credential); until the install's cleanup also at `kv/ansible/fluxer/cloudflare-r2-fluxer-backups`.
 - **Used by:** fluxer's `fluxer-backup-sweep`.
 
-The old token is revoked in the Cloudflare dashboard and `kv/ansible/fluxer/cloudflare-r2-fluxer-backups` soft-deleted
-at the cleanup, once the new one has uploaded a backup.
+The old path is soft-deleted at the cleanup, once a backup from NixOS reached R2. The token is not revoked.
 
 home-ops `scripts/openbao/nixos_hosts.yaml` entry, from `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/
 nixos/hosts/fluxer/` read against the evaluated templates (the modules build paths from the hostname). It goes in the
@@ -1921,7 +1923,7 @@ fluxer:
   - shared/public-edge-acme
 ```
 
-What the install needs (step 30 writes the runbook):
+What the install needs (the runbook, [Install (step 30)](#install-step-30), does each):
 
 - State, from `/var/lib/docker/volumes/` with Docker stopped:
   - `fluxer-data` (76M: `postgres`, `objects`, `secrets.env`, `meilisearch`, `nats`, `valkey`, `VERSION` and the rest;
@@ -1936,7 +1938,8 @@ What the install needs (step 30 writes the runbook):
   - The tunnel's private key at `/var/lib/wireguard/wg-home.key` (root, 0400), from `kv/ansible/fluxer/wireguard-mikrotik`
     `private_key`. Its public key must be `i2kWJLlYiUyexz1WqSMR3HmBsteOCVaJUVkZ7bCDDUs=`, what `wg show wg-home` prints.
   - The AppRole `role_id` and a new `secret_id` in `/var/lib/openbao-agent/approle/`.
-- The new R2 token at `kv/hosts/fluxer/cloudflare-r2-backups` (above), before the first boot.
+- The heartbeat path in the policy `host-fluxer`, and the R2 token at `kv/hosts/fluxer/cloudflare-r2-backups` (above),
+  before the first boot.
 - podman pulls the Fluxer image from ghcr.io at the first start. Fluxer is down from the moment Docker stops until it
   is healthy on NixOS; gatus-cadshosting's two Fluxer checks alert meanwhile.
 - home-ops at the install:
@@ -1944,6 +1947,328 @@ What the install needs (step 30 writes the runbook):
   - `fluxer-doco-cd.greyrock.io` goes with doco-cd;
   - office-gw's rules, per the Cleanup checklist (`fluxer doco-cd to NAS OpenBao` carries the NixOS agent's logins);
   - `nixos_hosts.yaml` gets the entry above.
+
+#### Install (step 30)
+
+[Install (step 28)](#install-step-28) with this host's values, plus what only fluxer has: Fluxer's data, a backup proven
+in R2 before Docker stops, sshd on port 22 (Fedora, the installer and NixOS alike), a policy that must be widened first
+(step 1) and an R2 token that changes its path (step 2). home-ops' `docker/fluxer` and `ansible/fluxer` go in the same
+step (step 12). Every block runs from a desktop, in fish, where `nix` is installed; the agent runs them at the owner's
+go with tank's key, except the blocks marked "Owner".
+
+The outage, from the `systemctl stop` in step 5 until Fluxer is healthy after the first boot:
+
+- `fluxer.cadshosting.com` is down: web, API, voice and the legal pages. Nothing at home depends on it. public-edge's
+  outage took 4 min 15 s; here podman also pulls the Fluxer image (821 MB compressed, 3.23 GB unpacked) at the first start.
+- Alerts that fire meanwhile (no silences): gatus-cadshosting's `fluxer.cadshosting.com` and `fluxer.cadshosting.com
+  api` (Pushover after 3 failures, one a minute; resolved after 2 successes), `TargetDown` for
+  `fluxer.internal.greyrock.io:9100`, and the cluster Gatus's `fluxer | ping` while the VPS reboots. `fluxer backup`
+  stays green: its limit is 25 hours without a push.
+
+Read 2026-12-23, before the install, as tank, changing nothing (SSH to `todd@fluxer.vps.greyrock.io` port 22): Fedora
+Linux 44 (IoT Edition), kernel 7.2.13; one disk, `vda` 60G (`vda1` 58G ext4, `vda2` 2G swap); 3901 MiB, 2672 MiB
+available; `kexec_load_disabled` 0; containers `fluxer` (`2026.1221.184102`, healthy), `caddy`, `crowdsec`,
+`crowdsec-bouncer`, `node-exporter`, `doco-cd` and `doco-cd-openbao-agent`. `sudo du -sh` of the volumes: `fluxer-data`
+75M, `02-caddy_caddy-data` 96K, `02-caddy_caddy-config` 12K, `01-crowdsec_crowdsec-config` 3.4M,
+`01-crowdsec_crowdsec-db` 58M, `doco-cd_data` 92M. `fluxer-data/_data` (mode 0700) holds 1393 files and 97 directories,
+every one owned 65532:65532, with no symbolic link, hard link, socket or pipe; the modes are not uniform (files 0600,
+0640, 0644 and 0660; directories 0700, 0755, 0770 and, under `objects`, 2770), so step 6 unpacks with `tar -p` (without
+it, GNU tar run as a user made 2770 into 750 and 660 into 640 in a test). `backups/` is empty: the sweep deletes what it
+uploaded. `02-caddy_caddy-data/_data/caddy/` holds 10 files, all root, 0600: the account
+`acme/dv.acme-v02.api.pki.goog-directory/users/acme@greyrock.io/` (`acme.json`, `acme.key`), the certificates of
+`fluxer.cadshosting.com` and `fluxer-doco-cd.greyrock.io` (`.crt`, `.json`, `.key` each; issuer `C=US, O=Google Trust
+Services, CN=WR1`, `notAfter=Mar 15 14:51:38 2027 GMT`), `instance.uuid` and `last_clean.json`; `caddy/` is mode 1777.
+The account directory's name equals `kv/shared/public-edge-acme` `username` (sha256), and the container sets
+`XDG_DATA_HOME=/data`. `wg show wg-home` gives public key `i2kWJLlYiUyexz1WqSMR3HmBsteOCVaJUVkZ7bCDDUs=`, and
+`kv/ansible/fluxer/wireguard-mikrotik` `private_key` gives the same (`wg pubkey`). `bao kv list`: `kv/hosts/fluxer/`
+`cloudflare-email`, `google-trust-services-eab`; `kv/ansible/fluxer/` `cloudflare-r2-fluxer-backups` (`endpoint`,
+`access_key_id`, `secret_access_key`), `doco-cd`, `wireguard-mikrotik`.
+
+The sweep: `journalctl -u fluxer-backup-sweep` shows an upload at 09:00 UTC every day from 16 to 23 December, and `rclone
+lsl` in R2 has the last one, `fluxer-fluxer.cadshosting.com-20261223-090000.tar.zst.age` (7712919 bytes; a full backup is
+about 7.7 MB, a pre-upgrade one about 40 KB). Public checks: `/_health` and `/api/v1/_health` 200 `OK`, `/terms` 200,
+HTTP 308 to HTTPS; the certificate is the one above, TLS 1.3 with `X25519MLKEM768`; 7881/tcp accepts, 8080 is refused,
+7882/udp gives no answer to a STUN request (LiveKit answers only a known session), so step 9 checks voice on the host
+and with a real call. gatus-cadshosting: all four endpoints `true`, `fluxer backup` pushed at 09:00:02Z. CrowdSec read
+`file:/var/log/caddy/access.log` and the sshd journal. The LAPI shows machine `fluxer` and bouncer
+`fluxer@10.244.0.136` fresh. Prometheus: `up` 1 for `fluxer.internal.greyrock.io:9100`.
+
+Evaluated on `main` (`601e23d`, `scripts/nix-in-container.sh`): the system is
+`qd5py4ydr0jh182w09nsr9gmr4k5swyy-nixos-system-fluxer-…`, in niks3 (narinfo 200); `caddy` is uid and gid 239 with home and
+`services.caddy.dataDir` `/var/lib/caddy`; the container's unit is `podman-fluxer.service`; open ports TCP 22, 80, 443,
+7881 and UDP 443, 7882. nixos-anywhere copies `--extra-files` with `tar -cpf-` and unpacks as root with
+`--no-same-owner`, which keeps the modes, then runs `chown -R` for each `--chown` (its script), so the Fluxer tree gets
+`--chown /var/lib/fluxer 65532:65532` and the Caddy tree `--chown /var/lib/caddy 239:239`.
+
+1. The host's policy, before anything else. `host-fluxer` grants `kv/hosts/fluxer/*`, `kv/cluster/crowdsec` and
+   `kv/shared/public-edge-acme`, but not `kv/cluster/gatus-fluxer-backup-heartbeat`, which only Ansible read so far (home-ops
+   `scripts/openbao/policies/host-fluxer.hcl`). The NixOS agent exits when a template cannot be read
+   (`exit_on_retry_failure`), so without the grant it would restart in a loop. `host_policies.py` refuses a host that is
+   in both `docker/fluxer/.doco-cd.yaml` and `nixos_hosts.yaml`, so the grant comes from step 12's pull request: the
+   agent opens it now, from branch `fluxer-nixos`, and does not merge it before step 12 (merging it makes doco-cd delete
+   the running stacks). `git diff origin/main -- scripts/openbao/policies/` there shows, in `host-fluxer.hcl`, the header
+   comment and the one added path, and no other policy. It only adds a grant, so the Fedora host is not affected. Owner:
+
+   ```fish
+   git -C ~/src/greyrock-labs/home-ops fetch origin fluxer-nixos
+   git -C ~/src/greyrock-labs/home-ops worktree add --detach $XDG_RUNTIME_DIR/home-ops-fluxer FETCH_HEAD
+   $XDG_RUNTIME_DIR/home-ops-fluxer/scripts/openbao/apply.py plan policies
+   $XDG_RUNTIME_DIR/home-ops-fluxer/scripts/openbao/apply.py policies
+   git -C ~/src/greyrock-labs/home-ops worktree remove $XDG_RUNTIME_DIR/home-ops-fluxer
+   ```
+
+   The plan shows one change, `host-fluxer` with the heartbeat path; the second run ends `policies: applied`. Until step
+   12 merges, do not apply policies from home-ops `main`: that would take the grant away again.
+
+2. Owner: move the R2 token to the path the NixOS host may read, with its metadata. It is the token the sweep uses today
+   (the owner's decision, 2026-12-23: no new token), for the same host and purpose. The prompt asks for the token's name
+   as the Cloudflare dashboard shows it (R2, Manage API tokens: the one for `bonk-squad-fluxer`), which nothing records yet:
+
+   ```fish
+   set -x BAO_ADDR https://bao.greyrock.io
+   read -P 'Name of the bonk-squad-fluxer token in the Cloudflare dashboard: ' R2NAME
+   bao kv get -format=json kv/ansible/fluxer/cloudflare-r2-fluxer-backups | jq '.data.data | {endpoint, access_key_id, secret_access_key}' | bao kv put -mount=kv hosts/fluxer/cloudflare-r2-backups - >/dev/null
+   bao kv metadata put -mount=kv -custom-metadata="issuer=Cloudflare, R2 API tokens (dashboard)" -custom-metadata="name=$R2NAME" -custom-metadata="used_by=fluxer: fluxer-backup-sweep" hosts/fluxer/cloudflare-r2-backups
+   for p in ansible/fluxer/cloudflare-r2-fluxer-backups hosts/fluxer/cloudflare-r2-backups; bao kv get -format=json kv/$p | jq -cS '.data.data | {endpoint, access_key_id, secret_access_key}' | sha256sum; end
+   bao kv metadata get -format=json kv/hosts/fluxer/cloudflare-r2-backups | jq .data.custom_metadata
+   ```
+
+   The two checksums are equal and the metadata has all three fields. The agent writes the name into the token's record
+   above. The old path stays until step 11, because the Fedora sweep's configuration came from it.
+
+3. Owner: note the Fedora host's `secret_id` accessors (destroyed in step 11), mint a new `secret_id` for AppRole
+   `fluxer`, store both IDs in `kv/admin/approle/fluxer` (a new version), and put them in the `--extra-files` tree:
+
+   ```fish
+   set -x BAO_ADDR https://bao.greyrock.io
+   set D $XDG_RUNTIME_DIR/fluxer-files
+   set A $D/var/lib/openbao-agent/approle
+   install -d -m 755 $D $D/var $D/var/lib; install -d -m 700 $D/var/lib/openbao-agent $A
+   bao list -format=json auth/approle/role/fluxer/secret-id > $XDG_RUNTIME_DIR/fluxer-old-accessors.json
+   bao read -field=role_id auth/approle/role/fluxer/role-id > $A/role_id
+   bao write -f -field=secret_id auth/approle/role/fluxer/secret-id > $A/secret_id
+   chmod 400 $A/role_id $A/secret_id
+   jq -n --rawfile r $A/role_id --rawfile s $A/secret_id '{role_id: ($r | rtrimstr("\n")), secret_id: ($s | rtrimstr("\n"))}' | bao kv put -mount=kv admin/approle/fluxer - >/dev/null
+   jq length $XDG_RUNTIME_DIR/fluxer-old-accessors.json; wc -c $A/role_id $A/secret_id
+   ```
+
+   The accessor count is at least 1 and neither file is empty. The functions the next steps use: `on` runs a command on a
+   home host, `fx` on fluxer, `web` asks Fluxer from outside, `gatus` asks gatus-cadshosting:
+
+   ```fish
+   set D $XDG_RUNTIME_DIR/fluxer-files
+   set O -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key
+   function on --argument-names h; command ssh $O todd@$h.internal.greyrock.io $argv[2..-1]; end
+   function fx; command ssh $O -p 22 todd@fluxer.vps.greyrock.io $argv; end
+   set -x KUBECONFIG ~/src/greyrock-labs/home-ops/kubeconfig
+   function web
+       for u in _health api/v1/_health terms privacy guidelines legal/terms.html; echo "$u "(curl -sS -o /dev/null -m 15 -w '%{http_code}' https://fluxer.cadshosting.com/$u); end
+       echo "http "(curl -sS -o /dev/null -m 15 -w '%{http_code} %{redirect_url}' http://fluxer.cadshosting.com/)
+   end
+   function gatus; curl -s https://status.cadshosting.com/api/v1/endpoints/statuses | jq -r '.[] | "\(.key) \(.results[-1].success) \(.results[-1].timestamp)"'; end
+   ```
+
+4. Before Docker stops: record the answers, check that `main`'s system is in niks3 and that Fedora runs the image this
+   flake pins (data written by a newer Fluxer must not meet an older one; if they differ, bring the flake's image to
+   Fedora's first), then take a backup. doco-cd is stopped first, so nothing redeploys Fluxer from here on:
+
+   ```fish
+   web | tee $XDG_RUNTIME_DIR/fluxer-web.before; gatus
+   set S (nix eval --raw git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.fluxer.config.system.build.toplevel.outPath)
+   echo $S; curl -sS -o /dev/null -w '%{http_code}\n' https://niks3.greyrock.io/(string sub -s 12 -l 32 $S).narinfo
+   nix eval --raw git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.fluxer.config.virtualisation.oci-containers.containers.fluxer.image; echo
+   echo 'sudo docker inspect -f "{{.Config.Image}}" fluxer; sudo docker stop doco-cd; sudo docker exec fluxer fluxerd backup; sleep 15; sudo journalctl -u fluxer-backup-sweep --since -2min --no-pager | grep -E "uploaded|rror"; sudo ls -A /var/lib/docker/volumes/fluxer-data/_data/backups; sudo rclone --config /etc/fluxer-backup/rclone.conf lsl r2:bonk-squad-fluxer/ | tail -1' | fx bash -s
+   ```
+
+   `web` prints 200 for every path and `http 308 https://fluxer.cadshosting.com/`; every Gatus endpoint `true`; the narinfo
+   answers `200`; both images have the same tag. The sweep logs `uploaded fluxer-fluxer.cadshosting.com-<date>-<time>.tar.zst.age`,
+   `backups` is empty, and R2's last object is that name, today's time, about 7.7 MB. Then the owner checks that the
+   uploaded object can be restored (home-ops `docker/fluxer/README.md`, "Restore"; the age private key stays on the
+   desktop, and `--check` changes nothing). Owner:
+
+   ```fish
+   set -x BAO_ADDR https://bao.greyrock.io
+   set O -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key
+   set B (command ssh $O todd@fluxer.vps.greyrock.io sudo rclone --config /etc/fluxer-backup/rclone.conf lsf r2:bonk-squad-fluxer/ | grep '^fluxer-fluxer' | sort | tail -1); echo $B
+   command ssh $O todd@fluxer.vps.greyrock.io sudo rclone --config /etc/fluxer-backup/rclone.conf cat r2:bonk-squad-fluxer/$B | nix shell nixpkgs#age -c age -d -i (bao kv get -field=password kv/workstation/fluxer-backups-age | psub) | command ssh $O todd@fluxer.vps.greyrock.io sudo docker exec -i fluxer fluxerd restore --check -
+   ```
+
+   `$B` is the object just uploaded and the check passes. Do not go on otherwise (`sudo docker start doco-cd` undoes this
+   step).
+
+5. Check the disk, stop Docker (Fluxer gets its 130 s to stop PostgreSQL), copy Fluxer's and Caddy's state into a tar on
+   the desktop and to dns-02 (the second copy), and record every file's checksum and Fluxer's modes. The outage starts
+   here. doco-cd's certificate stays behind (its name goes in step 12):
+
+   ```fish
+   echo 'lsblk -o NAME,SIZE,TYPE,FSTYPE; sudo systemctl stop docker.socket docker.service; systemctl is-active docker; sudo find /var/lib/docker/volumes/fluxer-data/_data -name postmaster.pid' | fx bash -s
+   set T $XDG_RUNTIME_DIR/fluxer-state.tar
+   set X 02-caddy_caddy-data/_data/caddy/certificates/dv.acme-v02.api.pki.goog-directory/fluxer-doco-cd.greyrock.io
+   begin; umask 077; fx sudo tar -C /var/lib/docker/volumes -cf - --exclude=$X fluxer-data/_data 02-caddy_caddy-data/_data > $T; end
+   echo "cd /var/lib/docker/volumes && find fluxer-data/_data 02-caddy_caddy-data/_data -path $X -prune -o -type f -print0 | xargs -0 sha256sum" | fx sudo bash -s > $T.sums
+   echo 'cd /var/lib/docker/volumes/fluxer-data/_data && find . -printf "%y %m %p\n"' | fx sudo bash -s | env LC_ALL=C sort > $T.modes
+   on dns-02 sudo install -m 0600 /dev/stdin /root/fluxer-state.tar < $T
+   on dns-02 sudo sha256sum /root/fluxer-state.tar; sha256sum $T; count < $T.sums; grep -c 02-caddy $T.sums; count < $T.modes
+   ```
+
+   One disk, `vda`, 60G. `docker` is `inactive`, and no `postmaster.pid` is left (PostgreSQL stopped cleanly; if one is,
+   start Docker and stop it again). The two tar checksums match; Caddy has 7 lines (the account's 2,
+   `fluxer.cadshosting.com`'s 3, `instance.uuid`, `last_clean.json`); the rest is Fluxer's (about 1400 files; about 1490
+   lines of modes with the directories).
+
+6. Unpack the state into the `--extra-files` tree, place the tunnel key, and compare every file and mode with Fedora's:
+
+   ```fish
+   set L $D/var/lib
+   install -d -m 700 $L/fluxer $L/caddy $L/caddy/.local $L/caddy/.local/share $L/wireguard
+   tar -C $L/fluxer --strip-components=2 -xpf $T fluxer-data/_data
+   tar -C $L/caddy/.local/share --strip-components=2 -xpf $T 02-caddy_caddy-data/_data
+   chmod 700 $L/fluxer $L/caddy/.local/share $L/caddy/.local/share/caddy
+   bao kv get -field=private_key kv/ansible/fluxer/wireguard-mikrotik | install -m 400 /dev/stdin $L/wireguard/wg-home.key
+   nix shell nixpkgs#wireguard-tools -c wg pubkey < $L/wireguard/wg-home.key
+   function sums; env LC_ALL=C sort -k2; end
+   function localsums; env -C $L sh -c 'find fluxer caddy/.local/share/caddy -type f -print0 | xargs -0 sha256sum' | sums; end
+   diff (string replace 02-caddy_caddy-data/_data caddy/.local/share < $T.sums | string replace fluxer-data/_data fluxer | sums | psub) (localsums | psub); and echo state matches
+   diff $T.modes (env -C $L/fluxer find . -printf '%y %m %p\n' | env LC_ALL=C sort | psub); and echo modes match
+   find $L/caddy -type f
+   ```
+
+   The public key is `i2kWJLlYiUyexz1WqSMR3HmBsteOCVaJUVkZ7bCDDUs=`, the diffs print `state matches` and `modes match`, and
+   `find` lists the 7 Caddy files under `caddy/.local/share/caddy/` (no `fluxer-doco-cd`).
+
+7. Install, without the reboot (this wipes the disk):
+
+   ```fish
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#fluxer --target-host todd@fluxer.vps.greyrock.io --ssh-port 22 -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --chown /var/lib/fluxer 65532:65532 --chown /var/lib/caddy 239:239 --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
+   ```
+
+   It ends `installation finished!` with step 4's system. The kexec installer keeps `192.3.55.67` (static, written back).
+   If the VPS does not answer after the kexec, RackNerd's VNC console shows the installer.
+
+8. Check the placed files in the installer, then boot the system. The installer answers on port 22 with the Fedora host's
+   key, which `known_hosts` has:
+
+   ```fish
+   function inst; command ssh $O -p 22 -o StrictHostKeyChecking=yes root@fluxer.vps.greyrock.io $argv; end
+   echo 'ls -ld /mnt /mnt/var/lib/fluxer /mnt/var/lib/wireguard /mnt/var/lib/openbao-agent/approle /mnt/var/lib/caddy/.local/share/caddy; ls -l /mnt/var/lib/wireguard /mnt/var/lib/openbao-agent/approle; find /mnt/var/lib/caddy \( ! -uid 239 -o ! -gid 239 \) -print | wc -l; find /mnt/var/lib/fluxer \( ! -uid 65532 -o ! -gid 65532 \) -print | wc -l' | inst bash -s
+   echo 'cd /mnt/var/lib && find fluxer caddy/.local/share/caddy -type f -print0 | xargs -0 sha256sum' | inst bash -s | sums | diff - (localsums | psub); and echo state matches
+   echo 'cd /mnt/var/lib/fluxer && find . -printf "%y %m %p\n"' | inst bash -s | env LC_ALL=C sort | diff $T.modes -; and echo modes match
+   inst 'umount -R /mnt; reboot'
+   ```
+
+   `/mnt` is `drwxr-xr-x`; the four directories `drwx------` (Fluxer's owned by 65532, Caddy's by 239, the others root); the
+   key and both AppRole files `-r-------- root root`; `0` paths with another owner under each tree; `state matches` and
+   `modes match`.
+
+9. After the first boot (the host key is new), check the host, then Fluxer from outside:
+
+   ```fish
+   ssh-keygen -R fluxer.vps.greyrock.io
+   echo 'systemctl --failed --no-legend; systemctl is-active systemd-networkd openbao-agent-host podman-fluxer caddy crowdsec crowdsec-firewall-bouncer prometheus-node-exporter comin fluxer-backup-sweep.path fluxer-backup-sweep.timer; systemctl show -p Result wg-home-endpoint; sudo wg show wg-home latest-handshakes; ip route show dev wg-home; sudo ls /run/secrets; sudo podman exec fluxer fluxerd health; echo "health rc $?"; sudo ss -tulnp | grep -E ":(22|80|443|7881|7882|8080|9100|4243) "; sudo iptables -nvL nixos-fw | grep -E "dpt:(7881|7882)"; sudo ipset list countries-blocked | head -8; sudo cscli metrics show acquisition; sudo cscli scenarios list | grep gafam; free -m' | fx bash -s
+   web > $XDG_RUNTIME_DIR/fluxer-web.after; diff $XDG_RUNTIME_DIR/fluxer-web.{before,after}; and echo web unchanged
+   curl -sv -o /dev/null https://fluxer.cadshosting.com/_health 2>&1 | grep -E 'SSL connection using|subject:|issuer:|expire date:'
+   bash -c 'timeout 5 bash -c "</dev/tcp/192.3.55.67/7881" && echo 7881 open; echo x > /dev/udp/192.3.55.67/7882; timeout 5 bash -c "</dev/tcp/192.3.55.67/8080" 2>/dev/null || echo 8080 closed'
+   echo 'sudo iptables -nvL nixos-fw | grep dpt:7882' | fx bash -s
+   kubectl -n crowdsec exec deploy/crowdsec-lapi -c crowdsec-lapi -- cscli machines list -o json | jq -r '.[] | select(.machineId == "fluxer") | "\(.machineId) \(.last_heartbeat)"'
+   kubectl -n crowdsec exec deploy/crowdsec-lapi -c crowdsec-lapi -- cscli bouncers list -o json | jq -r '.[] | select(.name | startswith("fluxer")) | "\(.name) \(.last_pull)"'
+   ```
+
+   While podman pulls the image, `podman-fluxer` is `activating` and `/_health` answers 502: `sudo journalctl -b -u
+   podman-fluxer` shows the pull; run the block again when it is done. Expected: no failed units; every unit `active`;
+   `wg-home-endpoint` `Result=success` and a handshake within two minutes; routes `10.1.20.10`, `10.1.25.21`, `10.1.25.42`
+   and `10.254.46.1` on `wg-home`; `/run/secrets` holds `caddy-env`, `crowdsec-bouncer`, `crowdsec-lapi`,
+   `fluxer-backup-heartbeat`, `fluxer-backup-rclone` and `fluxer-env` (the AppRole login from `10.254.46.2` works, and so do
+   steps 1 and 2); `health rc 0`; sshd on 22, Caddy on 80 and 443 (443 also UDP), `fluxerd` on 8080, `livekit-server` on
+   7881/tcp and 7882/udp, node-exporter on 9100 and comin on 4243; networks in `countries-blocked` (2 minutes after
+   boot); lines read for the sshd journal and for `/var/log/caddy/access.log` (after `web` has made some), and
+   `custom/gafam-asn` listed. `web unchanged`; the certificate is TLS 1.3 with `X25519MLKEM768`, `CN=fluxer.cadshosting.com`,
+   issuer `C=US; O=Google Trust Services; CN=WR1`, expire date `Mar 15 14:51:38 2027 GMT` (the carried-over one; a later
+   date means Caddy issued a new one, which works but shows the data directory was not found). `7881 open`, `8080 closed`,
+   and the 7882 rule's packet count rose. On the LAPI, machine `fluxer` has a heartbeat and a `fluxer@…` bouncer a pull
+   after the boot (old entries without either stay as they were). The owner logs in, sees existing messages and an uploaded
+   picture, and talks in a voice channel with a second client.
+
+   If the OpenBao agent restarts in a loop, `sudo journalctl -b -u openbao-agent-host` names the path it was denied (step
+   1) or misses (step 2). If Fluxer's data turns out damaged, stop `podman-fluxer`, unpack `/root/fluxer-state.tar` from
+   dns-02 again, or restore the R2 object of step 4.
+
+10. A backup from NixOS reaches R2 and the heartbeat, then comin and Prometheus:
+
+    ```fish
+    echo 'sudo podman exec fluxer fluxerd backup; sleep 15; sudo journalctl -u fluxer-backup-sweep --since -2min --no-pager | grep -E "uploaded|rror"; systemctl show -p Result fluxer-backup-sweep; sudo ls -A /var/lib/fluxer/backups; W=$(systemctl show -p ExecStart --value fluxer-backup-sweep | grep -oE "/nix/store/[^ ;]+/bin/fluxer-backup-sweep" | head -1); R=$(grep -oE "/nix/store/[^:\"]+-rclone-[^:\"]+/bin" $W); sudo $R/rclone --config /run/secrets/fluxer-backup-rclone lsl r2:bonk-squad-fluxer/ | tail -2; comin status' | fx bash -s
+    gatus
+    ```
+
+    The sweep logs `uploaded …`, `Result=success`, `backups` is empty, R2's last two objects are step 4's and this one
+    (about the same size), and `external_fluxer-backup` is `true` with this upload's time. `comin status` shows `main`
+    deployed. The agent merges a home-ops pull request that adds `fluxer.internal.greyrock.io:4243` to the `comin` scrape
+    config (`kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/comin.yaml`) and to the targets
+    `docs/monitoring/README.md` and `docs/monitoring/alerting.md` list (the Docs check asks for them). Flux applies it by
+    itself. Prometheus: `up` is 1 for `fluxer.internal.greyrock.io:9100` and `:4243`, and `comin_deployment_info` for the host
+    shows `main`. Once every check of steps 9 and 10 passed, remove the copies, which hold Fluxer's keys:
+
+    ```fish
+    on dns-02 sudo rm -v /root/fluxer-state.tar
+    rm -r $D $T $T.sums $T.modes $XDG_RUNTIME_DIR/fluxer-web.{before,after}
+    ```
+
+    `$XDG_RUNTIME_DIR/fluxer-old-accessors.json` stays for step 11.
+
+11. Cleanup ([Cleanup checklist](#cleanup-checklist-every-host); the list under fluxer in Status). The NixOS host reads
+    `kv/hosts/fluxer/` `cloudflare-email`, `cloudflare-r2-backups` and `google-trust-services-eab`,
+    `kv/shared/public-edge-acme`, `kv/cluster/crowdsec` and `kv/cluster/gatus-fluxer-backup-heartbeat`, plus the tunnel key
+    `kv/ansible/fluxer/wireguard-mikrotik`; every one stays, and so does `kv/workstation/fluxer-backups-age` (the owner's
+    restores). Two paths go: `kv/ansible/fluxer/doco-cd` (doco-cd's API and webhook secrets, issued nowhere else) and
+    `kv/ansible/fluxer/cloudflare-r2-fluxer-backups`, the old place of the R2 token. That token is not revoked: the
+    NixOS sweep uses it (step 2), and step 10 proved it from the new path. Only home-ops `ansible/fluxer/playbook.yaml` and
+    `docker/fluxer/README.md` name the two. The agent soft-deletes both with its own token:
+
+    ```fish
+    for p in ansible/fluxer/doco-cd ansible/fluxer/cloudflare-r2-fluxer-backups; bao kv delete kv/$p; end
+    ```
+
+    It proves that safe: `echo 'sudo systemctl restart openbao-agent-host; sleep 5; sudo journalctl -u openbao-agent-host
+    --since -1min --no-pager | grep -E "authentication successful|error|denied"; systemctl --failed --no-legend; sudo ls
+    /run/secrets' | fx bash -s` shows `authentication successful` and no error, no failed units and the six files; `web` and
+    `gatus` answer as before. Owner, the Fedora host's `secret_id`:
+
+    ```fish
+    for a in (jq -r '.[]' $XDG_RUNTIME_DIR/fluxer-old-accessors.json); bao write auth/approle/role/fluxer/secret-id-accessor/destroy secret_id_accessor=$a; end
+    bao list auth/approle/role/fluxer/secret-id
+    rm $XDG_RUNTIME_DIR/fluxer-old-accessors.json
+    ```
+
+    One accessor is left, the NixOS host's; after `fx sudo systemctl restart openbao-agent-host` the agent logs
+    `authentication successful`. office-gw (over SSH as tank, `admin@office-gw.internal.greyrock.io`), `/ip firewall filter
+    print stats where comment~"fluxer"`, read before step 5 and again now (`nat`: none). Read 2026-12-23: `wireguard
+    fluxer` (2 packets), `fluxer: fluxer doco-cd to NAS OpenBao` (49493), `fluxer: fluxer to niks3 on envoy-internal` (1) and
+    `fluxer: drop new from wg-fluxer` (0). All four stay: the tunnel, the NixOS agent's logins (`10.1.25.21`; its counter
+    rises after the boot), comin's downloads and the drop. CrowdSec: the machine `fluxer` and the bouncer key are reused,
+    so no registration goes. The owner removes any home-ops repository webhook that points at `fluxer-doco-cd.greyrock.io`
+    (tank cannot list hooks).
+
+12. home-ops, agent: finish and merge step 1's pull request once steps 9 to 11 passed (before it, over SSH, the host shows
+    NixOS, no `docker`, `dockerd` or `containerd` binary and no `/var/opt/doco-cd` or `/var/lib/docker`, so removing the
+    stacks deletes nothing live):
+    - remove `docker/fluxer` and `ansible/fluxer`, and add fluxer's entry to `scripts/openbao/nixos_hosts.yaml` (the list
+      under [fluxer](#fluxer)); `scripts/openbao/host_policies.py --check` passes. The live policy is already this one
+      (step 1): the owner's `scripts/openbao/apply.py plan policies` from the merged `main` shows no change;
+    - remove `fluxer-doco-cd.greyrock.io` from `kubernetes/apps/network/external-dns/cloudflare/fluxer-dnsendpoint.yaml`
+      (external-dns then deletes the Cloudflare record: `dig +short @1.1.1.1 fluxer-doco-cd.greyrock.io` answers nothing);
+    - the comment in `kubernetes/apps/crowdsec/crowdsec/app/securitypolicy.yaml` ("fluxer's host and containers"); its
+      `192.3.55.67/32` stays, the address the NixOS agent and bouncer arrive from;
+    - `docker/fluxer/**` in `.renovate/autoMerge.json5`: this repository holds the image back itself (Updates and review,
+      above); close a home-ops Renovate pull request for `ghcr.io/fluxerapp/fluxer` that is still open;
+    - move what stays true of `docker/fluxer/README.md` and `ansible/fluxer/README.md` to a new `docs/fluxer.md`: the
+      backups and the restore, rewritten for NixOS (`podman exec`, `systemctl stop podman-fluxer`, `/var/lib/fluxer`, the
+      sweep's rclone and `/run/secrets/fluxer-backup-rclone`), the first setup and the EAB key's `gcloud publicca` command;
+    - update every doc naming `docker/fluxer`, `ansible/fluxer`, the containers or Fedora on fluxer:
+      `docs/{README,operations,overview,platform,runbooks}.md`, `docs/backups/README.md`,
+      `docs/monitoring/{README,alerting}.md`, `docs/network/{public-edge,router-baseline}.md`, `scripts/openbao/README.md`.
+      `git grep -n 'docker/fluxer\|ansible/fluxer'` then finds only the tunnel key's OpenBao path.
+
+    After the merge, `fx sudo systemctl restart openbao-agent-host` logs `authentication successful` and no `denied`, the
+    six `/run/secrets` files are present, and the LAPI shows a fresh `fluxer` heartbeat.
 
 ### State to carry over
 
@@ -2035,16 +2360,11 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 30: fluxer's install runbook.** Write `#### Install (step 30)` under [fluxer](#fluxer), as public-edge's
-[Install (step 28)](#install-step-28) was written in step 27, from what [fluxer](#fluxer) lists the install needs, with
-facts read on the Fedora host over SSH as tank (port 22), changing nothing: the Fluxer backup and its R2 upload checked
-before Docker stops, `fluxer-data` (owner 65532) and Caddy's data carried over with their owners and modes, the tunnel key
-from `kv/ansible/fluxer/wireguard-mikrotik` and the AppRole files placed with `--extra-files`, the owner's command that
-mints the new R2 token and stores it at `kv/hosts/fluxer/cloudflare-r2-backups` (with its record and the path's custom
-metadata), the new `secret_id`, the nixos-anywhere command, the checks after the boot (Fluxer's `/_health` and
-`/api/v1/_health`, voice on 7881/tcp and 7882/udp, the certificate, CrowdSec reading sshd and Caddy, the scrape, comin,
-a backup reaching R2 and the `fluxer backup` heartbeat) and the home-ops changes at the install. Tick the runbook item
-with what was read. Nothing is installed in this step.
+**Step 31: fluxer's install.** Run [Install (step 30)](#install-step-30), steps 1 to 12, as tank, except the owner's
+blocks. The agent first opens the home-ops pull request from branch `fluxer-nixos` (not merged before step 12), then gives the
+owner steps 1 to 3 (the policy, the R2 token's new path, the `secret_id`). Fluxer goes down at step 5, so ask for the
+owner's go before it. Write the R2 token's name into its record under [fluxer](#fluxer), and tick fluxer's items in Status
+with what was run and read.
 
 ## Status
 
@@ -2758,7 +3078,20 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     the LAPI shows a `public-edge` heartbeat at 22:28:25Z and a bouncer pull at 22:28:32Z; `systemctl restart
     openbao-agent-host` logged `authentication successful` (17:28:39 EST), no `denied`, the four `/run/secrets` files.
 - [ ] fluxer
-  - [ ] Install runbook (`#### Install (step 30)` under [fluxer](#fluxer), step 30).
+  - [x] Install runbook ([Install (step 30)](#install-step-30), step 30). 2026-12-23, read as tank, changing nothing: over
+    SSH on port 22 the Fedora host shows one disk `vda` 60G, `kexec_load_disabled` 0, `fluxer-data` (75M, 1393 files and 97
+    directories, all 65532:65532, `sudo find -printf`; modes counted), the 10 files of `02-caddy_caddy-data/_data/caddy/`
+    (both certificates `notAfter=Mar 15 14:51:38 2027 GMT`, `openssl x509`), the sweep's daily uploads (`journalctl`) and the
+    same objects in R2 (`rclone lsl`, the last 7712919 bytes at 09:00 UTC today). `wg show wg-home` and
+    `kv/ansible/fluxer/wireguard-mikrotik` `private_key` (`wg pubkey`) both give `i2kWJLlY…`; `kv/shared/public-edge-acme`
+    `username` equals the account directory's name by sha256. `nix eval` on `main` (`601e23d`, `scripts/nix-in-container.sh`):
+    system `qd5py4yd…-nixos-system-fluxer` (narinfo 200 in niks3), `caddy` uid and gid 239, unit `podman-fluxer`.
+    nixos-anywhere's script (`tar -cpf-`, `--no-same-owner`, `chown -R`) and a local tar test show why `tar -p` is needed.
+    From outside: `/_health` and `/api/v1/_health` 200 `OK`, 7881/tcp open, gatus-cadshosting's four endpoints `true`, `up` 1
+    for `:9100`, the LAPI's `fluxer` machine and bouncer fresh. office-gw (`print stats`): the four fluxer rules. Found: the
+    policy `host-fluxer` (home-ops `scripts/openbao/policies/host-fluxer.hcl`) lacks
+    `kv/cluster/gatus-fluxer-backup-heartbeat`, so step 1 grants it before the install. Not tried: decrypting a backup and
+    `fluxerd restore --check` (the owner's check in step 4). Nothing was installed.
   - [x] Configuration in this flake, evaluated and built in CI. 2026-12-22, step 29: `scripts/flake-check.sh` logged `checking NixOS configuration
     'nixosConfigurations.fluxer'` and `all checks passed!`; the eight other hosts' `system.build.toplevel.drvPath` are the
     same on `main` and the branch (`nix eval` of every `nixosConfigurations.<host>` in each tree). `Flake check` run 8970
@@ -2769,8 +3102,8 @@ state restored; every service checked (answers, scraped, its Gatus check green);
   - [ ] Cleaned up ([Cleanup checklist](#cleanup-checklist-every-host)). Found 2026-12-22: `kv/hosts/fluxer/`
     `cloudflare-email` (Cloudflare SMTP credential: kept, Fluxer sends mail from NixOS, [fluxer](#fluxer)) and
     `google-trust-services-eab`; `kv/ansible/fluxer/` `doco-cd` (goes), `cloudflare-r2-fluxer-backups` (R2 token: the
-    NixOS host cannot read `kv/ansible/`, so it gets a new token at `kv/hosts/fluxer/cloudflare-r2-backups` in step 30
-    and this one is revoked and soft-deleted, [fluxer](#fluxer)) and `wireguard-mikrotik` (kept: the tunnel key); `kv/cluster/gatus-fluxer-backup-heartbeat`
+    NixOS host cannot read `kv/ansible/`, so the same token moves to `kv/hosts/fluxer/cloudflare-r2-backups` at the install;
+    this path is then soft-deleted and the token is not revoked, [fluxer](#fluxer)) and `wireguard-mikrotik` (kept: the tunnel key); `kv/cluster/gatus-fluxer-backup-heartbeat`
     (also read by the cluster's gatus-cadshosting: stays); the Fedora `secret_id`. office-gw: `fluxer: fluxer doco-cd to
     NAS OpenBao` (kept if the NixOS agent logs in through it), `to niks3 on envoy-internal`, the drop rule and
     `wireguard fluxer` stay.
