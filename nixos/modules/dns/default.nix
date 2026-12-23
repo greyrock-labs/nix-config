@@ -167,6 +167,23 @@ in
       };
     };
 
+    # This host reboots itself only while the other one can serve alone: its Technitium resolves an outside name, and Kea
+    # sees it in touch with both sides in the normal state.
+    mySystem.autoReboot.checks.dns-peer = lib.getExe (
+      pkgs.writeShellApplication {
+        name = "reboot-check-dns-peer";
+        runtimeInputs = [
+          pkgs.dig
+          pkgs.python3
+        ];
+        text = ''
+          answer=$(dig +short +time=3 +tries=2 @${cfg.peer.address} cloudflare.com A)
+          [ -n "$answer" ] || { echo "${cfg.peer.address} does not resolve"; exit 1; }
+          python3 ${./kea-ha-check.py}
+        '';
+      }
+    );
+
     # kea-sync's path and key as home-ops' docker/<host>/.doco-cd.yaml read them; Caddy's own two are in
     # nixos/modules/internal-caddy.nix. The host's policy host-<host> allows kv/hosts/<host>/*. kv/shared/technitium (the admin password) is not read: Technitium used it only at its
     # first start, and the admin login is in the carried-over state.

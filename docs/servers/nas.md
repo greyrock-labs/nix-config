@@ -496,6 +496,8 @@ A box is ticked only when it was verified; the line says how. Each open item is 
 - [ ] Host configuration in this flake, evaluated and built in CI.
   It sets, beside what "Replacements" lists: `mySystem.network.static.mtu = 9000`; `mySystem.coolercontrol.settingsDir` with the NAS's own settings
   and the IPMI fan plugin; a `mySystem.comin.deployDelay` longer than dns-01's, whose unlocker the NAS OpenBao needs to unseal;
+  trait `nodeExporter` and no `mySystem.autoReboot.schedule`: the NAS never reboots itself (owner), and home-ops' `NixosRebootRequired` alerts when it
+  should. dns-01 and the NAS must never restart at the same time, so check that dns-01 is up before rebooting the NAS (dns-01's own check covers the other way);
   `todd` with uid 1000, as on every host; users for `media` (2000:2000), `paperless` (2001:2001), `garage` (3006:3006) and zot (its own).
 - [ ] OpenBao Raft snapshot taken and verified before the install.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,

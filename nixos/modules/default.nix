@@ -24,6 +24,7 @@
     ./wg-home.nix
     ./home-gatus.nix
     ./internal-caddy.nix
+    ./reboot.nix
     ./resolver.nix
     ./public-edge.nix
     ./fluxer

@@ -19,6 +19,7 @@
       fingerprint = true;
       onePassword = true;
       comin = true;
+      nodeExporter = true;
       homeBackup = true;
       sshServer = true;
       wakeOnLan = true;

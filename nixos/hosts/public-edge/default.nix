@@ -32,6 +32,8 @@
     # Deploys 30 minutes after the first servers (docs/servers/README.md, "Deployment: comin").
     comin.deployDelay = 1800;
 
+    autoReboot.schedule = "Thu *-*-* 04:30:00";
+
     traits = {
       server = true;
       sshServer = true;

@@ -143,7 +143,7 @@ A box is ticked only when it was verified; the line says how.
     drop the setting or trait for what it does not have;
   - [ ] Andy's data backed up first ([backup and restore](backup-and-restore.md)); passwords set for `andy`, and for `todd` if he should log in at the desk;
   - [ ] `/etc/restic/home.env` for `homeBackup`, from its own two OpenBao paths ([backup](../backup.md), step 4); the unit fails until then;
-  - [ ] DHCP reservation and name `andys-desktop.internal.greyrock.io`, and the machine in home-ops' comin scrape configuration;
+  - [ ] DHCP reservation and name `andys-desktop.internal.greyrock.io`, and the machine in home-ops' comin and node-exporter-desktops scrape configurations;
   - [ ] Secure Boot keys, then `boot.secureBoot.enable`; then
     every fan checked in CoolerControl: `nixos/hosts/andys-desktop/coolercontrol` starts as a copy of todds-desktop's, but his fans are on other
     headers (owner) and the ids of a different graphics card do not match. Find the pump's header first: the copy runs

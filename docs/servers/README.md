@@ -115,7 +115,15 @@ Fedora greenboot health check are host configuration, written as modules.
   each machine polls two branches: `main` and its own `testing-<hostname>` (comin's
   `branches.testing.name`); nothing per host has to change to use the testing branch.
 - A merged pull request reaches every machine at its next poll. Kernel and initrd changes wait for a
-  reboot by the owner; comin reports `need to reboot` and never reboots.
+  reboot; comin reports `need to reboot` and never reboots (next item).
+- Reboots (`nixos/modules/reboot.nix`; owner, 2026-12-23): at 04:30 local time dns-02 and resolver-02 on Tuesday, dns-01, resolver-01, public-edge and
+  tailscale-exit-01 on Thursday, and only when the deployed kernel is not the running one. A server skips the week when a deployment runs, when
+  its boot default is not the running system (a testing branch), or when a check fails: a dns host needs the other one resolving and Kea's
+  failover healthy; dns-01 also needs the NAS's OpenBao up and unsealed, because the two must never restart together. The resolvers do not check
+  each other: neither can query the other, so only the different night separates them. `journalctl -u auto-reboot` says why one was skipped.
+  fluxer, the NAS and the desktops never reboot themselves. Every machine with trait `nodeExporter` reports `nixos_reboot_required`, on which home-ops
+  alerts (`NixosRebootRequired`, or `NixosAutoRebootMissed` for one that should have done it). Nothing falls back from a kernel that does not
+  boot: choose the previous generation in the boot menu (a VPS: the provider's console).
 - Staged rollout: push to `testing-<hostname>` (on top of `main`) and only that machine runs
   `switch-to-configuration test`, without touching the bootloader. The host returns to `main` when
   `main` moves past the testing branch (merge the change, then delete the branch). Order for risky changes:

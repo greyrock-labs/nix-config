@@ -43,6 +43,8 @@ in
       };
     };
 
+    autoReboot.schedule = "Tue *-*-* 04:30:00";
+
     traits = {
       server = true;
       sshServer = true;

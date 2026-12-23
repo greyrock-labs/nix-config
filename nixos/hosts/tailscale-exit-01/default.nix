@@ -27,6 +27,8 @@
       "10.1.99.0/24"
     ];
 
+    autoReboot.schedule = "Thu *-*-* 04:30:00";
+
     traits = {
       server = true;
       tailscaleRouter = true;

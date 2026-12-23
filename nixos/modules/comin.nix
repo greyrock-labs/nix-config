@@ -42,7 +42,7 @@ in
     # pushes it to the cache (nixos/global.nix). It builds what flake.lock on main pins and never updates inputs
     # itself; those arrive through Renovate's pull requests. comin also polls `testing-<hostname>` (its default
     # testing branch) and applies that with `switch-to-configuration test`, so a staged change survives no reboot.
-    # It never reboots: a new kernel or initrd waits for the owner's next reboot, and `comin status` says
+    # It never reboots: a new kernel or initrd waits for a reboot (nixos/modules/reboot.nix), and `comin status` says
     # "Need to reboot". `comin status` shows the deployed commit; `journalctl -u comin` shows the runs.
     services.comin = {
       enable = true;

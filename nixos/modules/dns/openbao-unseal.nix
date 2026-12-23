@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.mySystem.dns;
   host = config.networking.hostName;
@@ -28,6 +33,16 @@ in
         message = "mySystem.traits.openbaoUnseal needs mySystem.traits.dns (it listens on mySystem.dns.address).";
       }
     ];
+
+    # This host and the NAS must never restart at the same time: the NAS's OpenBao unseals through this one. So it reboots
+    # itself only while the NAS's OpenBao is up and unsealed (its health endpoint answers 200 for nothing else).
+    mySystem.autoReboot.checks.nas-openbao = lib.getExe (
+      pkgs.writeShellApplication {
+        name = "reboot-check-nas-openbao";
+        runtimeInputs = [ pkgs.curl ];
+        text = "curl -sf -o /dev/null --max-time 10 https://bao.greyrock.io/v1/sys/health";
+      }
+    );
 
     services.openbao = {
       enable = true;

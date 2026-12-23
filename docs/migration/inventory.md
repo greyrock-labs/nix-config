@@ -122,6 +122,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | comin | yes | yes | comin pulls `main` and switches to it, never reboots (`nixos/modules/comin.nix`, [dependencies](../dependencies.md#how-changes-reach-a-machine)) |
+| nodeExporter | yes | yes | node-exporter for the cluster Prometheus, with the metric behind the reboot alert (`nixos/modules/reboot.nix`) |
 | sshServer | yes | yes | key-only SSH logins for the administrator (`mySystem.admin.name`) with `nixos/keys/todd.pub` and the agent's `nixos/keys/tank.pub` (`nixos/modules/ssh.nix`) |
 | wakeOnLan | yes | yes | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
