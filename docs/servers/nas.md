@@ -70,8 +70,8 @@ import and sets none.
   bring `/mnt` back: the NFS paths and the containers' directories depend on it.
 - `acltype=nfsv4` is a TrueNAS addition: on Linux, OpenZFS treats it as `off` (`zfsprops(7)`). Only the `s3` datasets use it.
 - `networking.hostId` is `4baf7f2e`, the NAS's present one (`hostid`): with the same id the pools import without force.
-- Docker's named volumes are in `drone/ix-apps`: among them Traefik's `acme` (the wildcard certificate), which NixOS
-  either carries over or has issued again.
+- Docker's named volumes are in `drone/ix-apps`: among them Traefik's `acme` (the wildcard certificate). It is not carried
+  over: Caddy cannot read `acme.json` and gets its own certificate.
 - `/home/truenas_admin` (OpenBao's seal token and CA, doco-cd's credentials) is not on `tank` or `drone`, so the install
   on the boot NVMe wipes it: OpenBao's seal files have to be put on the NixOS host another way before it can unseal.
 
@@ -160,7 +160,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | NFS exports | `services.nfs.server` | same paths, options and ids ("NFS exports") |
 | S3 service | `services.garage`, with garage-ui | Garage replaces it on TrueNAS first, in Docker; NixOS takes over its data. See "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
-| Traefik | `services.traefik` | TrueNAS-run services in its file provider go away |
+| Traefik | `services.caddy` with `pkgs/caddy-cloudflare` | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` (Garage), `garage.greyrock.io` (garage-ui), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
 | dexd | not run | its names become a DNSEndpoint in home-ops, as the resolvers' did ([servers](README.md#decisions)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | add a ZFS exporter or node-exporter's ZFS collector |
 | CoolerControl | `programs.coolercontrol` | |
@@ -210,8 +210,14 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 - **Layout:** the container starts with `--single-node`, which wrote layout version 1 on the first start. NixOS needs no flag:
   the layout is in the metadata.
 - **Region:** `us-east-1`, path-style requests; a request signed for another region is refused.
-- **Name:** `garage.greyrock.io` for the S3 API, through Traefik, and it stays after the move. `s3.greyrock.io` keeps
-  pointing at `s3d` until its last consumer has left, then goes.
+- **Names** (owner, 2026-12-23): `s3.greyrock.io` stays the S3 name for good and ends up answered by Garage;
+  `garage.greyrock.io` becomes garage-ui at the move to NixOS. Until then `garage.greyrock.io` is Garage's S3 API, used only
+  to copy and check, and no consumer is configured with it.
+- **Switching one bucket** (on TrueNAS, so in Traefik; on NixOS Caddy sends all of `s3.greyrock.io` to Garage): Traefik sends the bucket's path on `s3.greyrock.io` to Garage while every other path still goes to
+  `s3d`, so a consumer keeps its endpoint and changes only its key. In home-ops: a second router on the `garage` container (`docker/nas/04-garage`),
+  rule ``Host(`s3.greyrock.io`) && (Path(`/<b>`) || PathPrefix(`/<b>/`))`` with one path pair per moved bucket, priority above
+  the `1000` of `truenas-s3`. It works because every consumer uses path-style requests (Traefik routes only the exact name) and
+  Garage accepts any `Host` header for them. Not tried yet; the first bucket proves it.
 - **Keys:** one per consumer, each at its own new OpenBao path, recorded as the owner's rules say. `offsite-sync`
   shares CloudNativePG's key today (`kv/cluster/truenas-s3-cnpg`); on Garage it gets its own, read-only.
   Fields `access_key_id` and `secret_access_key`. Issuer of all: Garage on `nas`, revoked with
@@ -225,7 +231,7 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   | `restic-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` | restic on `todds-desktop` | read, write on `restic-todds-desktop` |
   | `restic-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` | restic on `todds-workstation` | read, write on `restic-todds-workstation` |
 
-- **garage-ui** is not needed for the move and comes later. It needs Garage 2.1.0 or later (its README). Login through
+- **garage-ui** is not needed for the move and comes later, at `garage.greyrock.io`. It needs Garage 2.1.0 or later (its README). Login through
   Pocket ID (OIDC), not the Garage admin token. Give it its own S3 key (`s3_access_key` / `s3_secret_key`): without one
   it reads key secrets through the admin API, and an admin token allowed to do that can read every key's secret
   (README). Its repository has a `flake.nix` and a `nix/` directory; whether they provide a package is not checked yet.
@@ -251,24 +257,27 @@ Free space (`zfs list`, 2026-12-23): `tank` 171T, `drone` 1.96T, so a second cop
 
 Both services run, so the data moves over S3 with rclone, from `s3d` to Garage. One bucket at a time, the least
 critical first: `claude-sync`, `niks3-cache`, `restic-todds-workstation`, `restic-todds-desktop`, `cnpg`, `kopiur`.
-For each:
+For each, with the rclone remotes `s3d` = `http://10.1.20.12:9000` (`s3d` itself, whatever Traefik routes) and `garage` =
+`https://garage.greyrock.io`:
 
 1. Check that the Garage bucket is empty (`rclone lsf garage:<b>` prints nothing) and that the consumer's key has no
    permission on it yet: only the key rclone copies with can write there until step 4. Then copy while the consumer
    keeps running: `rclone copy s3d:<b> garage:<b>`.
-2. Stop the consumer's writes. For `cnpg` and `kopiur`, first suspend the R2 mirror as well (home-ops
+2. Stop the consumer; it stays stopped until it has its new key in step 4. For `cnpg` and `kopiur`, first suspend the R2 mirror as well (home-ops
    `docs/backups/restore-from-r2.md` has the commands): `offsite-sync` runs `rclone sync`, which deletes from R2
    what its source does not have, so it must never read a partly filled bucket.
 3. Final pass, only while the consumer has never written to Garage: `rclone sync --dry-run s3d:<b> garage:<b>` first,
    whose deletions may only be objects the consumer deleted from `s3d` since step 1, then the same without `--dry-run`,
    then `rclone check s3d:<b> garage:<b>`: 0 differences. Once the consumer has written to Garage, `s3d` is the older
    copy and this direction is never synced again.
-4. Give the consumer's new key access to the bucket (on the NAS, `sudo docker exec garage /garage bucket allow --read --write
-   --key <name> <b>`, only `--read` for `offsite-sync-cnpg`), point the consumer at `garage.greyrock.io`, start it, and check that it reads and writes: a
+4. With the consumer still stopped (its old key is refused by Garage): give its new key access to the bucket (on the NAS, `sudo docker exec garage /garage bucket allow --read --write
+   --key <name> <b>`, only `--read` for `offsite-sync-cnpg`), switch the bucket's path on
+   `s3.greyrock.io` to Garage ("Switching one bucket"), give the consumer its new key, only then start it, and check that it reads and writes: a
    claude-sync pull and push; a Nix substitute from niks3 and an upload from CI; a restic backup and `restic check` from
    the desktop; a CloudNativePG backup, WAL archiving and `offsite-sync`; a kopiur snapshot, a restore and the
    replication to R2.
-5. If it fails, stop the consumer again and bring what it wrote back before pointing it at `s3.greyrock.io`:
+5. If it fails, stop the consumer again and bring what it wrote back before removing the bucket's path from
+   Garage's router and giving it the old key again:
    `rclone copy garage:<b> s3d:<b>`, then `rclone check --one-way garage:<b> s3d:<b>`: 0 differences. Without that the old
    bucket lacks everything since step 3 (WAL and backups, snapshots, objects niks3's database already lists). `copy`, not
    `sync`, so nothing is deleted from the only other copy: objects the consumer deleted on Garage since then are back in
@@ -277,7 +286,7 @@ For each:
    bucket at step 1. The R2 mirror resumes only when its source is the bucket the consumer writes to and is complete.
 
 When the last consumer has moved: the old S3 keys are revoked by the owner in the TrueNAS UI and their OpenBao paths
-soft-deleted, and the `s3.greyrock.io` route goes. `drone/s3` and `tank/s3` stay until the owner destroys them.
+soft-deleted, and all of `s3.greyrock.io` goes to Garage: one router without paths, and `truenas-s3` leaves `02-traefik`. `drone/s3` and `tank/s3` stay until the owner destroys them.
 
 How `s3d` stores objects, in case they are ever needed without it: bucket `<b>`'s objects are plain files under
 `/mnt/<pool>/s3/<b>/s3data/`, keyed by their path (`dataset` and `path` per bucket in `/etc/truenas_s3/buckets.conf`;
@@ -333,21 +342,22 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - [ ] `restic-todds-desktop`
   - [ ] `cnpg`, with `offsite-sync`
   - [ ] `kopiur`, with its replication to R2
-  - [ ] Cleaned up: the old S3 keys and their OpenBao paths, the `s3.greyrock.io` route, home-ops' docs.
+  - [ ] Cleaned up: the old S3 keys and their OpenBao paths, `s3.greyrock.io` answered by Garage alone, home-ops' docs.
 - [ ] ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release.
 - [x] S3 service chosen: Garage with garage-ui; MinIO ruled out (owner, 2026-12-21). It replaces `s3d` on TrueNAS,
   before NixOS (owner, 2026-12-23).
-- [ ] garage-ui packaged (its flake, `pkgs/` or a container) with Pocket ID login and its own S3 key.
+- [ ] garage-ui packaged (its flake, `pkgs/` or a container) with Pocket ID login and its own S3 key, at
+  `garage.greyrock.io` once NixOS runs; the S3 API is then only `s3.greyrock.io`.
 - [ ] zot packaged or containerised.
 - [ ] Host configuration in this flake, evaluated and built in CI.
 - [ ] OpenBao Raft snapshot taken and verified before the install.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,
-  registry, Traefik and BGP checked.
+  registry, Caddy and BGP checked.
 - [x] `s3d`'s on-disk layout read: plain object files under `/mnt/<pool>/s3/<b>/s3data/`, one dataset
   per bucket, six buckets on `drone` and `tank` (`ls`, `find` and `/etc/truenas_s3/buckets.conf` on the NAS, 2026-12-21).
 - [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.
 - [ ] Cleaned up in the same session ([servers](README.md#how-this-work-runs), [Cleanup checklist](README.md#cleanup-checklist-every-host)):
   `dexd-nas` and `kv/hosts/nas/technitium-dexd`, and every other secret only the TrueNAS
   apps or Docker stacks read; Cloudflare tokens revoked by the owner. Found 2026-12-22 under `kv/hosts/nas/`, each kept
-  only if the NixOS host reads it: `cloudflare-r2-openbao-backups` (R2 token), `cloudflare-traefik` (Cloudflare token),
+  only if the NixOS host reads it: `cloudflare-r2-openbao-backups` (R2 token), `cloudflare-traefik` (Cloudflare token; goes with Traefik, Caddy gets its own),
   `google-trust-services-eab`, `openbao-backups-age`, `zot`; `kv/ansible/nas/doco-cd` (goes).

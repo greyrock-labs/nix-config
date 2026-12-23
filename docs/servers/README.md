@@ -62,6 +62,8 @@ the pair (Technitium's settings, Kea, the NetBox syncs, blocking, backups, the u
 | 2026-12-22 | Caddy, not Traefik, serves the resolvers' console and Gatus | Owner's preference. Caddy has no DNS providers built in: `pkgs/caddy-cloudflare` is nixpkgs' Caddy with `caddy-dns/cloudflare` (`caddy.withPlugins`), for the Google Trust Services certificate's DNS challenge. Caddy cannot read Traefik's `acme.json`, so it registers its own ACME account with a new EAB key |
 | 2026-12-22 | Caddy replaces Traefik on dns-01 and dns-02 too | Owner's decision at dns-02's install (step 19), after the resolvers (above). dns-02 was installed with Traefik and the carried-over `acme.json`; Caddy cannot read that file, so each dns host gets its own Cloudflare token and a new EAB key, as the resolvers did (step 20) |
 | 2026-12-22 | tailscale-exit-01 gets no AppRole while it has no secret | It has none today (no `external_secrets` in home-ops `docker/tailscale-exit-01/.doco-cd.yaml`, so no `host-` policy); its Tailscale identity is carried over as state. home-ops makes AppRoles only for hosts with secrets |
+| 2026-12-23 | `s3.greyrock.io` stays and is answered by Garage in the end; `garage.greyrock.io` becomes garage-ui at the NAS's move to NixOS | Owner |
+| 2026-12-23 | Caddy, not Traefik, on the NAS under NixOS; Traefik stays only while TrueNAS does | Owner |
 
 ## What runs where, and its NixOS replacement
 
@@ -2359,9 +2361,9 @@ One step per session, to keep each session small:
 ## Next step
 
 **Step 35: the first consumer moves to Garage, `claude-sync`** on both desktops, the first open bucket in
-[nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says: copy the bucket from `s3.greyrock.io` with rclone,
-stop claude-sync on both desktops, make the final pass and `rclone check`, give both new keys access, point both desktops at
-`garage.greyrock.io` with their new OpenBao paths, and check a pull and a push on each. Its old S3 keys and their
+[nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says: copy the bucket with rclone, stop claude-sync on
+both desktops, make the final pass and `rclone check`, give both new keys access, send the bucket's path on `s3.greyrock.io` to
+Garage in Traefik, give both desktops their new keys (the endpoint does not change), and check a pull and a push on each. Its old S3 keys and their
 OpenBao paths stay until the last consumer has moved (the clean-up item there). Only this bucket moves. Two read-only checks go
 with it: Garage's first automatic metadata snapshot exists, and `tank`'s scrub finished without errors, which ticks the
 scrub item. The other buckets follow in the order given there, before anything about the NixOS install; every step after that is
