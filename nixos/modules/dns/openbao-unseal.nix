@@ -8,7 +8,7 @@ let
   filesDir = "/var/lib/openbao-unseal";
   credentials = "/run/credentials/openbao.service";
   # The NAS's VLAN 20 address: the only client of the API (its seal "transit" connects by address).
-  nasAddress = "10.1.20.12";
+  nasAddress = (import ../../addresses.nix).nas;
   apiPort = 8200;
   metricsPort = 9201;
 in

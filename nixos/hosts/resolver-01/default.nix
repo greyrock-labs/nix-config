@@ -1,4 +1,7 @@
 { ... }:
+let
+  addresses = import ../../addresses.nix;
+in
 {
   # Upstream DNS resolver for home on a RackNerd VPS in New York, the same role as resolver-02 with this host's
   # values. It replaces the Fedora IoT host home-ops ran with ansible/dns-upstream and docker/resolver-01 (removed in
@@ -15,7 +18,7 @@
     # for DNS (the module's default). No global IPv6 address today; router advertisements are accepted as on Fedora.
     network.static = {
       macAddress = "00:16:3c:d7:2b:b4";
-      address = "192.210.150.84/25";
+      address = "${addresses.resolver-01}/25";
       gateway = "192.210.150.1";
     };
 

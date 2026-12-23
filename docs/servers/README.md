@@ -101,6 +101,8 @@ Fedora greenboot health check are host configuration, written as modules.
 ### Layout
 
 - `nixos/hosts/<host>/`: hardware, disks (disko), addresses, and the list of enabled features.
+- `nixos/addresses.nix`: the addresses more than one host or module needs (the dns pair, the resolvers, the cluster nodes, the NAS,
+  the gateways, NTP), written once.
 - `nixos/modules/`: one module per service or feature, switched on by host traits. dns-01/02 and
   resolver-01/02 share their modules and differ only in values.
 - `pkgs/`: dexd-technitium, Caddy with layer4, Caddy with the Cloudflare DNS provider, netboot.xyz's `netboot.xyz-snponly.efi`

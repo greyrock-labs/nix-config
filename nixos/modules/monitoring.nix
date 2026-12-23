@@ -1,5 +1,6 @@
 { config, lib, ... }:
 let
+  addresses = import ../addresses.nix;
   cfg = config.mySystem.monitoring;
 in
 {
@@ -9,12 +10,12 @@ in
   options.mySystem.monitoring = {
     scrapers = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      # kerfuffle, k8s-02, k8s-03
       default = [
-        "10.1.20.10"
-        "10.1.20.31"
-        "10.1.20.33"
+        addresses.kerfuffle
+        addresses.k8s-02
+        addresses.k8s-03
       ];
+      defaultText = lib.literalMD "the cluster nodes in `nixos/addresses.nix`";
       description = "Addresses the cluster Prometheus scrapes from.";
     };
     interface = lib.mkOption {

@@ -5,6 +5,7 @@
   ...
 }:
 let
+  addresses = import ../addresses.nix;
   address = config.mySystem.wgHome.address;
   secrets = config.mySystem.openbaoAgent.secrets;
   # The cluster's keys in OpenBao name each host with underscores (public_edge_home_heartbeat_token).
@@ -13,7 +14,7 @@ let
 
   # envoy-external's address at home. Its proxy listeners (8443, 8080, 8022) require PROXY v2 and accept it only from
   # this host's tunnel address (home-ops docs/network/public-edge.md, "Cluster").
-  envoyExternal = "10.1.25.41";
+  inherit (addresses) envoyExternal;
   # Names Caddy answers itself instead of passing them home.
   localHosts = [ "status-${config.networking.hostName}.greyrock.io" ];
   tunnelPeers = config.networking.wireguard.interfaces.wg-home.peers;
@@ -39,7 +40,7 @@ in
     # NAS OpenBao and envoy-internal, which wg-home.nix adds).
     mySystem.wgHome.allowedIPs = [
       "${envoyExternal}/32"
-      "10.1.20.10/32"
+      "${addresses.kerfuffle}/32"
     ];
 
     # The Fedora tunnel has `Table = off` and a unit that adds one route per destination with the tunnel address as
@@ -53,7 +54,7 @@ in
     }) (lib.unique (lib.concatMap (p: p.allowedIPs) tunnelPeers));
 
     mySystem.monitoring = {
-      scrapers = [ "10.1.20.10" ];
+      scrapers = [ addresses.kerfuffle ];
       interface = "wg-home";
     };
 
@@ -254,8 +255,7 @@ in
               }
             ])
             {
-              resolver-01 = "192.210.150.84";
-              resolver-02 = "64.188.8.13";
+              inherit (addresses) resolver-01 resolver-02;
             }
         );
         # The cluster's Watchdog pushes about every 4 minutes to https://status-public-edge.greyrock.io.

@@ -5,6 +5,7 @@
   ...
 }:
 let
+  addresses = import ../addresses.nix;
   cfg = config.mySystem.wgHome;
 in
 {
@@ -59,16 +60,16 @@ in
       "${cfg.routerAddress}/32"
       # The NAS OpenBao (bao.greyrock.io): the OpenBao agent logs in with the host's AppRole, which is bound to the
       # tunnel address (docs/servers/README.md, "Secrets").
-      "10.1.25.21/32"
+      "${addresses.nasServices}/32"
       # envoy-internal, which serves the binary cache niks3.greyrock.io (docs/servers/README.md, "Builds and the binary
       # cache"; office-gw rule `… to niks3 on envoy-internal`).
-      "10.1.25.42/32"
+      "${addresses.envoyInternal}/32"
     ];
 
     # Both names are only in the internal zone, and a VPS resolves through Quad9.
     networking.hosts = {
-      "10.1.25.21" = [ "bao.greyrock.io" ];
-      "10.1.25.42" = [ "niks3.greyrock.io" ];
+      ${addresses.nasServices} = [ "bao.greyrock.io" ];
+      ${addresses.envoyInternal} = [ "niks3.greyrock.io" ];
     };
 
     # systemd-networkd sets the interface up (networking.wireguard.useNetworkd follows networking.useNetworkd, which

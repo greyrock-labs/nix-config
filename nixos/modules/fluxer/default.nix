@@ -5,6 +5,7 @@
   ...
 }:
 let
+  addresses = import ../../addresses.nix;
   cfg = config.mySystem.fluxer;
   secrets = config.mySystem.openbaoAgent.secrets;
   dataDir = "/var/lib/fluxer";
@@ -107,9 +108,9 @@ in
 
     # Through the tunnel: kerfuffle, whose Prometheus scrapes the exporters (beside office-gw, the NAS OpenBao and
     # envoy-internal, which wg-home.nix adds). Nothing public goes home: Fluxer answers on this host.
-    mySystem.wgHome.allowedIPs = [ "10.1.20.10/32" ];
+    mySystem.wgHome.allowedIPs = [ "${addresses.kerfuffle}/32" ];
     mySystem.monitoring = {
-      scrapers = [ "10.1.20.10" ];
+      scrapers = [ addresses.kerfuffle ];
       interface = "wg-home";
     };
 

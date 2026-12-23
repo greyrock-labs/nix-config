@@ -5,6 +5,7 @@
   ...
 }:
 let
+  addresses = import ../addresses.nix;
   cfg = config.mySystem.resolver;
   host = config.networking.hostName;
   # The cluster's keys in OpenBao name each host with underscores (resolver_02_home_heartbeat_token).
@@ -48,9 +49,9 @@ in
       type = lib.types.listOf lib.types.str;
       # dns-01, dns-02 and kerfuffle (the blackbox probes; pods leave as the node's address).
       default = [
-        "10.1.20.23"
-        "10.1.20.25"
-        "10.1.20.10"
+        addresses.dns-01.address
+        addresses.dns-02.address
+        addresses.kerfuffle
       ];
       description = "Home addresses that may query the resolver (Technitium's recursion ACL and the firewall).";
     };
@@ -58,9 +59,9 @@ in
       type = lib.types.listOf lib.types.str;
       default = [
         # Internal: browsers reaching the Technitium console and the Gatus page.
-        "10.1.10.0/24"
+        addresses.internalNetwork
         # kerfuffle: Alertmanager's Watchdog heartbeat to Gatus.
-        "10.1.20.10"
+        addresses.kerfuffle
       ];
       description = "Home addresses that may reach Caddy (443) on the tunnel address.";
     };
@@ -80,7 +81,7 @@ in
 
     # Prometheus scrapes over the tunnel from kerfuffle, the only scraper in its allowed IPs.
     mySystem.monitoring = {
-      scrapers = [ "10.1.20.10" ];
+      scrapers = [ addresses.kerfuffle ];
       interface = "wg-home";
     };
 
@@ -245,8 +246,8 @@ in
               alerts = [ { type = "pushover"; } ];
             })
             {
-              dns-01 = "10.1.20.23";
-              dns-02 = "10.1.20.25";
+              dns-01 = addresses.dns-01.address;
+              dns-02 = addresses.dns-02.address;
             };
         # The cluster's Watchdog pushes about every 4 minutes, so this fails when the tunnel, home's internet, the
         # cluster or Alertmanager stops.

@@ -1,4 +1,9 @@
 { ... }:
+let
+  addresses = import ../../addresses.nix;
+  self = addresses.dns-01;
+  peer = addresses.dns-02;
+in
 {
   # The first DNS and DHCP server on the Servers VLAN (20): Technitium cluster primary and Kea hot-standby primary,
   # replacing the Fedora IoT host that home-ops ran (ansible/dns, inventory host dns-01; docker/dns-01; removed in #1880).
@@ -19,28 +24,23 @@
     # IPv6 from router advertisements, as before.
     network.static = {
       macAddress = "48:21:0b:5a:4f:a7";
-      address = "10.1.20.23/24";
-      extraAddresses = [ "10.1.20.29/24" ];
+      address = "${self.address}/24";
+      extraAddresses = [ "${self.kea}/24" ];
       gateway = "10.1.20.1";
       dns = [
-        "10.1.20.23"
-        "10.1.20.25"
+        addresses.dns-01.address
+        addresses.dns-02.address
       ];
-      ntp = [
-        "10.1.20.16"
-        "10.1.20.17"
-        "10.1.20.18"
-        "10.1.20.19"
-      ];
+      inherit (addresses) ntp;
     };
 
     dns = {
       interface = "enp85s0";
-      address = "10.1.20.23";
-      keaAddress = "10.1.20.29";
+      inherit (self) address;
+      keaAddress = self.kea;
       peer = {
-        address = "10.1.20.25";
-        keaAddress = "10.1.20.30";
+        inherit (peer) address;
+        keaAddress = peer.kea;
       };
     };
 
