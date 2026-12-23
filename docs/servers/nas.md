@@ -15,18 +15,18 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
 - **Hardware:** Supermicro SC846, 24 front bays. `10.1.20.12`, VLAN 20.
 - **Pools:**
   - `tank`: 2x 12-wide raidz2, all 24 front bays. Media and documents; NFS to the cluster.
-  - `drone`: 4x Intel SSD raidz1 on an internal enclosure. Holds most S3 buckets (`/mnt/drone/s3/`).
+  - `drone`: 4x Intel SSD raidz1 on an internal enclosure. Holds Garage's metadata (`/mnt/drone/garage/meta`).
   - `boot-pool`: one NVMe, TrueNAS's own. Replaced by the NixOS install.
 - **NFS** to the cluster: `/mnt/tank/media` (ten mounts) and `/mnt/tank/apps/paperless`, server
   `nas.internal.greyrock.io`.
 - **S3** (`s3.greyrock.io`): Garage, in Docker behind Traefik. TrueNAS's built-in S3 service (unit `truenas_s3`, binary `s3d`,
-  `10.1.20.12:9000`) still runs, without a key or a route. Buckets and users:
-  - `kopiur`: cluster app backups (kopiur), mirrored to R2. On Garage since 2026-12-23; `s3d` keeps the old copy.
-  - `cnpg`: CloudNativePG backups, mirrored to R2 by `offsite-sync`. On Garage since 2026-12-23; `s3d` keeps the old copy.
-  - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable. On Garage since 2026-12-23; `s3d` keeps the old copy.
-  - `claude-sync`: the desktops' Claude settings sync. On Garage since 2026-12-23; `s3d` keeps the old copy.
+  `10.1.20.12:9000`) still runs, without a bucket, a key or a route. Buckets and users:
+  - `kopiur`: cluster app backups (kopiur), mirrored to R2. On Garage since 2026-12-23.
+  - `cnpg`: CloudNativePG backups, mirrored to R2 by `offsite-sync`. On Garage since 2026-12-23.
+  - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable. On Garage since 2026-12-23.
+  - `claude-sync`: the desktops' Claude settings sync. On Garage since 2026-12-23.
   - `restic-todds-desktop`, `restic-todds-workstation`: each desktop's `/home` backup
-    ([backup](../backup.md)). On Garage since 2026-12-23; `s3d` keeps the old copies on `tank` (`/mnt/tank/s3/`).
+    ([backup](../backup.md)). On Garage since 2026-12-23.
 - **doco-cd stacks** (`docker/nas/`):
   - `00-frr`: BGP announcement of `10.1.25.21/32` (Traefik's address) to `office-gw` and `office-crs309`.
   - `01-dexd`: Docker labels to Technitium records.
@@ -57,8 +57,8 @@ import and sets none.
 |---|---|---|---|
 | `tank/media` | 61.2T | `recordsize=1M` | stays, NFS export |
 | `tank/apps` | 152G | | stays: `paperless` (NFS export), `zot`, `openbao`, `coolercontrol`, `node-exporter`, each a directory |
-| `tank/s3/*` | 187G | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | goes once Garage has the buckets |
-| `drone/s3/*` | 73.5G | the same as `tank/s3/*` | goes once Garage has the buckets |
+| `tank/s3/*` | 187G (destroyed 2026-12-23) | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | gone |
+| `drone/s3/*` | 73.5G (destroyed 2026-12-23) | the same as `tank/s3/*` | gone |
 | `drone/garage/meta`, `tank/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data |
 | `tank/iso` | 2.18G | | not referenced by home-ops; the owner decides |
 | `tank/homedirs` | 393K | | effectively empty; the owner decides |
@@ -94,7 +94,7 @@ nodes, which TrueNAS does not do today.
 |---|---|---|---|
 | `media` | 2000:2000 | the media export | stays, same ids |
 | `k8s` | 1000:100 (`users`) | the paperless export; a group `k8s` (1000) exists and has no member | stays, same ids; 1000 must not go to the `todd` user |
-| `kopiur`, `cnpg`, `claude-sync`, `niks3-cache`, `restic-todds-desktop`, `restic-todds-workstation` | 3002, 3003, 3009, 3000, 3004, 3005 (gid the same) | owner of the S3 bucket of the same name | go with the buckets |
+| `kopiur`, `cnpg`, `claude-sync`, `niks3-cache`, `restic-todds-desktop`, `restic-todds-workstation` | 3002, 3003, 3009, 3000, 3004, 3005 (gid the same) | nothing any more: each owned the S3 bucket of the same name | go at the install |
 | `kanidm` | 3001:3001 | nothing: it has no bucket and no key any more | goes |
 | `truenas_admin` | 950:950 | administration, passwordless sudo | goes |
 
@@ -121,11 +121,10 @@ before the install.
 
 ### S3
 
-TrueNAS listens on `10.1.20.12:9000` without TLS and has no region set. Six buckets, all enabled, each owned by the user of the same
+As inventoried, before the move to Garage: TrueNAS listens on `10.1.20.12:9000` without TLS and has no region set. Six buckets, all enabled, each owned by the user of the same
 name; **no grants or policies**, no versioning, no object lock, no audit. Buckets created over S3 would go to `drone/s3`,
 but no key could create any. It had seven access keys, one per bucket and two for `claude-sync`; all were deleted on 2026-12-23
-("Status", "Cleaned up"), so nobody can read or write there over S3. The old copies are still on the disks as plain files, readable by root
-("Moving the buckets", last paragraph). The consumers' keys are Garage's ("Garage's setup").
+("Status", "Cleaned up"), and the owner deleted the buckets and their datasets the same day. The consumers' keys are Garage's ("Garage's setup").
 
 On Garage: each key gets read and write on its own bucket and nothing else. Only `niks3` is also the owner of its bucket, because Garage lets
 nobody else read or set lifecycle rules ("Garage's setup").
@@ -275,7 +274,7 @@ Sizes read on the NAS on 2026-12-23; one dataset per bucket:
 | `restic-todds-desktop` | `tank/s3/restic-todds-desktop` | 165G |
 | `restic-todds-workstation` | `tank/s3/restic-todds-workstation` | 21.9G |
 
-Free space (`zfs list`, 2026-12-23): `tank` 171T, `drone` 1.96T, so a second copy of all 260G fits.
+Before the move, the free space (`zfs list`, 2026-12-23): `tank` 171T, `drone` 1.96T, so a second copy of all 260G fits.
 
 Both services run, so the data moves over S3 with rclone, from `s3d` to Garage. One bucket at a time, the least
 critical first: `claude-sync`, `niks3-cache`, `restic-todds-workstation`, `restic-todds-desktop`, `cnpg`, `kopiur`.
@@ -323,12 +322,8 @@ with it paused.
    cannot be read, those writes are lost: tell the owner before going back. A new attempt starts with an emptied Garage
    bucket at step 1. The R2 mirror resumes only when its source is the bucket the consumer writes to and is complete.
 
-All six have moved, the old keys are deleted and `s3.greyrock.io` is Garage's alone ("Status"). A way back to `s3d` (step 5) now also needs new keys and
-its route in Traefik again. `drone/s3` and `tank/s3` stay until the owner destroys them.
-
-How `s3d` stores objects, in case they are ever needed without it: bucket `<b>`'s objects are plain files under
-`/mnt/<pool>/s3/<b>/s3data/`, keyed by their path (`dataset` and `path` per bucket in `/etc/truenas_s3/buckets.conf`;
-`s3d`'s own state is in the hidden `.truenas_s3/` beside it).
+All six have moved, and the old keys, buckets and datasets are gone ("Status"), so there is no way back to `s3d` (step 5): what is on Garage is the only
+copy on the NAS. `kopiur` and `cnpg` are also in R2; the two restic buckets have no other copy ([backup](../backup.md)).
 
 ## Risks and order
 
@@ -488,6 +483,9 @@ A box is ticked only when it was verified; the line says how. Each open item is 
       Garage's error too, the record is `10.1.25.21` and the certificate is the same one (Traefik ends TLS);
     - afterwards OpenBao, zot, CoolerControl and niks3 answer, `ClusterRepository/nas` is `Ready`, new snapshots succeed and WAL archiving is `True` in every cluster;
     - home-ops' docs name Garage. The users in the table under "Users and groups" stay until the install.
+- [x] The old buckets and the datasets `drone/s3` and `tank/s3` deleted by the owner, 2026-12-23, after a check that they held only the six buckets and had no snapshot, clone,
+  share, task or Docker mount. Afterwards `zfs list` finds neither, `sharing.s3.query` is empty, `drone/garage/meta` and `tank/garage/data` are there and Garage is healthy without a restart.
+  `s3d` itself still runs with nothing to serve (`service.query`: `RUNNING`, enabled); it goes with TrueNAS.
 - [ ] ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release.
 - [x] S3 service chosen: Garage with garage-ui; MinIO ruled out (owner, 2026-12-21). It replaces `s3d` on TrueNAS,
   before NixOS (owner, 2026-12-23).
