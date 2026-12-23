@@ -228,6 +228,7 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   |---|---|---|---|
   | `claude-sync-todds-desktop` | `kv/workstation/garage-s3-claude-sync-todds-desktop` | claude-sync on `todds-desktop` | read, write on `claude-sync` |
   | `claude-sync-todds-workstation` | `kv/workstation/garage-s3-claude-sync-todds-workstation` | claude-sync on `todds-workstation` | read, write on `claude-sync` |
+  | `restic-andys-desktop` | `kv/workstation/garage-s3-restic-andys-desktop` | restic on `andys-desktop` | read, write on `restic-andys-desktop` (made on Garage, nothing to move) |
   | `restic-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` | restic on `todds-desktop` | read, write on `restic-todds-desktop` |
   | `restic-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` | restic on `todds-workstation` | read, write on `restic-todds-workstation` |
 

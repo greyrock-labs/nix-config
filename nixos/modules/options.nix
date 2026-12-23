@@ -5,7 +5,15 @@
     user.name = lib.mkOption {
       type = lib.types.str;
       default = "todd";
-      description = "The primary user of the machine.";
+      description = "The primary user of the machine: on a desktop, the person who sits at it.";
+    };
+    admin.name = lib.mkOption {
+      type = lib.types.str;
+      default = "todd";
+      description = ''
+        Who administers the machine. The SSH keys log in as this account; on a machine whose primary user is someone else
+        it is a second account, without a home configuration.
+      '';
     };
 
     # What differs between machines. Modules test a trait, never the hostname.
@@ -21,7 +29,7 @@
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
       comin = lib.mkEnableOption "comin: pulling main of the repository and switching to it (never reboots)";
       openbaoAgent = lib.mkEnableOption "the OpenBao agent: rendering this host's secrets with its own AppRole";
-      sshServer = lib.mkEnableOption "key-only SSH logins for the primary user";
+      sshServer = lib.mkEnableOption "key-only SSH logins for the administrator";
       wakeOnLan = lib.mkEnableOption "waking from a magic packet on the wired network";
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";
       firefoxAutostart = lib.mkEnableOption "starting Firefox at login";

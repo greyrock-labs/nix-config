@@ -1,16 +1,12 @@
 { ... }:
 {
   imports = [
-    ./shell.nix
-    ./private.nix
+    ./apps.nix
     ./desktop.nix
-    ./vscode.nix
-    ./plasma.nix
     ./ffxiv.nix
-    ./packages.nix
   ];
 
-  # The user environment shared by every machine. The dotfiles are ported here module by module;
-  # see docs/migration/README.md for the parity check.
+  # What every desktop user has. nixos/modules/home.nix imports users/<name>.nix, named after `mySystem.user.name`, which
+  # imports this and adds what is that person's own; the machine's traits decide the rest (docs/migration/home.md).
   home.stateVersion = "26.11";
 }

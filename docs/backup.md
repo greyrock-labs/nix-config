@@ -28,6 +28,7 @@ the bucket's URL are not recorded here.
 
 | Machine | Bucket | Repository URL and password | S3 key |
 | --- | --- | --- | --- |
+| andys-desktop (not installed yet) | `restic-andys-desktop` | `kv/workstation/backup-andys-desktop` | `kv/workstation/garage-s3-restic-andys-desktop` |
 | todds-desktop | `restic-todds-desktop` | `kv/workstation/backup-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` |
 | todds-workstation | `restic-todds-workstation` | `kv/workstation/backup-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` |
 

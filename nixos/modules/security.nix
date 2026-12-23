@@ -12,10 +12,10 @@ in
   options.mySystem.security.sshAgentAuth = {
     enable = lib.mkOption {
       type = lib.types.bool;
-      default = cfg.traits.onePassword;
-      defaultText = lib.literalExpression "config.mySystem.traits.onePassword";
+      default = cfg.traits.onePassword && cfg.user.name == cfg.admin.name;
+      defaultText = lib.literalMD "on where 1Password is and the primary user is the administrator";
       description = ''
-        Approve sudo through the SSH agent, which is the 1Password agent, so it is on wherever 1Password is. The keys
+        Approve sudo through the SSH agent, which is the 1Password agent, so it is on wherever 1Password is and the administrator uses it. The keys
         are read from the root-owned file /etc/ssh/agent-auth-keys. Leave `authorizedKeys` empty and install that
         file once by hand (docs/migration/install.md) to keep the public key out of this repository.
       '';
@@ -31,7 +31,7 @@ in
   };
 
   config = lib.mkMerge [
-    # Passwordless sudo on the desktops for wheel, whose only member is the primary user (servers: server.nix). sudo
+    # Passwordless sudo on the desktops for wheel: the primary user and the administrator (servers: server.nix). sudo
     # then skips PAM authentication, so the agent and fingerprint rules for sudo below only matter with this off.
     (lib.mkIf cfg.traits.desktop {
       security.sudo.wheelNeedsPassword = false;

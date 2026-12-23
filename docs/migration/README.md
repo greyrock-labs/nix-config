@@ -136,6 +136,18 @@ A box is ticked only when it was verified; the line says how.
   and hostname are `todds-desktop` (`nixos/hosts/todds-desktop`), the workstation's `todds-workstation`. Checked
   2026-12-21: the desktop's `hostname` is `todds-desktop`, its running system is `nixos-system-todds-desktop-…` and
   its hourly `nixos-upgrade` last ended `Result=success`; the workstation's `hostname` is `todds-workstation`.
+- [ ] Andy's desktop (`nixos/hosts/andys-desktop`, [who has what](home.md#whose-is-what)): the same as todds-desktop with an RTX 4090 instead of
+  the 5090 (owner). The host is declared, evaluated and built in CI (2026-12-23); nothing was read from the machine. Open, at the install:
+  - [ ] the system disk's by-id path in `disko.nix`; other disks and Windows noted in [install](install.md);
+  - [ ] hardware compared with `hardware.nix` (`nixos-generate-config --show-hardware-config`), the fan chip with `it87` and the fingerprint reader:
+    drop the setting or trait for what it does not have;
+  - [ ] Andy's data backed up first ([backup and restore](backup-and-restore.md)); passwords set for `andy`, and for `todd` if he should log in at the desk;
+  - [ ] `/etc/restic/home.env` for `homeBackup`, from its own two OpenBao paths ([backup](../backup.md), step 4); the unit fails until then;
+  - [ ] DHCP reservation and name `andys-desktop.internal.greyrock.io`, and the machine in home-ops' comin scrape configuration;
+  - [ ] Secure Boot keys, then `boot.secureBoot.enable`; then
+    every fan checked in CoolerControl: `nixos/hosts/andys-desktop/coolercontrol` starts as a copy of todds-desktop's, but his fans are on other
+    headers (owner) and the ids of a different graphics card do not match. Find the pump's header first: the copy runs
+    `fan6` on the pump's curve and the other headers on fan curves. Corrected in the UI and copied back.
 - [x] Workstation host added (`nixos/hosts/todds-workstation`, [inventory](inventory.md#the-workstation)): Intel NUC,
   no NVIDIA (`mySystem.hardware.intel`: VA-API driver), traits `fingerprint`, `onePassword`,
   `autoUpgrade` (since replaced by `comin`, [servers](../servers/README.md) step 1), `homeBackup`, `sshServer`, `wakeOnLan`,

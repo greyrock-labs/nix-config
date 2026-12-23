@@ -127,6 +127,7 @@
 
       nixosConfigurations =
         nixpkgs.lib.genAttrs [
+          "andys-desktop"
           "todds-desktop"
           "todds-workstation"
         ] mkDesktop

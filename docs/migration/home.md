@@ -4,6 +4,21 @@ How the dotfiles are ported. The old repository is the chezmoi source (`greyrock
 keeps each file byte for byte under `nixos/home/files/` and deploys it from a module, so the parity check can
 compare contents. Modules: `nixos/home/shell.nix` (shell and terminal tools) and `nixos/home/private.nix` (git, ssh, secrets).
 
+## Whose is what
+
+`nixos/modules/home.nix` imports `nixos/home/users/<name>.nix` for the machine's primary user (`mySystem.user.name`):
+
+| File | Who | What |
+| --- | --- | --- |
+| `default.nix` with `apps.nix`, `desktop.nix`, `ffxiv.nix` | every desktop user | browsers, chat, office, media, the Plasma applications, autostart; FFXIV with its trait |
+| `users/todd.nix` | Todd | adds `packages.nix` (development, operations, power tools, theme), `shell.nix`, `private.nix`, `vscode.nix`, `plasma.nix` and Fluxer at login |
+| `users/andy.nix` | Andy (owner's choice of applications, 2026-12-23) | nothing more: no development tools, no theme, none of Todd's identity or secrets |
+
+What both should have goes in `apps.nix`, anything else in one person's modules. The gaming stack is a trait of the machine, not of the
+person. `nixos/modules/users.nix` gives each person the same uid everywhere (todd 1000, andy 1001). Where the primary user is not
+the administrator (`mySystem.admin.name`, `todd`), `todd` is a second account with sudo and the SSH keys and without a home
+configuration. SSH logins are the administrator's only, and sudo is passwordless for both.
+
 ## Parity check
 
 Done on both machines (results in the [status](README.md#status)); the dotfiles repository is archived, its

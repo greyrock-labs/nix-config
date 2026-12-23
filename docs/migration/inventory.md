@@ -113,7 +113,7 @@ archive. The device and profile identifiers inside them are hashes of this machi
 Machines differ only by traits, set once per host. Today they are lists of hostnames in the
 dotfiles repository; templates and scripts test the trait, never the hostname.
 
-| Trait | Desktop | Workstation | Effect |
+| Trait | Desktop (Todd's, and Andy's to come) | Workstation | Effect |
 | --- | --- | --- | --- |
 | workstation (runs the 1Password app) | yes | yes | 1Password config and agent |
 | gaming | yes | no | game stack (Discord is not part of it: the workstation uses it too) |
@@ -122,7 +122,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | comin | yes | yes | comin pulls `main` and switches to it, never reboots (`nixos/modules/comin.nix`, [dependencies](../dependencies.md#how-changes-reach-a-machine)) |
-| sshServer | yes | yes | key-only SSH logins for the primary user with `nixos/keys/todd.pub` and the agent's `nixos/keys/tank.pub` (`nixos/modules/ssh.nix`) |
+| sshServer | yes | yes | key-only SSH logins for the administrator (`mySystem.admin.name`) with `nixos/keys/todd.pub` and the agent's `nixos/keys/tank.pub` (`nixos/modules/ssh.nix`) |
 | wakeOnLan | yes | yes | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
 | firefoxAutostart | no | yes | Firefox starts at login |

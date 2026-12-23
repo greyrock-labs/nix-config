@@ -10,8 +10,6 @@ let
   onePassword = config.myHome.onePassword;
 in
 {
-  options.myHome.onePassword = lib.mkEnableOption "the 1Password SSH agent socket in the shell environment";
-
   config = {
     # The tools the shell and terminal files below call. Everything else the dotfiles used to start from mise
     # (kubectl-switch, fjo, rcp and the other `github:` and `npm:` tools) stays with mise; see docs/migration/home.md.
