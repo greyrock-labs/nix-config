@@ -48,12 +48,17 @@ jobs:
             exit 0
           fi
 
-          login=$(api "${API}/user" | jq -r .login)
+          # The runner's server URL is the in-cluster address (http://forgejo-http.dev.svc.cluster.local:3000), not
+          # https://git.greyrock.io: keep its scheme and take the author email from the account, not from the host.
+          scheme="${GITHUB_SERVER_URL%%://*}"
+          host="${GITHUB_SERVER_URL#*://}"
+          user=$(api "${API}/user")
+          login=$(jq -r .login <<<"${user}")
           git config user.name "${login}"
-          git config user.email "${login}@noreply.${GITHUB_SERVER_URL#https://}"
+          git config user.email "$(jq -r .email <<<"${user}")"
           git switch -c "${branch}"
           git commit -m "claude-desktop: ${version}" pkgs/claude-desktop/sources.json
-          git push "https://${login}:${FORGEJO_TOKEN_UPDATE}@${GITHUB_SERVER_URL#https://}/${REPO}.git" "${branch}"
+          git push "${scheme}://${login}:${FORGEJO_TOKEN_UPDATE}@${host}/${REPO}.git" "${branch}"
 
           body="Anthropic's apt repository has Claude Desktop ${version}. Opened by .forgejo/workflows/update-claude-desktop.yaml; merges itself when the Flake check has built it.
 
