@@ -8,19 +8,26 @@ this repository.
 
 ## Read first
 
-This repository is a NixOS flake for two personal machines (a desktop and a workstation) with the
-user environment (dotfiles) in home-manager. It is being built to replace an existing CachyOS
-install. Before doing any work read [docs/migration/README.md](docs/migration/README.md): it holds
-the plan, the current status, the decisions taken and the next steps, so that any agent can pick
-the work up where the last one stopped. Seven servers run NixOS from it too (tailscale-exit-01, dns-01, dns-02, resolver-01, resolver-02, public-edge and fluxer), and the NAS is to follow:
-for that work read [docs/servers/README.md](docs/servers/README.md) first. [docs/README.md](docs/README.md) indexes everything else.
+This repository is a NixOS flake for two desktops (todds-desktop and todds-workstation, with the user
+environment (dotfiles) in home-manager) and seven servers (tailscale-exit-01, dns-01, dns-02,
+resolver-01, resolver-02, public-edge and fluxer). comin on every machine polls `main` and switches to
+it, so a merge is a live deployment. The NAS still runs TrueNAS and is to follow. Before doing any
+work read the page for it; each holds the plan, the current status, the decisions taken and how to
+continue, so that any agent can pick the work up where the last one stopped:
+
+- servers, and comin on any machine: [docs/servers/README.md](docs/servers/README.md)
+- the NAS: [docs/servers/nas.md](docs/servers/nas.md), after the servers page
+- the desktops and the dotfiles: [docs/migration/README.md](docs/migration/README.md)
+
+[docs/README.md](docs/README.md) indexes everything else.
 
 ## Project conventions
 
 - The repository is public. Never commit credentials, keys, tokens, resolved secrets or personal
   data. Internal hostnames and private addresses are not secret and may be committed, as in
-  home-ops. Secrets come from the owner's OpenBao; how a machine fetches them is decided in
-  [docs/migration/decisions.md](docs/migration/decisions.md).
+  home-ops. Secrets come from the owner's OpenBao; how a machine fetches them is in
+  [docs/migration/decisions.md](docs/migration/decisions.md) for the desktops and in
+  [docs/servers/README.md](docs/servers/README.md#secrets) for the servers.
 - No stale secrets: when a change leaves a secret with no reader (a stack, service or host removed or replaced), the
   same task cleans it up without being asked: revoke the credential where it was issued (Cloudflare tokens in the
   Cloudflare dashboard by the owner, Technitium API tokens in its sessions), soft-delete the OpenBao path (mandatory), check
@@ -37,7 +44,8 @@ for that work read [docs/servers/README.md](docs/servers/README.md) first. [docs
 - Docs state a version only when it is part of the fact ("fails before 1.1.0"), never to record
   what is deployed or reviewed.
 - Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same
-  PR, including the status checklist in `docs/migration/README.md`. A change to `nixos/`,
+  PR, including the status checklist of the work it belongs to (`docs/servers/README.md`,
+  `docs/servers/nas.md` or `docs/migration/README.md`). A change to `nixos/`,
   `flake.nix` or the `Justfile` with no Markdown is blocked unless a commit message or the PR
   description has `Docs: none - <reason>`. `.forgejo/scripts/docs_check.py` enforces this as a
   Claude Code and Codex hook on push and PR creation (`.claude/settings.json`,
@@ -50,10 +58,12 @@ for that work read [docs/servers/README.md](docs/servers/README.md) first. [docs
 ## Operational safety
 
 - Repository edits do not authorize live changes. Do not run `nixos-rebuild` (`switch`, `boot`,
-  `test`), `nixos-install`, `disko`, partitioning, `mkfs`, `wipefs`, `rsync --delete`, or delete
-  or overwrite a backup, unless the owner explicitly asked for that action.
-- The machines' disks are wiped only after the backup is complete and its checksum is verified on
-  the destination; record that verification in `docs/migration/README.md` first.
+  `test`), `nixos-install`, `nixos-anywhere`, `disko`, partitioning, `mkfs`, `wipefs`,
+  `rsync --delete`, or delete or overwrite a backup, unless the owner explicitly asked for that action.
+- A machine's disk is wiped only after the backup (on a server, the state it carries over) is complete
+  and its checksum is verified on the destination; record that verification first, in
+  `docs/migration/README.md` for a desktop, `docs/servers/README.md` for a server or
+  `docs/servers/nas.md` for the NAS.
 - The owner runs anything that needs `sudo`, the NAS or a disk. Give the exact commands in one
   code block (the owner's shell is fish), with no commentary around them.
 - Local template rendering and evaluation can resolve real credentials: keep resolved output out
@@ -111,9 +121,11 @@ for that work read [docs/servers/README.md](docs/servers/README.md) first. [docs
 
 - Renovate manages this repository (`.renovaterc.json5`, shared preset `greyrock-labs/renovate-config`):
   the flake inputs and `flake.lock` (Nix manager, plus lock file maintenance), the pinned container
-  image in `scripts/flake-check.sh` and the actions in `.forgejo/workflows/`. See
+  image in `scripts/nix-in-container.sh`, the versions in `pkgs/` under a `# renovate:`
+  comment, Fluxer's image in `nixos/modules/fluxer/default.nix` and the actions in `.forgejo/workflows/`. See
   [docs/dependencies.md](docs/dependencies.md).
-- Flake input and lock file updates never automerge and arrive as one grouped pull request. Agents do
+- Flake input and lock file updates never automerge and arrive as one grouped pull request; the
+  exception is Claude Code, which has its own and automerges. Fluxer's image never automerges. Agents do
   not merge, relabel or push to an open Renovate PR unless the owner says so for that PR.
 - Never name a branch `renovate-*`: the docs check and its hook treat that prefix as a Renovate branch and skip it.
 - Write things Renovate can maintain: pin a container image or action with its tag and digest in a file

@@ -2357,11 +2357,11 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 32: this repository's own docs describe servers as well as desktops.** The last item under
-[After](#after) that does not wait for the NAS: `README.md`, `AGENTS.md` and `docs/README.md` still introduce the
-repository as a flake for two personal machines. Say what it is now (two desktops and seven servers, all deployed by
-comin), fix what that makes stale in them, and tick the item. Nothing changes on any machine. What is left after it is the
-NAS, which has its own page and checklist ([nas](nas.md)); set "Next step" to its first open item, the TrueNAS inventory.
+**Step 33: the TrueNAS inventory**, the first open item in [nas](nas.md#status): datasets and properties, NFS exports
+and their options, users, groups and UIDs, snapshot, replication, scrub and SMART tasks, S3 buckets, users and policies,
+alerts. Read only; nothing changes on the NAS. The owner runs the commands there (`AGENTS.md`): give them as one fish
+block that leaves out every credential (S3 secret keys, password hashes, alert service tokens), and write what the output
+says into [nas](nas.md), which tells what is already known. Every step after it is the first open item there.
 
 ## Status
 
@@ -3155,4 +3155,12 @@ state restored; every service checked (answers, scraped, its Gatus check green);
   ([nas](nas.md)), no doco-cd host is left. 2026-12-23: the seven hosts' `docker/` and `ansible/` directories are gone.
   home-ops still has `ansible/requirements.yaml` (its `ansible.posix` and `community.general` were used only by fluxer's
   playbook), `ansible/tank.pub` and `ansible/todd.pub` (named only by docs); they go or move with the NAS's playbook.
-- [ ] This repository's README, `AGENTS.md` and `docs/README.md` describe servers as well as desktops.
+- [x] This repository's README, `AGENTS.md` and `docs/README.md` describe servers as well as desktops (step 32). Checked
+  2026-12-23 against the flake: `scripts/nix-in-container.sh eval --json path:/src#nixosConfigurations --apply …`, printing
+  each host's traits, `services.comin`, `system.autoUpgrade.enable` and home-manager users, lists nine hosts:
+  `todds-desktop` and `todds-workstation` with trait `desktop`, `homeBackup` and home-manager for `todd`; the seven servers
+  with trait `server` and no home-manager user; on all nine comin is enabled with this repository as its remote and
+  `autoUpgrade` is off (`path:/src`, because the container cannot follow a git worktree's `.git` file). Live:
+  `comin_deployment_info` in the cluster Prometheus has all nine, each with status `done`. Also corrected in `AGENTS.md`:
+  where a server's secrets and pre-wipe checks are documented, `nixos-anywhere` among the commands that need the owner's
+  go, and what Renovate updates (compared with the `# renovate:` comments and `.renovate/autoMerge.json5`).
