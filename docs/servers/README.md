@@ -48,6 +48,7 @@ the pair (Technitium's settings, Kea, the NetBox syncs, blocking, backups, the u
 | 2026-12-21 | Kea is not rolled back under doco-cd; it returns to stable with the dns host conversions | Owner: no need to roll back before the conversion |
 | 2026-12-21 | TrueNAS goes too: the NAS becomes a NixOS host, planned separately ([nas](nas.md)) | Owner |
 | 2026-12-21 | The NAS's S3 service becomes Garage, managed with garage-ui; MinIO is ruled out | Owner |
+| 2026-12-23 | Garage replaces the S3 service while the NAS still runs TrueNAS, in Docker; the NixOS install then takes over its data ([nas](nas.md#s3)) | Owner |
 | 2026-12-21 | netboot.xyz is only the EFI file over TFTP; the menus come from boot.netboot.xyz | Running the full netboot.xyz locally is not wanted |
 | 2026-12-22 | dns-01's TFTP server is dnsmasq with TFTP only and `--tftp-single-port`, not `services.atftpd` or `services.tftpd` | The container did the same (dnsmasq, `TFTPD_OPTS: --tftp-single-port`), so every reply leaves from port 69, the port the client asked; atftpd (no such option in its `--help`) and tftp-hpa answer each transfer from a new port, a new flow for office-gw to pass between VLAN 10 and 20. The file is the netboot.xyz release's `netboot.xyz-snponly.efi`, byte for byte what the container serves (sha256 `8ccb8ca9…` both), so Kea's `boot-file-name` stays |
 | 2026-12-22 | Every host, local or VPS, is installed in place with nixos-anywhere from its running Fedora system; the NixOS netboot installer over PXE is only the fallback | Owner. nixos-anywhere kexecs an installer from the running system: no console, USB stick or PXE menu, and `--extra-files` places carried-over state before the first boot. dns-01 serves the PXE boot file, so it could not PXE-boot itself, and the NUCs have no BMC. All seven allow kexec (Installing, below) |
@@ -2361,7 +2362,8 @@ One step per session, to keep each session small:
 and their options, users, groups and UIDs, snapshot, replication, scrub and SMART tasks, S3 buckets, users and policies,
 alerts. Read only; nothing changes on the NAS. The owner runs the commands there (`AGENTS.md`): give them as one fish
 block that leaves out every credential (S3 secret keys, password hashes, alert service tokens), and write what the output
-says into [nas](nas.md), which tells what is already known. Every step after it is the first open item there.
+says into [nas](nas.md), which tells what is already known. Every step after it is the first open item there: step 34
+sets up Garage on TrueNAS, and the consumers move to it from step 35 on, before anything about the NixOS install.
 
 ## Status
 
