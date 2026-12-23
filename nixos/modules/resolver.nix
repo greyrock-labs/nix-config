@@ -8,8 +8,6 @@ let
   addresses = import ../addresses.nix;
   cfg = config.mySystem.resolver;
   host = config.networking.hostName;
-  # The cluster's keys in OpenBao name each host with underscores (resolver_02_home_heartbeat_token).
-  key = lib.replaceStrings [ "-" ] [ "_" ] host;
   address = config.mySystem.wgHome.address;
   secrets = config.mySystem.openbaoAgent.secrets;
   gatusPort = config.services.gatus.settings.web.port;
@@ -166,32 +164,14 @@ in
     # Alertmanager's Watchdog heartbeat over the tunnel, and whether dns-01 and dns-02 resolve outside names, with
     # Pushover alerts (docker/<host>/04-gatus/config/config.yaml). This VPS resolves through Quad9, so it still alerts
     # when home DNS is down. Its history (/var/lib/private/gatus/gatus.db) is carried over.
-    services.gatus = {
+    mySystem.homeGatus = {
       enable = true;
-      environmentFile = secrets.gatus-env.path;
+      title = "Gatus (${host})";
+      heartbeatDescription = "no Watchdog heartbeat from home over ${host}'s tunnel";
+    };
+    services.gatus = {
       settings = {
-        web = {
-          address = "127.0.0.1";
-          port = 8080;
-        };
-        storage = {
-          type = "sqlite";
-          path = "/var/lib/gatus/gatus.db";
-        };
-        alerting.pushover = {
-          application-token = "\${PUSHOVER_TOKEN}";
-          user-key = "\${PUSHOVER_USER_KEY}";
-          title = "Gatus (${host})";
-          priority = 1;
-          resolved-priority = 0;
-          default-alert = {
-            description = "health-check failed";
-            failure-threshold = 3;
-            success-threshold = 2;
-            send-on-resolved = true;
-            minimum-reminder-interval = "1h";
-          };
-        };
+        web.port = 8080;
         # The public-name checks cover what the heartbeat cannot: home DNS answering its own names but no outside
         # ones, so Alertmanager cannot resolve Pushover.
         endpoints =
@@ -212,39 +192,15 @@ in
               dns-01 = addresses.dns-01.address;
               dns-02 = addresses.dns-02.address;
             };
-        # The cluster's Watchdog pushes about every 4 minutes, so this fails when the tunnel, home's internet, the
-        # cluster or Alertmanager stops.
-        external-endpoints = [
-          {
-            name = "heartbeat";
-            group = "home";
-            token = "\${HEARTBEAT_TOKEN}";
-            heartbeat.interval = "5m";
-            alerts = [
-              {
-                type = "pushover";
-                description = "no Watchdog heartbeat from home over ${host}'s tunnel";
-              }
-            ];
-          }
-        ];
       };
     };
 
     # The paths and keys home-ops' docker/<host>/.doco-cd.yaml read; Caddy's own two are
-    # in nixos/modules/internal-caddy.nix. The host's policy host-<host> allows kv/hosts/<host>/*.
+    # in nixos/modules/internal-caddy.nix, Gatus's in home-gatus.nix. The host's policy host-<host> allows kv/hosts/<host>/*.
     mySystem.openbaoAgent.secrets = {
       technitium-admin = {
         template = ''{{ with secret "kv/data/hosts/${host}/technitium" }}{{ .Data.data.password }}{{ end }}'';
         units = [ "technitium-settings.service" ];
-      };
-      gatus-env = {
-        template = ''
-          HEARTBEAT_TOKEN={{ with secret "kv/data/cluster/gatus" }}{{ index .Data.data "${key}_home_heartbeat_token" }}{{ end }}
-          PUSHOVER_TOKEN={{ with secret "kv/data/cluster/pushover-gatus" }}{{ .Data.data.password }}{{ end }}
-          PUSHOVER_USER_KEY={{ with secret "kv/data/cluster/pushover" }}{{ .Data.data.userkey_todd }}{{ end }}
-        '';
-        units = [ "gatus.service" ];
       };
     };
   };

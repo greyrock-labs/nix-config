@@ -8,8 +8,6 @@ let
   addresses = import ../addresses.nix;
   address = config.mySystem.wgHome.address;
   secrets = config.mySystem.openbaoAgent.secrets;
-  # The cluster's keys in OpenBao name each host with underscores (public_edge_home_heartbeat_token).
-  key = lib.replaceStrings [ "-" ] [ "_" ] config.networking.hostName;
   gatusPort = config.services.gatus.settings.web.port;
 
   # envoy-external's address at home. Its proxy listeners (8443, 8080, 8022) require PROXY v2 and accept it only from
@@ -173,38 +171,16 @@ in
     # docker/public-edge/04-gatus/config/config.yaml: home's status page from outside, the resolvers not answering DNS
     # on their public addresses, and Alertmanager's Watchdog heartbeat, with Pushover alerts. Its history
     # (/var/lib/private/gatus/gatus.db) is carried over.
+    mySystem.homeGatus.enable = true;
     services.gatus = {
-      enable = true;
-      environmentFile = secrets.gatus-env.path;
       settings = {
-        web = {
-          address = "127.0.0.1";
-          port = 8081;
-        };
-        storage = {
-          type = "sqlite";
-          caching = true;
-          path = "/var/lib/gatus/gatus.db";
-        };
+        web.port = 8081;
+        storage.caching = true;
         ui = {
           title = "Status | Gatus";
           header = "Status";
           logo = "https://avatars.githubusercontent.com/u/1583719";
           link = "https://github.com/doonga";
-        };
-        alerting.pushover = {
-          application-token = "\${PUSHOVER_TOKEN}";
-          user-key = "\${PUSHOVER_USER_KEY}";
-          title = "Gatus";
-          priority = 1;
-          resolved-priority = 0;
-          default-alert = {
-            description = "health-check failed";
-            failure-threshold = 3;
-            success-threshold = 2;
-            send-on-resolved = true;
-            minimum-reminder-interval = "1h";
-          };
         };
         endpoints = [
           {
@@ -258,16 +234,6 @@ in
               inherit (addresses) resolver-01 resolver-02;
             }
         );
-        # The cluster's Watchdog pushes about every 4 minutes to https://status-public-edge.greyrock.io.
-        external-endpoints = [
-          {
-            name = "heartbeat";
-            group = "home";
-            token = "\${HEARTBEAT_TOKEN}";
-            heartbeat.interval = "5m";
-            alerts = [ { type = "pushover"; } ];
-          }
-        ];
       };
     };
 
@@ -285,14 +251,6 @@ in
           GTS_EAB_HMAC={{ .Data.data.hmac }}{{ end }}
         '';
         units = [ "caddy.service" ];
-      };
-      gatus-env = {
-        template = ''
-          HEARTBEAT_TOKEN={{ with secret "kv/data/cluster/gatus" }}{{ index .Data.data "${key}_home_heartbeat_token" }}{{ end }}
-          PUSHOVER_TOKEN={{ with secret "kv/data/cluster/pushover-gatus" }}{{ .Data.data.password }}{{ end }}
-          PUSHOVER_USER_KEY={{ with secret "kv/data/cluster/pushover" }}{{ .Data.data.userkey_todd }}{{ end }}
-        '';
-        units = [ "gatus.service" ];
       };
     };
   };

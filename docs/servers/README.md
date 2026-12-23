@@ -80,7 +80,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`nixos/modules/public-edge.nix`, trait `publicEdge`) (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops ran built `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
 | crowdsec-firewall-bouncer | same | `services.crowdsec-firewall-bouncer` | |
-| Gatus | resolvers, public-edge | `services.gatus` | |
+| Gatus | resolvers, public-edge | `mySystem.homeGatus` (`nixos/modules/home-gatus.nix`: alerts, heartbeat, credentials, storage) with `services.gatus` | each host adds its own port and checks to `services.gatus.settings` |
 | node-exporter | all | `services.prometheus.exporters.node` | |
 | smartctl-exporter | dns, tailscale-exit-01 | `services.prometheus.exporters.smartctl` | |
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
