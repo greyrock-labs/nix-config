@@ -61,10 +61,11 @@ in
     schedule = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "Tue *-*-* 04:30:00";
+      example = "*-*-02/2 04:30:00";
       description = ''
         When the server may reboot itself (systemd calendar time), which it does only if a new kernel waits. Null never
-        reboots; home-ops alerts instead (NixosRebootRequired).
+        reboots; home-ops alerts instead (NixosRebootRequired). The two hosts of a pair get even (`02/2`) and odd (`01/2`)
+        days of the month, so they never share a night, and a security fix waits at most 3 days.
       '';
     };
     checks = lib.mkOption {

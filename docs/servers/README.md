@@ -116,8 +116,8 @@ Fedora greenboot health check are host configuration, written as modules.
   `branches.testing.name`); nothing per host has to change to use the testing branch.
 - A merged pull request reaches every machine at its next poll. Kernel and initrd changes wait for a
   reboot; comin reports `need to reboot` and never reboots (next item).
-- Reboots (`nixos/modules/reboot.nix`; owner, 2026-12-23): at 04:30 local time dns-02 and resolver-02 on Tuesday, dns-01, resolver-01, public-edge and
-  tailscale-exit-01 on Thursday, and only when the deployed kernel is not the running one. A server skips the week when a deployment runs, when
+- Reboots (`nixos/modules/reboot.nix`; owner, 2026-12-23): at 04:30 local time dns-02 and resolver-02 on even days of the month, dns-01, resolver-01,
+  public-edge and tailscale-exit-01 on odd days (a security fix should not wait a week), and only when the deployed kernel is not the running one. A server skips the night when a deployment runs, when
   its boot default is not the running system (a testing branch), or when a check fails: a dns host needs the other one resolving and Kea's
   failover healthy; dns-01 also needs the NAS's OpenBao up and unsealed, because the two must never restart together. The resolvers do not check
   each other: neither can query the other, so only the different night separates them. `journalctl -u auto-reboot` says why one was skipped.
