@@ -25,6 +25,14 @@
       enable = true;
       nssmdns4 = true;
     };
+    # CUPS; network printers are found through Avahi and print driverless over IPP, so no drivers are listed
+    services.printing.enable = true;
+    # Network scanners, driverless over eSCL; sane-airscan replaces SANE's own escl backend, which would list them twice
+    hardware.sane = {
+      enable = true;
+      extraBackends = [ pkgs.sane-airscan ];
+      disabledDefaultBackends = [ "escl" ];
+    };
     networking.modemmanager.enable = true;
     services.geoclue2.enable = true;
     services.fwupd.enable = true;

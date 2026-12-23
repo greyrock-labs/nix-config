@@ -68,6 +68,7 @@
       kdePackages.kwalletmanager
       kdePackages.partitionmanager
       kdePackages.plasma-firewall
+      kdePackages.skanpage
       kdePackages.spectacle
       vlc
       tesseract

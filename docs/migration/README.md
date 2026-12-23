@@ -185,6 +185,13 @@ A box is ticked only when it was verified; the line says how.
 - [x] Passwordless sudo for `todd` on both desktops (2026-12-23, `nixos/modules/security.nix`, trait `desktop`;
   [decisions](decisions.md#open)). Applied by comin and verified 2026-12-23:
   `sudo -k; sudo -n true` succeeded on todds-workstation (locally) and on todds-desktop (over SSH).
+- [ ] Printing and scanning on both desktops (2026-12-23, `nixos/modules/services.nix`, trait `desktop`): CUPS
+  (`services.printing.enable`) with printer discovery through Avahi and Plasma's printer settings, and SANE
+  (`hardware.sane`) with the `sane-airscan` backend and Skanpage (`nixos/home/packages.nix`). No vendor drivers: the
+  two network printers, a Brother MFC-L8900CDW and a Rollo X1040 label printer, announce driverless IPP (`avahi-browse
+  -rt _ipps._tcp`), and the Brother also announces driverless scanning, eSCL from the glass and the duplex feeder
+  (`_uscans._tcp`). To verify once comin has applied it, on each machine: `lpstat -e` lists both printers, `scanimage
+  -L` lists the Brother, and a page prints and scans.
 - [x] sudo over SSH skips the fingerprint, when sudo asks at all (`nixos/modules/security.nix`): a `pam_exec` check before `pam_fprintd` in
   the `sudo` stack exits 0 when sudo runs in a remote logind session, and `[success=1 default=ignore]` jumps over the
   fingerprint, leaving the SSH agent and the password; local terminals (under the user manager, in no session scope)
