@@ -34,6 +34,7 @@ Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.m
   - `03-exporters`: node-exporter and smartctl-exporter.
   - `05-coolercontrol`: fan control.
   - `06-zot`: the container registry `registry.greyrock.io`.
+  - `04-garage`: Garage, the S3 service that replaces TrueNAS's ("S3" below); no consumer uses it yet.
   - `07-openbao`: OpenBao `bao.greyrock.io`, unsealed through dns-01's unlocker (transit seal), with a
     nightly snapshot to R2.
 - **Configured in the TrueNAS UI, not in any repository:** everything under "Inventory from TrueNAS".
@@ -58,6 +59,7 @@ import and sets none.
 | `tank/apps` | 152G | | stays: `paperless` (NFS export), `zot`, `openbao`, `coolercontrol`, `node-exporter`, each a directory |
 | `tank/s3/*` | 187G | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | goes once Garage has the buckets |
 | `drone/s3/*` | 73.5G | the same as `tank/s3/*` | goes once Garage has the buckets |
+| `drone/garage/meta`, `tank/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data |
 | `tank/iso` | 2.18G | | not referenced by home-ops; the owner decides |
 | `tank/homedirs` | 393K | | effectively empty; the owner decides |
 | `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | goes: Docker's data and TrueNAS's app catalogue |
@@ -110,11 +112,12 @@ OpenBao's from its image (100:1000, home-ops `docker/nas/README.md`).
 | Cron jobs | none | |
 | Init script | `sleep 30 && systemctl restart truenas-discoveryd` after boot | goes |
 
-**No scrub is on record for either pool:** `zpool status` prints no `scan:` line, which it does whenever a scrub or a
+**No scrub was on record for either pool** when the inventory was read: `zpool status` printed no `scan:` line, which it does whenever a scrub or a
 finished resilver is recorded. The schedule is on, but TrueNAS skips a run when the pool's history has a `zpool create`,
 `import` or `scrub` in the last 34 days (`plugins/zpool/scrub_impl.py`), and every boot imports the pools. The last boot was
-2026-11-23 (Prometheus, `node_boot_time_seconds`), so the run on 2027-01-01 should start if the NAS is not rebooted
-before it. Both pools need a finished scrub without errors before the install.
+2026-11-23 (Prometheus, `node_boot_time_seconds`), so nothing had scrubbed them. The owner started a scrub of both by hand on
+2026-12-23, and by the same rule the scheduled run on 2027-01-01 is skipped. Both pools need a finished scrub without errors
+before the install.
 
 ### S3
 
@@ -140,7 +143,7 @@ On Garage: each key gets read and write on its own bucket and nothing else, whic
   rules, `OpenBao*`), which stay. A finished scrub with errors and an overdue scrub have none, so NixOS needs one.
 - **Services on:** NFS, SSH, S3 and SMB. SMB has no share and goes. No iSCSI target, app, VM, container, tunable or
   reporting exporter; no UPS (its service is off).
-- **Containers:** the eleven that home-ops describes, all running, and no other.
+- **Containers:** the eleven that home-ops described on that day, all running, and no other; `garage` came after it.
 - **Network:** one interface in use, `enp36s0f0`, MTU 9000, static `10.1.20.12/24` and `10.1.25.21/32` (the address FRR
   announces), IPv6 by router advertisement, gateway `10.1.20.1`, DNS `10.1.20.23` and `10.1.20.25`, NTP
   `time1` to `time4.internal.greyrock.io`.
@@ -184,12 +187,15 @@ The old stack is in home-ops' history: `git show b32f7827^:docker/codswallop/04-
 
 #### Garage's setup
 
-One node, replication factor 1. Chosen so that NixOS can take it over unchanged:
+One node, replication factor 1. Chosen so that NixOS can take it over unchanged. It runs as home-ops `docker/nas/04-garage`;
+how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 
 - **Version:** the container's tag is never newer than `garage_2` in this flake's locked nixpkgs, and Renovate does
-  not raise it past that before the install, so that NixOS never starts an older Garage on newer data.
+  not raise it past that before the install, so that NixOS never starts an older Garage on newer data. The cap is
+  home-ops `.renovate/apps/garage.json5`, raised by hand after this flake's nixpkgs has the newer version.
 - **Datasets:** metadata on the SSD pool (`drone/garage/meta`), data on `tank` (`tank/garage/data`), where the largest
-  buckets already live; Garage places data per node, not per bucket. The owner creates them.
+  buckets already live; Garage places data per node, not per bucket. The owner created them, `recordsize` 16K and 1M,
+  owned by `3006:3006` with mode `0700`.
 - **User:** a fixed UID and GID, which the NixOS host gives its `garage` user too. The old stack's
   `3000:4000` cannot be used again: uid 3000 is `niks3-cache` now. `3006:3006` is free (no user or group above has it).
 - **Metadata engine:** `db_engine = "sqlite"`, not the old stack's LMDB. Garage's documentation says LMDB is prone to
@@ -198,18 +204,35 @@ One node, replication factor 1. Chosen so that NixOS can take it over unchanged:
   ([configuration](https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/),
   [known issues](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/)).
 - **Metadata snapshots:** `metadata_auto_snapshot_interval` is set. The same known-issues page says a filesystem
-  snapshot of the metadata directory may be inconsistent, so the ZFS snapshots are not the only copy.
+  snapshot of the metadata directory may be inconsistent, so the ZFS snapshots are not the only copy. It is `6h`, in
+  `snapshots/` in the metadata directory; the first automatic one has not been seen yet (check it in step 35).
+- **Durability:** `metadata_fsync` and `data_fsync` are on, because there is no replica; NixOS keeps both.
+- **Layout:** the container starts with `--single-node`, which wrote layout version 1 on the first start. NixOS needs no flag:
+  the layout is in the metadata.
+- **Region:** `us-east-1`, path-style requests; a request signed for another region is refused.
 - **Name:** `garage.greyrock.io` for the S3 API, through Traefik, and it stays after the move. `s3.greyrock.io` keeps
   pointing at `s3d` until its last consumer has left, then goes.
 - **Keys:** one per consumer, each at its own new OpenBao path, recorded as the owner's rules say. `offsite-sync`
   shares CloudNativePG's key today (`kv/cluster/truenas-s3-cnpg`); on Garage it gets its own, read-only.
+  Fields `access_key_id` and `secret_access_key`. Issuer of all: Garage on `nas`, revoked with
+  `sudo docker exec garage /garage key delete --yes <name>`. The cluster's keys and Garage's RPC secret are recorded in
+  home-ops `docker/nas/README.md`; the desktops' are:
+
+  | Name in Garage | Stored at | Used by | Grant when it moves |
+  |---|---|---|---|
+  | `claude-sync-todds-desktop` | `kv/workstation/garage-s3-claude-sync-todds-desktop` | claude-sync on `todds-desktop` | read, write on `claude-sync` |
+  | `claude-sync-todds-workstation` | `kv/workstation/garage-s3-claude-sync-todds-workstation` | claude-sync on `todds-workstation` | read, write on `claude-sync` |
+  | `restic-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` | restic on `todds-desktop` | read, write on `restic-todds-desktop` |
+  | `restic-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` | restic on `todds-workstation` | read, write on `restic-todds-workstation` |
+
 - **garage-ui** is not needed for the move and comes later. It needs Garage 2.1.0 or later (its README). Login through
   Pocket ID (OIDC), not the Garage admin token. Give it its own S3 key (`s3_access_key` / `s3_secret_key`): without one
   it reads key secrets through the admin API, and an admin token allowed to do that can read every key's secret
   (README). Its repository has a `flake.nix` and a `nix/` directory; whether they provide a package is not checked yet.
   If not, package it in `pkgs/` (Go backend, Node frontend) or run its image with `virtualisation.oci-containers`.
 
-Not yet tested against Garage: niks3, restic and claude-sync.
+Not yet tested against Garage: niks3, restic and claude-sync. Garage has no conditional writes (`If-None-Match`) and no object
+lock (its known-issues page): check whether a consumer needs either before it moves.
 
 #### Moving the buckets
 
@@ -240,7 +263,8 @@ For each:
    whose deletions may only be objects the consumer deleted from `s3d` since step 1, then the same without `--dry-run`,
    then `rclone check s3d:<b> garage:<b>`: 0 differences. Once the consumer has written to Garage, `s3d` is the older
    copy and this direction is never synced again.
-4. Give the consumer's new key access to the bucket, point the consumer at `garage.greyrock.io`, start it, and check that it reads and writes: a
+4. Give the consumer's new key access to the bucket (on the NAS, `sudo docker exec garage /garage bucket allow --read --write
+   --key <name> <b>`, only `--read` for `offsite-sync-cnpg`), point the consumer at `garage.greyrock.io`, start it, and check that it reads and writes: a
    claude-sync pull and push; a Nix substitute from niks3 and an upload from CI; a restic backup and `restic check` from
    the desktop; a CloudNativePG backup, WAL archiving and `offsite-sync`; a kopiur snapshot, a restore and the
    replication to R2.
@@ -286,10 +310,21 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   `initshutdownscript.query`, `s3.config`, `sharing.s3.query`, `s3.accesskey.query`, `alertservice.query`,
   `alertclasses.config`, `alert.list` and `service.query`, each limited to named fields without credentials. Compared with home-ops:
   the ten media mounts and the paperless one match the two exports, and the running containers match `docker/nas`.
-- [ ] A finished scrub of `tank` and `drone` without errors before the install ("Tasks"); neither has one on record.
-- [ ] Garage runs on TrueNAS in Docker (home-ops `docker/nas/04-garage`) beside `s3d`, set up as "Garage's setup" says:
+- [ ] A finished scrub of `tank` and `drone` without errors before the install ("Tasks"). The owner started both by hand on
+  2026-12-23; `zpool status`: `drone` `scrub repaired 0B in 00:01:04 with 0 errors`, `tank` still in progress. Tick it when
+  `sudo zpool status tank` shows its scrub finished with 0 errors.
+- [x] Garage runs on TrueNAS in Docker (home-ops `docker/nas/04-garage`) beside `s3d`, set up as "Garage's setup" says:
   six empty buckets, one key per consumer in OpenBao, and a test object written, read and deleted through
-  `garage.greyrock.io`. No consumer moves yet.
+  `garage.greyrock.io`. No consumer moves yet. 2026-12-23, home-ops #1910:
+  - version: `garage_2` in the locked nixpkgs is 2.6.0 (`scripts/nix-in-container.sh eval`), the container `garage v2.6.0`
+    (`garage --version`);
+  - `docker ps`: `garage` healthy; only it and doco-cd started in this step, every other container kept its uptime;
+  - `garage bucket list`: the six buckets; `garage key list`: the eight keys; `rclone lsf` with each key on its bucket: 403 for
+    all eight, and each secret's hash differs from the old S3 key's;
+  - with a temporary key and bucket, `rclone copy` of a 64M (multipart) and a small object to `https://garage.greyrock.io`, both read
+    back with the same SHA-256, and again after `docker rm -f garage` and doco-cd's new container; then objects, bucket and key
+    deleted (the key answers 403);
+  - `https://s3.greyrock.io/` still answers `AccessDenied` (403) from `s3d`.
 - [ ] The consumers moved to Garage one at a time ("Moving the buckets"), each checked. This may take several sessions;
   tick each bucket when its check passed:
   - [ ] `claude-sync`

@@ -2358,11 +2358,14 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 34: Garage runs on TrueNAS**, the first open setup item in [nas](nas.md#status): a home-ops stack
-`docker/nas/04-garage` beside TrueNAS's S3 service, set up as [nas](nas.md#garages-setup) says, with six empty buckets, one
-key per consumer in OpenBao, and a test object written, read and deleted through `garage.greyrock.io`. No consumer moves
-in this step. The owner creates the two datasets. The scrub item above it in that list is waited for, not worked on. The consumers
-move from step 35 on, before anything about the NixOS install; every step after that is the first open item there.
+**Step 35: the first consumer moves to Garage, `claude-sync`** on both desktops, the first open bucket in
+[nas](nas.md#status), as [Moving the buckets](nas.md#moving-the-buckets) says: copy the bucket from `s3.greyrock.io` with rclone,
+stop claude-sync on both desktops, make the final pass and `rclone check`, give both new keys access, point both desktops at
+`garage.greyrock.io` with their new OpenBao paths, and check a pull and a push on each. Its old S3 keys and their
+OpenBao paths stay until the last consumer has moved (the clean-up item there). Only this bucket moves. Two read-only checks go
+with it: Garage's first automatic metadata snapshot exists, and `tank`'s scrub finished without errors, which ticks the
+scrub item. The other buckets follow in the order given there, before anything about the NixOS install; every step after that is
+the first open item there.
 
 ## Status
 
