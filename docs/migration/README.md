@@ -4,7 +4,7 @@ The plan and the current status of replacing the desktop's CachyOS install with 
 flake, and of folding the user's dotfiles into it. Read this file first, then the pages it links.
 It is written so that any agent can continue the work: keep the status below true.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-23.
 
 ## Goal
 
@@ -182,8 +182,9 @@ A box is ticked only when it was verified; the line says how.
   server answered `Permission denied (publickey)` and offered no password method. Login from another machine: the agent
   logged in to `todd@todds-desktop` from the workstation with tank's key (2026-12-21, after the hourly update applied
   `nixos/keys/tank.pub`, #67); before that update the same key was refused (`Permission denied (publickey)`).
-- [ ] Passwordless sudo for `todd` on both desktops (2026-12-23, `nixos/modules/security.nix`, trait `desktop`;
-  [decisions](decisions.md#open)). To verify once comin has applied it: `sudo -k; sudo -n true` on each.
+- [x] Passwordless sudo for `todd` on both desktops (2026-12-23, `nixos/modules/security.nix`, trait `desktop`;
+  [decisions](decisions.md#open)). Applied by comin and verified 2026-12-23:
+  `sudo -k; sudo -n true` succeeded on todds-workstation (locally) and on todds-desktop (over SSH).
 - [x] sudo over SSH skips the fingerprint, when sudo asks at all (`nixos/modules/security.nix`): a `pam_exec` check before `pam_fprintd` in
   the `sudo` stack exits 0 when sudo runs in a remote logind session, and `[success=1 default=ignore]` jumps over the
   fingerprint, leaving the SSH agent and the password; local terminals (under the user manager, in no session scope)
