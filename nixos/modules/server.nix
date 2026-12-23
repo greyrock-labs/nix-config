@@ -67,6 +67,12 @@ in
             example = [ "10.1.20.16" ];
             description = "NTP servers for systemd-timesyncd; empty keeps its defaults.";
           };
+          mtu = lib.mkOption {
+            type = lib.types.nullOr lib.types.ints.positive;
+            default = null;
+            example = 9000;
+            description = "MTU of the interface (9000 for jumbo frames); null keeps the kernel's default, 1500.";
+          };
         };
       }
     );
@@ -136,7 +142,10 @@ in
             address = [ s.address ];
             inherit (s) dns;
             networkConfig.IPv6AcceptRA = true;
-            linkConfig.RequiredForOnline = "routable";
+            linkConfig = {
+              RequiredForOnline = "routable";
+            }
+            // lib.optionalAttrs (s.mtu != null) { MTUBytes = toString s.mtu; };
           }
           // (
             if s.extraAddresses == [ ] then

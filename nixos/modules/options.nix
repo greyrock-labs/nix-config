@@ -15,7 +15,7 @@
       server = lib.mkEnableOption "a server: a headless machine";
       gaming = lib.mkEnableOption "the gaming stack and the FFXIV window rules";
       fingerprint = lib.mkEnableOption "fingerprint login for sudo and polkit";
-      coolercontrol = lib.mkEnableOption "fan control (it87 driver and CoolerControl)";
+      coolercontrol = lib.mkEnableOption "fan control with CoolerControl";
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
       comin = lib.mkEnableOption "comin: pulling main of the repository and switching to it (never reboots)";

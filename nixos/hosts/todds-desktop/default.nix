@@ -12,6 +12,11 @@
     desktop.plasma.enable = true;
     hardware.nvidia.enable = true;
 
+    coolercontrol = {
+      settingsDir = ./coolercontrol;
+      it87.enable = true;
+    };
+
     traits = {
       desktop = true;
       gaming = true;

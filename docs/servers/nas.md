@@ -85,7 +85,7 @@ import and sets none.
 Options from `exportfs -v`: both `rw,sync,wdelay,hide,secure,root_squash,all_squash,sec=sys` with `anonuid` and `anongid` as
 above; `no_subtree_check` on `media` only, because `paperless` is a directory inside `tank/apps`, not a dataset. NFSv3 and
 NFSv4, 12 threads, no Kerberos, no RDMA. The directories are owned by the same ids with mode `2775` and have no extended
-ACL. On NixOS: `services.nfs.server.exports` with the same paths, `all_squash` and numeric ids, limited to the cluster's
+ACL. On NixOS: `services.nfs.server.exports` with the same paths, `all_squash` and numeric ids (paperless's become 2001:2001, "Users and groups"), limited to the cluster's
 nodes, which TrueNAS does not do today.
 
 ### Users and groups
@@ -93,12 +93,12 @@ nodes, which TrueNAS does not do today.
 | User | uid:gid | For | On NixOS |
 |---|---|---|---|
 | `media` | 2000:2000 | the media export | stays, same ids |
-| `k8s` | 1000:100 (`users`) | the paperless export; a group `k8s` (1000) exists and has no member | stays, same ids; 1000 must not go to the `todd` user |
+| `k8s` | 1000:100 (`users`) | the paperless export; a group `k8s` (1000) exists and has no member | goes, replaced by `paperless`, 2001:2001 (owner, 2026-12-23), so that `todd` is 1000 here as on every other host. At the install: `anonuid=2001,anongid=2001` on the export, `chown -R 2001:2001 /mnt/tank/apps/paperless` (the owner says it is empty; look first), and `USERMAP_UID` and `USERMAP_GID` `"2001"` in home-ops `kubernetes/apps/selfhosted/paperless`, which sets only `USERMAP_GID: "100"` today. No other cluster app uses 1000 on the NAS |
 | `kopiur`, `cnpg`, `claude-sync`, `niks3-cache`, `restic-todds-desktop`, `restic-todds-workstation` | 3002, 3003, 3009, 3000, 3004, 3005 (gid the same) | nothing any more: each owned the S3 bucket of the same name | go at the install |
 | `kanidm` | 3001:3001 | nothing: it has no bucket and no key any more | goes |
 | `truenas_admin` | 950:950 | administration, passwordless sudo | goes |
 
-None of them except `truenas_admin` can log in. The container data in `tank/apps` has its own ids: `zot` 1000:1000, and
+None of them except `truenas_admin` can log in. The container data in `tank/apps` has its own ids: `zot` 1000:1000 (would be `todd`'s uid: give zot its own user at the install and `chown` its data), and
 OpenBao's from its image (100:1000, home-ops `docker/nas/README.md`).
 
 ### Tasks
@@ -137,7 +137,7 @@ nobody else read or set lifecycle rules ("Garage's setup").
 - **Services on:** NFS, SSH, S3 and SMB. SMB has no share and goes. No iSCSI target, app, VM, container, tunable or
   reporting exporter; no UPS (its service is off).
 - **Containers:** the eleven that home-ops described on that day, all running, and no other; `garage` came after it.
-- **Network:** one interface in use, `enp36s0f0`, MTU 9000, static `10.1.20.12/24` and `10.1.25.21/32` (the address FRR
+- **Network:** one interface in use, `enp36s0f0`, MTU 9000 (`mySystem.network.static.mtu` on NixOS), static `10.1.20.12/24` and `10.1.25.21/32` (the address FRR
   announces), IPv6 by router advertisement, gateway `10.1.20.1`, DNS `10.1.20.23` and `10.1.20.25`, NTP
   `time1` to `time4.internal.greyrock.io`.
 
@@ -156,7 +156,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | Traefik | `services.caddy` with `pkgs/caddy-cloudflare` | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` (Garage), `garage.greyrock.io` (garage-ui), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
 | dexd | not run | its names become a DNSEndpoint in home-ops, as the resolvers' did ([servers](README.md#decisions)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | add a ZFS exporter or node-exporter's ZFS collector |
-| CoolerControl | `programs.coolercontrol` | |
+| CoolerControl | `programs.coolercontrol` (`nixos/modules/coolercontrol.nix`, trait `coolercontrol`) | settings per host in `mySystem.coolercontrol.settingsDir`; the NAS leaves `it87.enable` off, its fans are on the BMC: the container uses `ipmitool` and the script `fan` through a plugin (home-ops `docker/nas/05-coolercontrol`), which the host configuration has to bring too |
 | zot | not in nixpkgs | package it (Go) or run its image with `virtualisation.oci-containers` |
 | OpenBao | `services.openbao` | same Raft data and transit seal config; nightly R2 snapshot as a systemd timer |
 | doco-cd | not needed | comin deploys |
@@ -493,9 +493,19 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   `garage.greyrock.io` once NixOS runs; the S3 API is then only `s3.greyrock.io`.
 - [ ] zot packaged or containerised.
 - [ ] Host configuration in this flake, evaluated and built in CI.
+  It sets, beside what "Replacements" lists: `mySystem.network.static.mtu = 9000`; `mySystem.coolercontrol.settingsDir` with the NAS's own settings
+  and the IPMI fan plugin; a `mySystem.comin.deployDelay` longer than dns-01's, whose unlocker the NAS OpenBao needs to unseal;
+  `todd` with uid 1000, as on every host; users for `media` (2000:2000), `paperless` (2001:2001), `garage` (3006:3006) and zot (its own).
 - [ ] OpenBao Raft snapshot taken and verified before the install.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,
   registry, Caddy and BGP checked.
+- [ ] Uid 1000 freed for `todd` in the same session as the install ("Users and groups"; owner, 2026-12-23):
+  - [ ] paperless scaled to 0, `/mnt/tank/apps/paperless` looked at (the owner says it is empty) and `chown -R 2001:2001`, the export with
+    `anonuid=2001,anongid=2001`;
+  - [ ] home-ops `kubernetes/apps/selfhosted/paperless`: `USERMAP_UID: "2001"` and `USERMAP_GID: "2001"` with its comment corrected, merged.
+    Both sides must match: at every start the image runs `find … -exec chown paperless:paperless` over its export and consume
+    directories (`init-folders/run`), which are on this export. Checked by a test file dropped into `incoming` and consumed;
+  - [ ] zot's data `chown`ed to zot's own user; then `find /mnt/tank /mnt/drone -xdev -uid 1000` on each dataset finds nothing.
 - [x] `s3d`'s on-disk layout read: plain object files under `/mnt/<pool>/s3/<b>/s3data/`, one dataset
   per bucket, six buckets on `drone` and `tank` (`ls`, `find` and `/etc/truenas_s3/buckets.conf` on the NAS, 2026-12-21).
 - [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.
