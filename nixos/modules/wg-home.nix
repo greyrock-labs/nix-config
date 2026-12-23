@@ -72,6 +72,10 @@ in
       ${addresses.envoyInternal} = [ "niks3.greyrock.io" ];
     };
 
+    # Take from niks3 only what cache.nixos.org (priority 40) does not have: niks3 announces 30 and would be asked first, but
+    # through the tunnel it is about 70 times slower (docs/cache.md).
+    nix.settings.extra-substituters = lib.mkForce [ "https://niks3.greyrock.io?priority=50" ];
+
     # systemd-networkd sets the interface up (networking.wireguard.useNetworkd follows networking.useNetworkd, which
     # nixos/modules/server.nix sets).
     networking.wireguard.interfaces.wg-home = {

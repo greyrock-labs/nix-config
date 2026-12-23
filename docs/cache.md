@@ -19,6 +19,9 @@ from it before building anything themselves.
   `fallback = true`. If the server is unreachable Nix gives up on it after the connect timeout
   (observed: 15 s, then the cache is skipped for a minute) and uses its other caches; `fallback` makes a download that fails midway build locally
   instead of failing the build.
+- The VPSs (`nixos/modules/wg-home.nix`) ask cache.nixos.org first and niks3 only for what it lacks (`?priority=50`), because they
+  reach niks3 through the tunnel home. Measured on resolver-01 on 2026-12-23 with the kernel: 51 MB/s from cache.nixos.org,
+  0.7 MB/s from niks3.
 - CI: the `Flake check` job (`.forgejo/workflows/flake-check.yaml`, which runs `scripts/ci-flake.sh`) builds every host's
   system closure (every name in `nixosConfigurations`) and every package in the flake's `packages`, in one `nix build`,
   so a package no host uses yet is cached too, with the cache as an extra substituter when a
