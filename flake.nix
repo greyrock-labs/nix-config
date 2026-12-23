@@ -31,6 +31,14 @@
       url = "github:nlewo/comin/v0.15.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Claude Code (nixos/home/packages.nix), from sadjow/claude-code-nix: it follows Anthropic's releases within hours,
+    # nixpkgs days later. The commit is pinned here, not only in flake.lock, so Renovate updates this input on its own
+    # and automerges it (.renovate/autoMerge.json5); without a pinned rev only the weekly lock file maintenance moves it.
+    claude-code = {
+      url = "github:sadjow/claude-code-nix/d6b67cc7cf8899ff0a5ef344b2973f84d621cf40";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

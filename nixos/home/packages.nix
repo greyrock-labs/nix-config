@@ -30,7 +30,8 @@
       # Development and operations
       ansible
       cilium-cli
-      claude-code
+      # From sadjow/claude-code-nix (flake input claude-code), which ships Anthropic's releases sooner than nixpkgs
+      inputs.claude-code.packages.${pkgs.stdenv.hostPlatform.system}.claude-code
       crun
       docker-compose
       doctl

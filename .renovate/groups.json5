@@ -8,5 +8,12 @@
       groupName: "flake inputs",
       groupSlug: "flake-inputs",
     },
+    {
+      description: "Claude Code (flake input claude-code) in its own pull request, which automerges (autoMerge.json5)",
+      matchManagers: ["nix"],
+      matchDepNames: ["claude-code"],
+      groupName: "claude-code",
+      groupSlug: "claude-code",
+    },
   ],
 }

@@ -9,6 +9,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | Dependency | Where | How |
 | --- | --- | --- |
 | Flake inputs (nixpkgs, home-manager, plasma-manager, disko, lanzaboote, comin) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
+| Claude Code (flake input `claude-code`, [sadjow/claude-code-nix](https://github.com/sadjow/claude-code-nix)) | the commit in its `url` in `flake.nix`, and `flake.lock` | Nix manager, in its own pull request that automerges (below) |
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
@@ -68,6 +69,12 @@ moves past it. Other branches and local checkouts are not applied; test those wi
   job evaluates the configuration and, because `flake.lock` changed, builds every host and comments on the pull
   request with each host's package changes against `main` (`nvd diff`, one comment updated on each push); it does not
   boot them, so the owner reviews these and decides. Other updates follow the shared preset (automerge once CI passes).
+- Claude Code is the exception to the two rules above: the input `claude-code` gets its own pull request, which automerges once the
+  `Flake check` has built every host. It is one user package, and nixpkgs ships Anthropic's releases days after
+  sadjow/claude-code-nix does, which is why the input exists. Renovate updates a single flake input only when its commit
+  is pinned in `flake.nix` (`lib/modules/manager/nix/extract.ts`: an input without `rev` gets only `lockedVersion`,
+  moved by lock file maintenance), and with no branch named it follows the repository's default branch (`HEAD`,
+  `getDigest` in `lib/modules/datasource/git-refs/index.ts`). So the `url` carries the commit; never drop it.
 - The `Docs check` job skips Renovate branches: a version bump documents nothing.
 
 ## Checking an update locally

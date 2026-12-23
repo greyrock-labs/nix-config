@@ -10,6 +10,12 @@
       automerge: false,
     },
     {
+      description: "Except Claude Code (flake input claude-code, sadjow/claude-code-nix): one user package, built by the Flake check, wanted as soon as it is released",
+      matchManagers: ["nix"],
+      matchDepNames: ["claude-code"],
+      automerge: true,
+    },
+    {
       description: "Lock file maintenance never automerges",
       matchUpdateTypes: ["lockFileMaintenance"],
       automerge: false,
