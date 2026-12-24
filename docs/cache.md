@@ -26,6 +26,7 @@ from it before building anything themselves.
   system closure (every name in `nixosConfigurations`) and every package in the flake's `packages`, in one `nix build`,
   so a package no host uses yet is cached too, with the cache as an extra substituter when a
   pull request changes what the build reads, then pushes them all, so each machine's comin mostly downloads.
+  A pull request that changes only Markdown skips the evaluation and the builds.
   `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on the `nix` runner
   label (defined in the home-ops repository), one at a time, capped at 8 cores and 2 parallel builds. The label keeps Docker's data, and with it the
   `nix-store` and `nix-cache` volumes, on one persistent claim (home-ops `forgejo-runner` README), so a job fetches and
