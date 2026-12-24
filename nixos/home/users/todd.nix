@@ -12,5 +12,9 @@
     ../vscode.nix
   ];
 
-  myHome.autostart.fluxer = "fluxer-bin --autostart";
+  myHome.autostart.fluxer = {
+    name = "Fluxer";
+    icon = "fluxer";
+    exec = "fluxer-bin --autostart";
+  };
 }

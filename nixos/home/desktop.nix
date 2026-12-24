@@ -10,12 +10,12 @@ let
   # writes its unwrapped binary's store path, which fails outside the wrapper) cannot replace them. Each of these
   # allows one running instance, so an entry the application still writes itself only starts nothing.
   autostart =
-    name: exec:
+    name: entry:
     let
       item = pkgs.makeDesktopItem {
         name = "nix-${name}";
-        desktopName = name;
-        inherit exec;
+        desktopName = entry.name;
+        inherit (entry) exec icon;
       };
     in
     "${item}/share/applications/nix-${name}.desktop";
@@ -23,21 +23,62 @@ in
 {
   options.myHome.onePassword = lib.mkEnableOption "the 1Password SSH agent, for a user whose modules use it (shell.nix, private.nix)";
   options.myHome.autostart = lib.mkOption {
-    type = lib.types.attrsOf lib.types.str;
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          name = lib.mkOption {
+            type = lib.types.str;
+            description = "Name shown in System Settings.";
+          };
+          icon = lib.mkOption {
+            type = lib.types.str;
+            description = "Icon name, as in the application's own menu entry.";
+          };
+          exec = lib.mkOption {
+            type = lib.types.str;
+            description = "Command to start.";
+          };
+        };
+      }
+    );
     default = { };
     example = {
-      discord = "discord";
+      discord = {
+        name = "Discord";
+        icon = "discord";
+        exec = "discord";
+      };
     };
-    description = "Applications started at login: name and command.";
+    description = "Applications started at login.";
   };
 
   config = {
     myHome.autostart = {
-      nextcloud = "nextcloud --background";
-      discord = "discord";
+      nextcloud = {
+        name = "Nextcloud";
+        icon = "com.nextcloud.desktopclient.nextcloud";
+        exec = "nextcloud --background";
+      };
+      discord = {
+        name = "Discord";
+        icon = "discord";
+        exec = "discord";
+      };
     }
-    // lib.optionalAttrs traits.firefoxAutostart { firefox = "firefox"; }
-    // lib.optionalAttrs traits.onePassword { "1password" = "1password --silent"; };
+    // lib.optionalAttrs traits.firefoxAutostart {
+      firefox = {
+        name = "Firefox";
+        icon = "firefox";
+        exec = "firefox";
+      };
+    }
+    // lib.optionalAttrs traits.onePassword {
+      "1password" = {
+        name = "1Password";
+        icon = "1password";
+        exec = "1password --silent";
+      };
+    };
 
     xdg.autostart = {
       enable = true;

@@ -98,7 +98,8 @@ is reported as a conflict (the bucket's copy is saved beside it as `.conflict.<t
   not ported; they were compared by hash after a sync.
 - `autostart/`: Nextcloud, Fluxer, Discord, 1Password (1Password trait) and Firefox (trait `firefoxAutostart`, the
   workstation's old autostart list had it) start from entries this
-  configuration writes, named `nix-*.desktop`. The applications' own entries came over in the restore pointing at
+  configuration writes, named `nix-*.desktop`, with the application's name and icon (`myHome.autostart`). One removed
+  in System Settings comes back at the next boot or home-manager activation; remove it here instead. The applications' own entries came over in the restore pointing at
   CachyOS paths (`/usr/bin`, `/opt`), and Discord rewrites its own with its unwrapped binary's store path, which
   fails outside the NixOS wrapper (`libglib-2.0.so.0` not found). Entries an application still writes only start a
   second copy, which exits because each allows one instance.
