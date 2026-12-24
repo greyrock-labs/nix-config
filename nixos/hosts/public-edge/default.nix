@@ -1,7 +1,7 @@
 { ... }:
 {
   # The public edge for *.greyrock.io and *.cadshosting.com on a RackNerd VPS: Caddy with the layer4 module passes
-  # public TLS, HTTP and SSH through the tunnel to envoy-external (nixos/modules/public-edge.nix). It replaces the
+  # public TLS and HTTP through the tunnel to envoy-external (nixos/modules/public-edge.nix). It replaces the
   # Fedora IoT host home-ops runs with ansible/public-edge and docker/public-edge; docs/servers/README.md has what its
   # install needs and the state carried over.
   imports = [ ./hardware.nix ];

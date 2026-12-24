@@ -162,9 +162,10 @@ Fedora greenboot health check are host configuration, written as modules.
   `docs/network/tools/gen_office_gw.py`; NetBox models no firewall rules). The Fedora hosts were not changed,
   so each VPS's NixOS host configuration must add `10.1.25.42/32` to its tunnel peer's allowed IPs (public-edge's
   tunnel installs no routes, `Table = off`, so it needs the route too, `src 10.254.45.2`) and map the name:
-  `networking.hosts."10.1.25.42" = [ "niks3.greyrock.io" ]`, since the record is only in the internal zone and the
-  VPSs resolve with Quad9. The rule opens all of envoy-internal on 443 to the VPSs, not only niks3: Envoy routes by
-  name. comin itself does not need the tunnel: `git.greyrock.io` is public.
+  `networking.hosts."10.1.25.42" = [ "git.greyrock.io" "niks3.greyrock.io" ]`, since the records are only in the
+  internal zone and the VPSs resolve with Quad9. The rule opens all of envoy-internal on 443 to the VPSs, not only
+  niks3: Envoy routes by name. comin on a VPS needs the tunnel too: Forgejo is served on envoy-internal only
+  (since 2026-12-24), so a VPS whose tunnel is down keeps running but gets no new commits.
   Evaluating the flake on a small VPS also needs memory: measure it on the first VPS.
 - comin has no mode that skips local evaluation yet (upstream pull request
   [#207](https://github.com/nlewo/comin/pull/207), unmerged when read).
@@ -402,7 +403,7 @@ from the first `systemctl stop` in step 1 until the first boot.
 |---|---|---|
 | Disk, boot | `/dev/vda`, GPT, BIOS, GRUB | `disk-bios.nix`: the same layout with 4 GiB swap; `hardware.nix` imports the QEMU guest profile |
 | Network | NetworkManager, static `64.188.8.13/24` via `64.188.8.1` on `ens3` (MAC `00:16:3c:97:22:4d`), DNS Quad9; IPv6 auto (link-local only, no global address) | systemd-networkd (`mySystem.network.static` in `server.nix`, matched by MAC): the same address, gateway and DNS, router advertisements accepted |
-| Tunnel | `wg-quick@wg-home`: `10.254.53.6/32`, endpoint `home-wan.greyrock.io:51832`, MTU 1420, keepalive 25, allowed IPs office-gw, dns-01, dns-02, kerfuffle, OpenBao, Internal | `wg-home.nix` (trait `wgHome`, networkd): the same, plus `10.1.25.42/32` (niks3), and `bao.greyrock.io` and `niks3.greyrock.io` in `/etc/hosts`; office-gw's public key in the host file; `wg-home-endpoint` (a oneshot after the network is up, and a 5-minute timer) sets the endpoint to `home-wan.greyrock.io`'s IPv4 address, since networkd may take its AAAA record at boot (resolver-01's first boot) and never resolves it again |
+| Tunnel | `wg-quick@wg-home`: `10.254.53.6/32`, endpoint `home-wan.greyrock.io:51832`, MTU 1420, keepalive 25, allowed IPs office-gw, dns-01, dns-02, kerfuffle, OpenBao, Internal | `wg-home.nix` (trait `wgHome`, networkd): the same, plus `10.1.25.42/32` (niks3 and Forgejo), and `bao.greyrock.io`, `git.greyrock.io` and `niks3.greyrock.io` in `/etc/hosts`; office-gw's public key in the host file; `wg-home-endpoint` (a oneshot after the network is up, and a 5-minute timer) sets the endpoint to `home-wan.greyrock.io`'s IPv4 address, since networkd may take its AAAA record at boot (resolver-01's first boot) and never resolves it again |
 | Technitium | container, host network, DNS on the tunnel address, console on 127.0.0.1:5380; settings applied by Ansible's `technitium` tag | `services.technitium-dns-server` (`resolver.nix`, trait `resolver`); `technitium-settings.service` applies the tag's settings through the API after every start, logging in with `kv/hosts/resolver-02/technitium` |
 | Reverse proxy | Traefik container, `10.254.53.6:443`, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), Docker labels for the two routers | Caddy (`services.caddy` with `pkgs/caddy-cloudflare`): `10.254.53.6:443` only, `*.greyrock.io` from Google Trust Services (Cloudflare DNS challenge), TLS 1.3 with `x25519mlkem768` first as before, HTTP/1.1 and HTTP/2, a host matcher per name, anything else aborted; its own Cloudflare token and EAB key from OpenBao (`caddy-env`: `kv/hosts/resolver-02/cloudflare-caddy` `password`, `kv/hosts/resolver-02/google-trust-services-eab-caddy` `kid` and `hmac`) |
 | Gatus | container, 127.0.0.1:8080, heartbeat and dns-01/02 public-name checks, Pushover | `services.gatus` with the same configuration; tokens from OpenBao (`gatus-env`) |
@@ -1523,10 +1524,10 @@ and node-exporter are the modules the resolvers use. CrowdSec's machine is `publ
 |---|---|---|
 | Hardware, disk | KVM guest (i440FX + PIIX, SeaBIOS), 2 vCPUs, 1953 MiB, `/dev/vda` 35 GiB (GPT: 1 MiB BIOS boot, 1 GiB swap, 34 GiB ext4), interface `ens3` | `disk-bios.nix`; `hardware.nix` as resolver-01's |
 | Network | static `104.168.59.58/25` via `104.168.59.1` on `ens3` (MAC `00:16:3c:5e:0e:78`), DNS Quad9, IPv6 auto (link-local only) | `mySystem.network.static` with these values |
-| Tunnel | wg-quick `public-edge`: `10.254.45.2/32`, MTU 1420, `Table = off`, peer office-gw (`vR1UTz6+…`, endpoint `home-wan.greyrock.io:51822`, keepalive 25), allowed IPs `10.1.25.41`, `10.1.20.10`, `10.1.25.21`; `public-edge-route.service` adds each as `dev public-edge scope link src 10.254.45.2` | `wg-home.nix` (interface `wg-home`, office-gw `10.254.45.1`), with `allowedIPsAsRoutes` off. systemd-networkd adds one route per allowed IP with `PreferredSource = 10.254.45.2` and `Scope = link`. The allowed IPs are the same three plus office-gw `10.254.45.1/32` and niks3 `10.1.25.42/32`. `networking.hosts` maps `bao.greyrock.io` and `niks3.greyrock.io` |
-| Firewall | firewalld public: 22, 80, 443, 22222 (and Fedora's `dhcpv6-client`, `mdns`); the tunnel in zone `trusted` | TCP 22, 80, 443 and 22222 open; `wg-home` a trusted interface |
-| sshd | port 22222 only, post-quantum key exchange only | `services.openssh.ports = [ 22222 ]`, `server.nix`'s hardening |
-| Caddy layer4 | `caddy-l4` container, ports 22, 80, 443 published (TCP); its HTTP servers on 8080 and 8443 inside the container; local names `public-edge-doco-cd` and `status-public-edge` | `services.caddy` with `pkgs/caddy-l4`, the same Caddyfile: layer4 on `:22`, `:80` and `:443`; Caddy's own servers on `127.0.0.1:8080` and `:8443` (`default_bind`); only `status-public-edge.greyrock.io` is local (doco-cd goes) |
+| Tunnel | wg-quick `public-edge`: `10.254.45.2/32`, MTU 1420, `Table = off`, peer office-gw (`vR1UTz6+…`, endpoint `home-wan.greyrock.io:51822`, keepalive 25), allowed IPs `10.1.25.41`, `10.1.20.10`, `10.1.25.21`; `public-edge-route.service` adds each as `dev public-edge scope link src 10.254.45.2` | `wg-home.nix` (interface `wg-home`, office-gw `10.254.45.1`), with `allowedIPsAsRoutes` off. systemd-networkd adds one route per allowed IP with `PreferredSource = 10.254.45.2` and `Scope = link`. The allowed IPs are the same three plus office-gw `10.254.45.1/32` and envoy-internal `10.1.25.42/32`. `networking.hosts` maps `bao.greyrock.io`, `git.greyrock.io` and `niks3.greyrock.io` |
+| Firewall | firewalld public: 22, 80, 443, 22222 (and Fedora's `dhcpv6-client`, `mdns`); the tunnel in zone `trusted` | TCP 22, 80 and 443 open; `wg-home` a trusted interface |
+| sshd | port 22222 only, post-quantum key exchange only | port 22 (22222 until 2026-12-24, while 22 passed Forgejo's SSH home), `server.nix`'s hardening |
+| Caddy layer4 | `caddy-l4` container, ports 22, 80, 443 published (TCP); its HTTP servers on 8080 and 8443 inside the container; local names `public-edge-doco-cd` and `status-public-edge` | `services.caddy` with `pkgs/caddy-l4`, the same Caddyfile without the SSH route: layer4 on `:80` and `:443`; Caddy's own servers on `127.0.0.1:8080` and `:8443` (`default_bind`); only `status-public-edge.greyrock.io` is local (doco-cd goes) |
 | Gatus | container, 8080 inside the container, the `config.yaml` checks (home's status page, the resolvers not answering DNS publicly, the heartbeat) | `services.gatus` with the same settings on `127.0.0.1:8081` |
 | node-exporter | container, `10.254.45.2:9100` | `monitoring.nix` on 9100, plus comin on 4243; both reach kerfuffle over the trusted tunnel |
 | CrowdSec, bouncer, country blocks | containers and `geo-block.timer` (chains in INPUT, FORWARD and DOCKER-USER) | `crowdsec.nix` and `geo-block.nix`, in INPUT and FORWARD (nothing runs in Docker) |
@@ -1592,8 +1593,11 @@ What the install needs (the runbook, [Install (step 28)](#install-step-28), does
 
 #### Install (step 28)
 
-[Install (step 16)](#install-step-16) with this host's values, plus what only public-edge has: every public name and
-Forgejo SSH pass through it, its Caddy keeps the container's ACME account and certificate, sshd listens on 22222, and
+Since 2026-12-24 Forgejo is internal only and this host's sshd listens on 22: Caddy no longer passes SSH home, and a
+reinstall uses port 22 wherever the steps below say 22222 and skips the `forge` check. The rest is as run on 2026-12-22.
+
+[Install (step 16)](#install-step-16) with this host's values, plus what only public-edge has: every public name
+passes through it, its Caddy keeps the container's ACME account and certificate, and
 home-ops' `docker/public-edge` and `ansible/public-edge` go in the same step (step 11; nothing is left on Fedora once
 it is installed). Every block runs from a desktop, in fish, where `nix` is installed; the agent runs them at the owner's
 go with tank's key, except step 1's OpenBao block and the AppRole destroy in step 10, which the owner runs.

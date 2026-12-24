@@ -10,7 +10,7 @@ let
   secrets = config.mySystem.openbaoAgent.secrets;
   gatusPort = config.services.gatus.settings.web.port;
 
-  # envoy-external's address at home. Its proxy listeners (8443, 8080, 8022) require PROXY v2 and accept it only from
+  # envoy-external's address at home. Its proxy listeners (8443, 8080) require PROXY v2 and accept it only from
   # this host's tunnel address (home-ops docs/network/public-edge.md, "Cluster").
   inherit (addresses) envoyExternal;
   # Names Caddy answers itself instead of passing them home.
@@ -19,10 +19,10 @@ let
 in
 {
   # The public edge for *.greyrock.io and *.cadshosting.com (public-edge): Caddy with the layer4 module takes public
-  # TLS on 443, HTTP on 80 and SSH on 22 and passes each connection unchanged, with a PROXY v2 header, through the tunnel
-  # to envoy-external, so Envoy and Forgejo see the real client address. It answers its own Gatus page itself. Written
-  # from home-ops docker/public-edge/ (03-caddy-l4, 04-gatus) and ansible/public-edge/ (the tunnel's routes, the firewall,
-  # sshd on 22222); CrowdSec is nixos/modules/crowdsec.nix, the country blocks nixos/modules/geo-block.nix, the tunnel
+  # TLS on 443 and HTTP on 80 and passes each connection unchanged, with a PROXY v2 header, through the tunnel to
+  # envoy-external, so Envoy sees the real client address. It answers its own Gatus page itself. Written
+  # from home-ops docker/public-edge/ (03-caddy-l4, 04-gatus) and ansible/public-edge/ (the tunnel's routes, the
+  # firewall); CrowdSec is nixos/modules/crowdsec.nix, the country blocks nixos/modules/geo-block.nix, the tunnel
   # nixos/modules/wg-home.nix.
   options.mySystem.traits.publicEdge = lib.mkEnableOption "the public edge for *.greyrock.io and *.cadshosting.com";
 
@@ -56,22 +56,19 @@ in
       interface = "wg-home";
     };
 
-    # As on Fedora (firewalld zone public: 22, 80, 443 and 22222; the tunnel in zone trusted): office-gw decides what
-    # enters the tunnel, which is replies from envoy-external and Prometheus on kerfuffle. Host SSH is on 22222, because
-    # 22 is Forgejo's SSH, passed home.
+    # The tunnel is trusted, as on Fedora (firewalld zone trusted): office-gw decides what enters it, which is replies
+    # from envoy-external and Prometheus on kerfuffle. Host SSH is on 22, which nixos/modules/ssh.nix opens.
     networking.firewall = {
       allowedTCPPorts = [
-        22
         80
         443
       ];
       trustedInterfaces = [ "wg-home" ];
     };
-    services.openssh.ports = [ 22222 ];
 
     # docker/public-edge/03-caddy-l4/config/Caddyfile, unchanged but for the addresses: Caddy's own HTTP and HTTPS servers
     # listen on 127.0.0.1 (8080, 8443; in the container they were its own network) and Gatus is on 127.0.0.1:8081.
-    # Only TLS crosses the tunnel on 443 and only SSH on 22: anything else is closed here. Its own names get a Google
+    # Only TLS crosses the tunnel on 443: anything else is closed here. Its own names get a Google
     # Trust Services certificate over the TLS-ALPN challenge; the ACME account, its EAB key and the certificate are
     # carried over from the container's caddy-data volume to /var/lib/caddy/.local/share/caddy (caddy's home). HTTP on
     # 80 for its own names answers 400, as it does on Fedora (2026-12-22): Caddy's redirect server does not take the
@@ -125,15 +122,6 @@ in
               proxy {
                 proxy_protocol v2
                 upstream ${envoyExternal}:8080
-              }
-            }
-          }
-          :22 {
-            @ssh ssh
-            route @ssh {
-              proxy {
-                proxy_protocol v2
-                upstream ${envoyExternal}:8022
               }
             }
           }

@@ -61,15 +61,18 @@ in
       # The NAS OpenBao (bao.greyrock.io): the OpenBao agent logs in with the host's AppRole, which is bound to the
       # tunnel address (docs/servers/README.md, "Secrets").
       "${addresses.nasServices}/32"
-      # envoy-internal, which serves the binary cache niks3.greyrock.io (docs/servers/README.md, "Builds and the binary
-      # cache"; office-gw rule `… to niks3 on envoy-internal`).
+      # envoy-internal, which serves the binary cache niks3.greyrock.io and Forgejo, git.greyrock.io, which comin polls
+      # (docs/servers/README.md, "Builds and the binary cache"; office-gw rule `… to niks3 on envoy-internal`).
       "${addresses.envoyInternal}/32"
     ];
 
-    # Both names are only in the internal zone, and a VPS resolves through Quad9.
+    # These names are only in the internal zone, and a VPS resolves through Quad9.
     networking.hosts = {
       ${addresses.nasServices} = [ "bao.greyrock.io" ];
-      ${addresses.envoyInternal} = [ "niks3.greyrock.io" ];
+      ${addresses.envoyInternal} = [
+        "git.greyrock.io"
+        "niks3.greyrock.io"
+      ];
     };
 
     # Take from niks3 only what cache.nixos.org (priority 40) does not have: niks3 announces 30 and would be asked first, but
