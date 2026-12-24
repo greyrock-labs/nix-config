@@ -98,7 +98,7 @@ nodes, which TrueNAS does not do today.
 | `kanidm` | 3001:3001 | nothing: it has no bucket and no key any more | goes |
 | `truenas_admin` | 950:950 | administration, passwordless sudo | goes |
 
-None of them except `truenas_admin` can log in. The container data in `tank/apps` has its own ids: `zot` 1000:1000 (would be `todd`'s uid: give zot its own user at the install and `chown` its data), and
+None of them except `truenas_admin` can log in. The container data in `tank/apps` has its own ids: `zot` 1000:1000 (would be `todd`'s uid: zot gets its own user, 2002:2002, at the install, and its data is `chown`ed; [zot](#zot)), and
 OpenBao's from its image (100:1000, home-ops `docker/nas/README.md`).
 
 ### Tasks
@@ -157,7 +157,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | dexd | not run | its names become a DNSEndpoint in home-ops, as the resolvers' did ([servers](README.md#decisions)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | add a ZFS exporter or node-exporter's ZFS collector |
 | CoolerControl | `programs.coolercontrol` (`nixos/modules/coolercontrol.nix`, trait `coolercontrol`) | settings per host in `mySystem.coolercontrol.settingsDir`; the NAS leaves `it87.enable` off, its fans are on the BMC: the container uses `ipmitool` and the script `fan` through a plugin (home-ops `docker/nas/05-coolercontrol`), which the host configuration has to bring too |
-| zot | not in nixpkgs | package it (Go) or run its image with `virtualisation.oci-containers` |
+| zot | `pkgs/zot` with a systemd unit of its own | not in nixpkgs, no NixOS module; same data, own user. See "zot" below |
 | OpenBao | `services.openbao` | same Raft data and transit seal config; nightly R2 snapshot as a systemd timer |
 | doco-cd | not needed | comin deploys |
 
@@ -358,6 +358,37 @@ with it paused.
 All six have moved, and the old keys, buckets and datasets are gone ("Status"), so there is no way back to `s3d` (step 5): what is on Garage is the only
 copy on the NAS. `kopiur` and `cnpg` are also in R2; the two restic buckets have no other copy ([backup](../backup.md)).
 
+### zot
+
+Packaged on 2026-12-24 (step 44), not deployed: until the install it stays in Docker on TrueNAS (home-ops `docker/nas/06-zot`). Read from its source at v2.1.24, the
+release that runs today, and tested in local containers ("Status").
+
+- **Package:** `pkgs/zot` is the release's own binary, not a build from source and not the image: one hash, which Renovate updates with the version, where a source build has three
+  to fill in by hand and the image would need a container engine on the NAS for this alone. The binary and today's image come from the same commit with the same
+  extensions (web interface, search, sync, `mgmt` and `userprefs` among them); the build stops when a release lacks one of those five.
+- **Version:** at the install the package must not be older than the tag in home-ops `docker/nas/06-zot`, so that no zot starts on newer data. Renovate updates both.
+- **User:** `zot`, 2002:2002, next to `media` (2000) and `paperless` (2001); nothing above and no static id of nixpkgs has it. Today's image runs as root and writes its files as
+  root, so change the owner of everything: `chown -R 2002:2002 /mnt/tank/apps/zot`, after which `find /mnt/tank/apps/zot ! -uid 2002` finds nothing. Looking for uid 1000 is not enough.
+- **Data:** `/mnt/tank/apps/zot/data`, unchanged. The deduplication cache (`cache.db`) keeps paths relative to it, and zot started on the data under this path instead of the
+  container's `/var/lib/registry`. Logins (`_sessions`) and API keys (`meta.db`) stay valid.
+- **Unit:** `zot serve <config.json>` as that user. It needs no capability, no `/tmp` and no writable path but the data, starts after the mount of `tank/apps`
+  (`RequiresMountsFor`) and does not need Pocket ID to start: without it only the login fails (503) and works again once it is back.
+- **Configuration:** home-ops' `config.json` holds no secret, so it can be in the Nix store. It keeps everything (access rules, retention, the two mirrors, timeouts) but five values: `storage.rootDirectory`
+  `/mnt/tank/apps/zot/data`, `http.address` `127.0.0.1` (Caddy is in front: `sites.registry`, upstream `127.0.0.1:5000`), and the paths of the three files below.
+- **Credentials:** three files from `mySystem.openbaoAgent.secrets`, owner and group `zot`, mode `0400`, `units = [ "zot.service" ]`. All exist and are kept; zot needs no new one:
+
+  | Name at the issuer | Issuer | Stored at | File, and the setting that names it |
+  |---|---|---|---|
+  | password of the user `admin` (bcrypt hash) | none: a line in the file | `kv/hosts/nas/zot#htpasswd` | the value as it is; `http.auth.htpasswd.path` |
+  | none (random values) | generated, not issued | `kv/hosts/nas/zot#session_keys` | the value as it is, JSON with `hashKey` and `encryptKey`; `http.auth.sessionKeysFile` |
+  | OIDC client `zot` | Pocket ID, by home-ops' `PocketIDOIDCClient` and `PushSecret` | `kv/cluster-push/pocket-id-zot#client_id`, `#client_secret` | `{"clientid": "…", "clientsecret": "…"}`; `http.auth.openid.providers.oidc.credentialsFile` |
+
+  The callback stays `https://registry.greyrock.io/zot/auth/callback/oidc`, so the client does not change. home-ops' `scripts/openbao/nixos_hosts.yaml` has to list `cluster-push/pocket-id-zot`
+  for `nas`; `kv/hosts/nas/*` is in the host's policy anyway.
+- **Nothing can push today:** the rules let only the user `registry-push` push, and only to `todd/**`, but `htpasswd` has the single user `admin`, who may only read. The registry holds only
+  `docker-hub/` and `ghcr/`, the mirrors the cluster nodes pull through. If something is to push one day, the owner mints a password for `registry-push`: its bcrypt line goes
+  into `kv/hosts/nas/zot#htpasswd`, the password to a path of the one consumer that pushes.
+
 ## Risks and order
 
 - **OpenBao is here.** Every machine and the cluster's ExternalSecrets read from it. While the NAS is
@@ -544,14 +575,28 @@ A box is ticked only when it was verified; the line says how. Each open item is 
     bucket and logged out through Pocket ID; deleting an object and a bucket with content was refused. A user outside the group got 403 at the callback and no session.
   - Admin token scopes on that Garage: one with `GetKeyInfo` got another key's secret; the list above gets 403 for keys and grants. The token was not in garage-ui's log.
   - Not tested: the NixOS unit running, and anything on the NAS.
-- [ ] zot packaged or containerised.
+- [x] zot packaged ("zot"; step 44), 2026-12-24. Not deployed.
+  - Neither locked nixpkgs has zot (`scripts/nix-in-container.sh eval`), its repository has no Nix file, and nixpkgs' pull request #461755 was an open draft.
+  - `pkgs/zot` built with `scripts/nix-in-container.sh build`; the binary and today's image report the same commit (`03c9d02`), Go version and extensions (`--version`). The tag of one release with the hash of
+    another stops with `hash mismatch`.
+  - Renovate, run locally (`--platform=local --dry-run=lookup`) with the previous release in `package.nix`: the new regex manager proposes v2.1.24 and the SHA-256 now in the file. GitHub's API was a local
+    stand-in with its release data, because that datasource needs a token.
+  - Local containers with home-ops' `config.json` (only the host names changed), a throwaway Pocket ID 3.4.0, and Caddy for TLS. Today's image was filled first: two pushed images, one pulled through from each
+    mirror, a login and an API key. Then the package ran on a copy of that data as 2002:2002, on `127.0.0.1`, with a read-only root and no capabilities.
+  - The same 15 requests as eight callers (no login, wrong password, `admin`, `registry-push`, a member's session, a forged session, the member's API key, a wrong API key) gave the same answers on both. Without a login: reading,
+    searching and the web interface work, every push and delete is 401. `admin` gets 403 for both; `registry-push` pushes to `todd/` only; a member of `registry-ui-users` deletes but cannot push.
+    A user outside that group is stopped at Pocket ID.
+  - `skopeo` pulled the images from before, pushed one and pulled it back with the same manifest, and pulled a new one through the mirror. The old session and API key worked, also after a restart; none of the
+    credentials was in the log. Today's image then started on the data the package had written, so the way back works.
+  - Not tested: the systemd unit, the files from the OpenBao agent, and the NAS's own data.
 - [ ] Host configuration in this flake, evaluated and built in CI.
   It sets, beside what "Replacements" lists: `mySystem.network.static.mtu = 9000`; `mySystem.coolercontrol.settingsDir` with the NAS's own settings
   and the IPMI fan plugin; a `mySystem.comin.deployDelay` longer than dns-01's, whose unlocker the NAS OpenBao needs to unseal;
   garage-ui as "garage-ui" says, with Garage's admin API on localhost;
   trait `nodeExporter` and no `mySystem.autoReboot.schedule`: the NAS never reboots itself (owner), and home-ops' `NixosRebootRequired` alerts when it
   should. dns-01 and the NAS must never restart at the same time, so check that dns-01 is up before rebooting the NAS (dns-01's own check covers the other way);
-  `todd` with uid 1000, as on every host; users for `media` (2000:2000), `paperless` (2001:2001), `garage` (3006:3006) and zot (its own).
+  `todd` with uid 1000, as on every host; users for `media` (2000:2000), `paperless` (2001:2001), `garage` (3006:3006) and `zot` (2002:2002);
+  zot as "zot" says, with its unit, its three secrets and its site in Caddy.
 - [ ] OpenBao Raft snapshot taken and verified before the install.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,
   registry, Caddy and BGP checked.
@@ -561,7 +606,7 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - [ ] home-ops `kubernetes/apps/selfhosted/paperless`: `USERMAP_UID: "2001"` and `USERMAP_GID: "2001"` with its comment corrected, merged.
     Both sides must match: at every start the image runs `find … -exec chown paperless:paperless` over its export and consume
     directories (`init-folders/run`), which are on this export. Checked by a test file dropped into `incoming` and consumed;
-  - [ ] zot's data `chown`ed to zot's own user; then `find /mnt/tank /mnt/drone -xdev -uid 1000` on each dataset finds nothing.
+  - [ ] zot's data `chown`ed to 2002:2002 ("zot"); then `find /mnt/tank /mnt/drone -xdev -uid 1000` on each dataset finds nothing.
 - [x] `s3d`'s on-disk layout read: plain object files under `/mnt/<pool>/s3/<b>/s3data/`, one dataset
   per bucket, six buckets on `drone` and `tank` (`ls`, `find` and `/etc/truenas_s3/buckets.conf` on the NAS, 2026-12-21).
 - [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.
@@ -569,4 +614,4 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   `dexd-nas` and `kv/hosts/nas/technitium-dexd`, and every other secret only the TrueNAS
   apps or Docker stacks read; Cloudflare tokens revoked by the owner. Found 2026-12-22 under `kv/hosts/nas/`, each kept
   only if the NixOS host reads it: `cloudflare-r2-openbao-backups` (R2 token), `cloudflare-traefik` (Cloudflare token; goes with Traefik, Caddy gets its own),
-  `google-trust-services-eab`, `openbao-backups-age`, `zot`; `kv/ansible/nas/doco-cd` (goes).
+  `google-trust-services-eab`, `openbao-backups-age`, `zot` (kept, "zot"); `kv/ansible/nas/doco-cd` (goes).

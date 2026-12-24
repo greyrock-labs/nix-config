@@ -119,6 +119,7 @@
           caddy-l4 = server.callPackage ./pkgs/caddy-l4/package.nix { };
           garage-ui = server.callPackage ./pkgs/garage-ui/package.nix { };
           netbootxyz-snponly = server.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
+          zot = server.callPackage ./pkgs/zot/package.nix { };
         };
 
       checks.${system} = {

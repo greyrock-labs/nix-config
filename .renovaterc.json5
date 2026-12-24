@@ -32,6 +32,14 @@
       extractVersionTemplate: "^v?(?<version>.+)$",
     },
     {
+      description: "Release binary in pkgs/*/package.nix after a `# renovate:` comment, with its SHA-256 (hex): datasource github-release-attachments updates both, so it needs the tag unchanged (no extractVersion)",
+      customType: "regex",
+      managerFilePatterns: ["/^pkgs/[^/]+/package\\.nix$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*tag = \"(?<currentValue>[^\"]+)\";\\n\\s*sha256 = \"(?<currentDigest>[a-f0-9]{64})\";",
+      ],
+    },
+    {
       description: "Container image pinned in nixos/**/*.nix after a `# renovate:` comment (Fluxer's, in virtualisation.oci-containers)",
       customType: "regex",
       managerFilePatterns: ["/^nixos/.+\\.nix$/"],

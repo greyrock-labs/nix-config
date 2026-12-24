@@ -2381,12 +2381,12 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 44: zot packaged or containerised for the NAS**, the first open item in [nas](nas.md#status). It is not in nixpkgs: package it in `pkgs/` or run its image with
-`virtualisation.oci-containers`, so that Renovate can maintain the version. It has to serve the data and the Pocket ID login it has today (home-ops `docker/nas/06-zot`) and run as a user
-of its own, not uid 1000 ("Users and groups" there). Nothing is deployed: until the install it stays in Docker on TrueNAS.
+**Step 45: the host configuration of the NAS in this flake**, the first open item in [nas](nas.md#status), evaluated and built in CI. That item lists what it sets, "Replacements" there which service
+replaces what, and [Garage's setup](nas.md#garages-setup), [garage-ui](nas.md#garage-ui) and [zot](nas.md#zot) their settings, users and secrets. Nothing is installed: the NAS runs TrueNAS until the
+install, and comin only deploys a host that exists.
 
-Step 43 is done: garage-ui is `pkgs/garage-ui`, and [garage-ui](nas.md#garage-ui) has its settings, what it may do and the credentials to make before the install.
-Every step after that is the first open item there, before anything about the NixOS install.
+Step 44 is done: zot is `pkgs/zot`, and [zot](nas.md#zot) has its user, its settings and the credentials it keeps; it needs no new one.
+Every step after that is the first open item there.
 
 ## Status
 
