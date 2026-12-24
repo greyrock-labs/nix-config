@@ -1,0 +1,417 @@
+# This is the CoolerControl configuration file.
+# Comments and most formatting is preserved.
+# Most of this file you can edit by hand, but it is recommended to stop the daemon when doing so.
+# -------------------------------
+
+
+# Unique ID Device List
+# -------------------------------
+# This is a simple UID and device name key-value pair, that is automatically generated at startup
+#  to help humans distinguish which UID belongs to which device in this config file.
+#  Only the device name is given here, complete Device information can be requested from the API.
+#  UIDs are generated sha256 hashes based on specific criteria to help determine device uniqueness.
+# ANY CHANGES WILL BE OVERWRITTEN.
+# Example:
+# 21091c4fb341ceab6236e8c9e905ccc263a4ac08134b036ed415925ba4c1645d = "Nvidia GPU"
+[devices]
+853d5239c32a7c268c0700073a3625f40ae08e5674317006550732b63860c400 = "nvme"
+a920bbaa63296b600dd229a2fc1268a5980da3a2bb087541cd097dfb3f74b882 = "WDC WD140EFGX-68"
+340a1de71b1094fd188f3fa8b65cdeedc8803f921880ac7c86d5303c684129ed = "WUH721414ALE601"
+1690486f0d71d7c86a5027445e1aca6a901d9ef3855f9e756630a670fda881a5 = "INTEL SSDSC2BB80"
+788ad5724bdac132f1efcb0b797bc3436b870ac774645cec9c036cfa24baf9bd = "WDC WD140EFGX-68"
+6585ce99887002204808aebb7af88e0ceb3504f453da20de48a7b520a4e049f7 = "WUH721414ALE601"
+c94f596da2440d73b2bc6cba2314b40365b5a5424c9effcf2eebffedba3fc0fb = "WDC WD140EFGX-68"
+40b0bd678e76cb6eb62574ad081a40abd0188a040590fcad14f87e88fd89742f = "WDC WD142KFGX-68"
+31d6e3927b14e8bb8d8cb9c78b574efe35f57d7f7e23daff42acd0893a5b6c49 = "WDC WD142KFGX-68"
+19e098e312e1b1b39163a343ea22b6ea17f18ec1a803ffe0ce44f5bacd6076ee = "Custom Sensors"
+47afd79a1acdf12da7f98a4d43e5b6100f0cb677e0c79bf79dc51aaee7c3c2fb = "WDC WD140EFGX-68"
+8f200e7599bb03d67165b2a914fc7d135510ed0efa7c21f77a2a5ff553c4e6b2 = "INTEL SSDSC2BB80"
+dbf9deed06a6daa18d90ad355e63dd0db763edf05ffb7d0d8f2da8db4b1a6d84 = "WDC WD140EFGX-68"
+8aded1f0c0def73383e3d45c678e5396c14d7e06e6d232f5d063d5ac83e46ec6 = "INTEL SSDSC2BB80"
+a35ca7eb7acc639322f7598064c4b0e5b3ba820b3119f15d2087db015577b72a = "WDC WD142KFGX-68"
+6f9087137f2516d0ecaa0950d85e4f723cb3d7b0845668eaf892c91830d82d96 = "WDC WD142KFGX-68"
+7513ffcbc70e5d01da6fa57e6fc679200db85203d9520a4e4db03d132009a2a3 = "WDC WD142KFGX-68"
+1f651ee8897f25c0b84ab3d74438509add0d7e6c40b6a446a92d1f5f0d730863 = "WDC WD142KFGX-68"
+b639639eb80d1dbd4f8b88aa7a48b5b8ece53073c793f14b701ade3609960161 = "WDC WD140EFGX-68"
+2e22347faa95a3465de9fc6269cfa67a073e1db71aca89ef1fde83f0e98cc266 = "INTEL SSDSC2BB80"
+fd1522bae4925b16d021408611094830012395a5e71dd5d822b5a4079c1e94cd = "WDC WD142KFGX-68"
+720a91c21ab2d2353989d68b9b472c0b7a5233211045856ea5f683391d72dedf = "WDC WD142KFGX-68"
+082a82db12909878b094a597451f1e84fba04dd0f4c9fbc6e7627d58a0b7d06e = "amdgpu"
+0d6c4e5a8f7ec4679e096fd47fad43d9f99bcd37f1c7deec8c7dc0084262d436 = "WDC WD140EFGX-68"
+2c5c39b90c04ea1f3c5b0ad79453daa01e3f05fa5261200851b6b434f9b36cc7 = "WDC WD142KFGX-68"
+885b40d5e5ec03f348c0daf7f281db6d280d2ce7f987b833a85eda3e05d00ea4 = "WDC WD140EFGX-68"
+b1324f6329df29a928e25e95529566e3fef2894136bdc2fc28fc3511f4bbdf93 = "WDC WD140EFGX-68"
+9f12673820754615e85e4fcd1d36cc4392d624378154b1a7bd5686f1d2988e52 = "WDC WD140EFGX-68"
+c29f36a3045bca837f0a4c5eb28ce01fdf671982de1865c9d5706469de8cd0e7 = "AMD Ryzen 5 5600G with Radeon Graphics"
+84f196564f5b0309ee8384a1479aca5b0ffc3cc3e336b9ca358fdef97ff323ed = "ST14000NE0008-2J"
+a204eb8f13670b69081d9b656bc70a1438c9cd31e62482ebe46beec63f0add7d = "WUH721414ALE601"
+91fdc6244af7c30108ed6542ca4e6ac6b03a74bf36943edfa4333c36b39c7ef8 = "WDC WD142KFGX-68"
+38130835345f24d77ffcfffbf08825cf3518e7694ec494cd33ce00207cdf74b4 = "BMC Fans"
+2590c54ad17be41f6015f554d016d8099a496bd9f5e3cfc7e9621fd7c332ed6d = "WDC WD142KFGX-68"
+fffa80fdde6a31d03921fa82d791485ac6d3f410bd01afba0c5be84979c93db6 = "WDC WD142KFGX-68"
+f06a0ee3cf4dba08eb172fca49add83bb0a4b8739fd680885e9cf0297227aff6 = "WUH721414ALE601"
+ffc3fa925bd02597a33cfe86d294807197ac3482d763f5cc8e0db7151005e806 = "WDC WD140EFGX-68"
+b5a6492eaa980004f5c7de18ba711b19525495453bd56c9f4fefd2a0ab22107e = "INTEL SSDSC2BB80"
+d20e1d64c71b4cf76cb10b5e0cd28dd5211988d7f3eb7ae49745c7f2122f676b = "WDC WD142KFGX-68"
+4c5b39485daa9f661116abd15e2f37d9dd37842fd16504f0f2d63458222c4435 = "WDC WD142KFGX-68"
+c6bc7d5edf785d1fc3401eb7eeda142b4add96838a3fc383f267b27c7a330a19 = "WDC WD142KFGX-68"
+1098f3f70406fba558f88e95a352f5c18e3ad09bffcfc661cc6d065006c0f660 = "WDC WD140EFGX-68"
+d0ed7a74f5ef2ed10b55b8eb04859a7d0144ddc8876f534b4f4bf9cd215f14e3 = "WDC WD142KFGX-68"
+bcfbc873c9adad5f8a9859208677d7d00a0eb6b749af79bc6f08097690ff28bf = "WDC WD142KFGX-68"
+f3e8f50b157172845f4f0b45cc799857c00d841b1b87893e51b41d8fb2d21499 = "WDC WD142KFGX-68"
+e0c477d3ec8d4b464c89d9d40475d1dc0800ea63e62e5f93e8d69d74f9824641 = "INTEL SSDSC2BB80"
+04f7f22a829a4486f3d7e82dcb87af79afe5366794b9d0b4dd15c8546a630c66 = "WDC WD140EFGX-68"
+779ddce10201b37ca4a85d4aaf2a24713442f94241682f426f365320a6b10fcd = "WDC WD140EFGX-68"
+64274769560a75f2ae3a5be25b24ea6baaeaba240b9333f654e810e40ec41904 = "WUH721414ALE601"
+fefeda6f79c986acc05f18d779da4246d50f63b50819f1966f5cad7664a92a7c = "WDC WD140EFGX-68"
+b5081bf0f2f359c620d52994e4e03f3dd2efd3c2e6399a4f65764130c275c9ac = "WDC WD140EFGX-68"
+041e730f395b0e7020a2e0676ff95cc61d78b825a84b6388957aed25382c8d73 = "WDC WD142KFGX-68"
+b3c9a81e06ed97ddd778e173ce202b92fec2ce8b91fdc627141e1589bfed14d6 = "WDC WD140EFGX-68"
+031c713fc18e3d5f8ae2be7b33f23bf8af5f4b12f627a6294bef0a4c36f5c26f = "WDC WD140EFGX-68"
+6d650e00878f69c43c30bd0a8fd7284e1b2d8e989bcf0eaffb3b9c38037a9b60 = "ST14000NE0008-2J"
+f30b1e7baa9316fd9e79ea8ab40525c0b91a90db86e7c306d3af7f533041dc2d = "WDC WD140EFGX-68"
+b323122bf1f6a8989477f3f7373b79119ce9bd6669f9077cd7be9722501421d7 = "INTEL SSDSC2BB80"
+3e5afe828f17c7aace8d59ab1e0a40aad806f26ace72b123a7a205cbfa66781c = "WDC WD142KFGX-68"
+66e4028a21433c1f4559af4f12a102683315efd3428b9d51d8b3ec47c0a3b126 = "WDC WD140EFGX-68"
+d3e299bdf41de2587dceb1c0300e4f90ab9fb3ab8b45a4487dd38248d4cd49b0 = "WUH721414ALE601"
+4ebebb98124b50a24f181416cbb511b41d0496719f19f40be7dc4e1ba8b394e5 = "WUH721414ALE601"
+65ad1c549374d75554b336581297007b7c7f40020effbae0c962f4b462dde9b9 = "WDC WD142KFGX-68CLHN0"
+7c90c40644549945b2b07a63f20ccc507d25c7a81c8f5ac5c836a0400148a76e = "INTEL SSDSC2BB800G4"
+93119181af6ad82bea957fe786b9aecb8844c32bc61b86280241b632dda8de5c = "WDC WD140EFGX-68B0GN0"
+26abcc70a60ceda5073c433678c6e9d0d788d71bba7132b802787d6e383f33d0 = "ST14000NE0008-2JK101"
+d6fcae2cc03c91828d261d48cdbdfedf63c78dc5365d4bbe36af1e5b8a9bc47b = "WDC WD142KFGX-68CLHN0"
+1c9e1a2b39bee5798a30c4b235a5f3d3892e107c1b29db3a6d8844ea1597d086 = "WUH721414ALE601"
+d062bf221d9bb8ce379ba2c9bd979e560f0333055e7134ca1432f9820d81dfa7 = "WUH721414ALE601"
+267df20bd5512be3ebf7b13aac1b857abcda88c56b554666ed28d508b9a78f1c = "INTEL SSDSC2BB800G4"
+2cf62caad41cd31442bbf01a9773d5631a8c4721d9c316267a74e820cf735ef8 = "WDC WD142KFGX-68CLHN0"
+17445d1424020064441d78ac75aac3e5911a8e0f0c2c2ae0c9791d3bd9b670a9 = "INTEL SSDSC2BB800G4"
+4d02da9f12c2d402e237862e1924e860002cec2339c1a91091e18b86823f905f = "WDC WD140EFGX-68B0GN0"
+953f2296d3d1821cf0a0ea7710f7a31bc0f417d519a65a10ff86e41b405210a9 = "WDC WD142KFGX-68AFPN0"
+ed220c7438744d36b51fbabeecbcdb0601399026f5e695655ef2036d7d96a856 = "WDC WD140EFGX-68B0GN0"
+80d2317a0b5f2eeb04fc7ba0d19a5afdcd1a2a1d9587d0cd0be44e94de8e55f7 = "WDC WD142KFGX-68AFPN0"
+e0bcb672511657d57a26ac2c61cc9f725644ef42f7642de1cb749f27462a3b84 = "WDC WD142KFGX-68CLHN0"
+a34b83ee29cdf8ddb78295c65b5ce58c109736cdc1c09e7212899a168cbf752b = "WDC WD142KFGX-68AFPN0"
+9fde1ca857666f8b11adf6a89ad65b761b4964cd410dd27d184120e2154a7e74 = "WDC WD140EFGX-68B0GN0"
+28f9ab9228461447c734be581655ce515b398532f9f75849082b25105dd255fe = "WDC WD140EFGX-68B0GN0"
+69ae346044778004ab412556081112bd3ae109d7402658d5532ffa1f24647d53 = "WDC WD140EFGX-68B0GN0"
+3f344d131c2735b268b0814ee3d914bc542bbcd16a85bc119969aa59c6bfac48 = "WDC WD140EFGX-68B0GN0"
+1a4e95dd303e8e74ec0f955052e3f5eb6b9885330af030ca612e7d37688d3f88 = "WDC WD140EFGX-68B0GN0"
+5e7f5bb5129e5467c7e7dc1820766530e7e9ad37c058ae6fecbef011bd44bbb9 = "WDC WD142KFGX-68AFPN0"
+bd2b72b026e45f2f7730557c848083c184b738728c26fd19f67747151b2c5eed = "WDC WD140EFGX-68B0GN0"
+003f1510e0778062178321bb1cf1b6cb7a417ce47266fd06f002b1fae9bcb04b = "WDC WD142KFGX-68AFPN0"
+894f588c6db29bc6bc5d369a0bf320de94ee927188edac23fb628d4ce1202b5f = "WDC WD142KFGX-68AFPN0"
+9713547fda38ac7824e03adedd0ebefcbc2245eee47b36dbafb762062edbc0ba = "INTEL SSDSC2BB800G4"
+198aa0f02d7c0fcb1da20b63bf59cd896ab7b7f78227cf0654ee6fab5dcb59ef = "WDC WD140EFGX-68B0GN0"
+
+
+# Legacy690 Option for devices
+# -------------------------------
+# There are 2 Asetek 690LC liquid coolers that have the same device ID.
+#  To tell them apart we need user input to know which cooler we're actually dealing with.
+#  This is an assignment of liquidctl AseTek690LC device UIDs to true/false:
+#   true = Legacy690 Cooler aka NZXT Kraken X40, X60, X31, X41, X51 and X61
+#   false = Modern690 Cooler aka EVGA CLC 120 (CLC12), 240, 280 and 360
+# Example:
+# 21091c4fb341ceab6236e8c9e905ccc263a4ac08134b036ed415925ba4c1645d = true
+[legacy690]
+
+
+# Device Settings
+# -------------------------------
+# This is where CoolerControl will save device settings for the cooresponding device.
+# Settings can be set here also specifically by hand. (restart required for applying)
+# These settings are applied on startup and each is overwritten once a new setting
+# has been applied.
+# Example:
+# [device-settings.4b9cd1bc5fb2921253e6b7dd5b1b011086ea529d915a86b3560c236084452807]
+# pump = { speed_fixed = 30 }
+# logo = { lighting = { mode = "fixed", colors = [[0, 255, 255]] } }
+# ring = { lighting = { mode = "spectrum-wave", backward = true, colors = [] } }
+[device-settings]
+
+[device-settings.38130835345f24d77ffcfffbf08825cf3518e7694ec494cd33ce00207cdf74b4]
+fan3 = { profile_uid = "4d7ed064-1519-4b65-944d-dc911a4d77e1" }
+fan1 = { profile_uid = "49bc2c2e-00be-4f15-b166-d11e182b4269" }
+fan4 = { profile_uid = "49bc2c2e-00be-4f15-b166-d11e182b4269" }
+fan5 = { profile_uid = "49bc2c2e-00be-4f15-b166-d11e182b4269" }
+fan6 = { profile_uid = "49bc2c2e-00be-4f15-b166-d11e182b4269" }
+
+
+# A list of profiles to be used with each device's settings
+# -------------------------------
+[[profiles]]
+uid = "0"
+name = "Unmanaged"
+p_type = "Default"
+function = "0"
+
+[[profiles]]
+uid = "4d7ed064-1519-4b65-944d-dc911a4d77e1"
+name = "CPU"
+p_type = "Graph"
+speed_profile = [[0.0, 20], [25.0, 20], [50.0, 50], [75.0, 100], [100.0, 100]]
+temp_source = { temp_name = "temp1", device_uid = "c29f36a3045bca837f0a4c5eb28ce01fdf671982de1865c9d5706469de8cd0e7" }
+temp_min = 0.0
+temp_max = 100.0
+function_uid = "3a475075-1878-44db-a135-f3f3f172885a"
+offset_profile = []
+
+[[profiles]]
+uid = "49bc2c2e-00be-4f15-b166-d11e182b4269"
+name = "Drives"
+p_type = "Graph"
+speed_profile = [[0.0, 20], [25.0, 25], [45.0, 50], [55.0, 100], [100.0, 100]]
+temp_source = { temp_name = "sensor1", device_uid = "19e098e312e1b1b39163a343ea22b6ea17f18ec1a803ffe0ce44f5bacd6076ee" }
+temp_min = 0.0
+temp_max = 100.0
+function_uid = "52839e03-4885-445c-9071-a5684e10ce2f"
+offset_profile = []
+
+# A list of functions to be applied to the various profiles
+# -------------------------------
+[[functions]]
+uid = "0"
+name = "Default Function"
+f_type = "Identity"
+
+[[functions]]
+uid = "3a475075-1878-44db-a135-f3f3f172885a"
+name = "Function for CPU"
+f_type = "Identity"
+duty_minimum = 5
+duty_maximum = 100
+step_size_min_decreasing = 0
+step_size_max_decreasing = 0
+sample_window = 8
+threshold_hopping = true
+bypass_min_at_extremes = true
+
+[[functions]]
+uid = "52839e03-4885-445c-9071-a5684e10ce2f"
+name = "Function for Drives"
+f_type = "Identity"
+duty_minimum = 2
+duty_maximum = 100
+step_size_min_decreasing = 5
+step_size_max_decreasing = 100
+sample_window = 8
+threshold_hopping = true
+bypass_min_at_extremes = true
+
+
+# Cooler Control Settings
+# -------------------------------
+# This is where CoolerControl specifc general and specifc device settings are set. These device
+# settings differ from the above Device Settings, in that they are applied to CoolerControl,
+# and not on the devices themselves. For ex. settings such as disabling/enabling a particular device.
+[settings]
+
+# whether to apply the saved device settings on daemon startup
+apply_on_boot = true
+
+# Whether to enable the integration with liquidctl.
+# Disabling this will prevent any communication with liquidctl,
+# and all HWMon supported devices will be shown.
+liquidctl_integration = true
+
+# There are some devices that are supported both by liquidctl and hwmon drivers. Normally the
+# preference is to use liquidctl as it supports more features such as RGB control. There are
+# some cases where the hwmon driver is preferred though. Note: Care should be taken to blacklist
+# one of the devices to avoid needlessly loading the device IO and avoid concurrency issues.
+# Use at your own risk.
+hide_duplicate_devices = true
+
+# Will skip initialization calls for liquidctl devices. ONLY USE if you are doing initialiation manually.
+no_init = false
+
+# Startup Delay (seconds) is an integer value between 0 and 10
+startup_delay = 2
+
+# For ThinkPads, wheather to use the 'full-speed' option when settings the fan to 100%
+# This option drives the fan as fast as it can go, which might exceed hardware limits,
+# so use this level with caution.
+thinkpad_full_speed = false
+
+# API Address and Port:
+# The daemon by default uses port 11987 and the standard loopback IPv4 and IPv6 addresses.
+# You can set an IPv4, IPv6 or both addresses to listen on. An empty string will disable the address.
+# It is highly recommended to use the default settings unless you have a specific reason to change them
+# and understand the implications.
+# If you expose the API to a public network, it is recommended to use TLS/HTTPS (see below).
+# For more information see the project wiki.
+# Example:
+# port = 11987
+# ipv4_address = "127.0.0.1"
+# ipv6_address = "::1"
+
+# Whether to compress the response payload from the API. This will reduce the size of the response
+# but will increase CPU usage a tiny bit. This is useful if you are running the API over a network.
+# 'compress' is deprecated, use compress_payload instead.
+compress_payload = true
+
+# The polling rate for sensor data collection. The default is 1.0 second. Limited to values
+# between 0.5 and 5.0 seconds in half-second increments.
+# Note: Caution should be used when using values less than 1.0.
+# poll_rate = 1.0
+
+# Whether to check if drivetemp supported drives are in a suspended state/spun down, and if so,
+# return 0C as their reporting temperature.
+drivetemp_suspend = false
+
+[[custom_sensors]]
+id = "sensor1"
+cs_type = "Mix"
+mix_function = "Max"
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "9713547fda38ac7824e03adedd0ebefcbc2245eee47b36dbafb762062edbc0ba" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "267df20bd5512be3ebf7b13aac1b857abcda88c56b554666ed28d508b9a78f1c" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "7c90c40644549945b2b07a63f20ccc507d25c7a81c8f5ac5c836a0400148a76e" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "17445d1424020064441d78ac75aac3e5911a8e0f0c2c2ae0c9791d3bd9b670a9" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "26abcc70a60ceda5073c433678c6e9d0d788d71bba7132b802787d6e383f33d0" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "69ae346044778004ab412556081112bd3ae109d7402658d5532ffa1f24647d53" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "28f9ab9228461447c734be581655ce515b398532f9f75849082b25105dd255fe" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "9fde1ca857666f8b11adf6a89ad65b761b4964cd410dd27d184120e2154a7e74" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "bd2b72b026e45f2f7730557c848083c184b738728c26fd19f67747151b2c5eed" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "198aa0f02d7c0fcb1da20b63bf59cd896ab7b7f78227cf0654ee6fab5dcb59ef" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "93119181af6ad82bea957fe786b9aecb8844c32bc61b86280241b632dda8de5c" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "ed220c7438744d36b51fbabeecbcdb0601399026f5e695655ef2036d7d96a856" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "1a4e95dd303e8e74ec0f955052e3f5eb6b9885330af030ca612e7d37688d3f88" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "3f344d131c2735b268b0814ee3d914bc542bbcd16a85bc119969aa59c6bfac48" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "4d02da9f12c2d402e237862e1924e860002cec2339c1a91091e18b86823f905f" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "894f588c6db29bc6bc5d369a0bf320de94ee927188edac23fb628d4ce1202b5f" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "003f1510e0778062178321bb1cf1b6cb7a417ce47266fd06f002b1fae9bcb04b" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "953f2296d3d1821cf0a0ea7710f7a31bc0f417d519a65a10ff86e41b405210a9" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "80d2317a0b5f2eeb04fc7ba0d19a5afdcd1a2a1d9587d0cd0be44e94de8e55f7" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "a34b83ee29cdf8ddb78295c65b5ce58c109736cdc1c09e7212899a168cbf752b" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "e0bcb672511657d57a26ac2c61cc9f725644ef42f7642de1cb749f27462a3b84" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "65ad1c549374d75554b336581297007b7c7f40020effbae0c962f4b462dde9b9" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "5e7f5bb5129e5467c7e7dc1820766530e7e9ad37c058ae6fecbef011bd44bbb9" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "d6fcae2cc03c91828d261d48cdbdfedf63c78dc5365d4bbe36af1e5b8a9bc47b" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "2cf62caad41cd31442bbf01a9773d5631a8c4721d9c316267a74e820cf735ef8" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "1c9e1a2b39bee5798a30c4b235a5f3d3892e107c1b29db3a6d8844ea1597d086" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "4ebebb98124b50a24f181416cbb511b41d0496719f19f40be7dc4e1ba8b394e5" }
+weight = 1
+
+[[custom_sensors.sources]]
+temp_source = { temp_name = "temp1", device_uid = "d062bf221d9bb8ce379ba2c9bd979e560f0333055e7134ca1432f9820d81dfa7" }
+weight = 1
+
+# TLS/HTTPS Configuration:
+# TLS to secure the REST API with HTTPS. (enabled by default)
+# When enabled, a self-signed certificate will be automatically generated on first startup if no
+# certificate paths are specified. The certificate and key are stored in /etc/coolercontrol/ by
+# default.
+# Note: Self-signed certificates will cause browser warnings. You can provide your own
+# certificate by specifying the paths below, or use a reverse proxy (nginx, caddy, traefik)
+# to handle TLS termination as an alternative approach.
+# tls_enabled = true
+# tls_cert_path = "/etc/coolercontrol/coolercontrol.crt"
+# tls_key_path = "/etc/coolercontrol/coolercontrol.key"
+
+# Reverse Proxy / CORS Configuration:
+# Custom origins to allow in CORS requests. This is useful when accessing CoolerControl through
+# a reverse proxy with a custom domain, or via port forwarding with a public IP. Add the full
+# origin URL (scheme + host + port if non-standard).
+# origins = ["https://coolercontrol.mydomain.com", "http://192.168.1.1:8080"]
+
+# Header to check for the client's original protocol when behind a reverse proxy. Common values
+# are "X-Forwarded-Proto" (nginx, Apache) or "X-Scheme". When this header indicates "https",
+# the HTTP-to-HTTPS redirect is skipped (the proxy handles TLS termination).
+# protocol_header = "X-Forwarded-Proto"
+
+# Allow unencrypted HTTP connections from non-localhost addresses. By default, non-localhost
+# HTTP requests are redirected to HTTPS when TLS is enabled. Set this to true to allow HTTP.
+# Note: This should only be used as a last resort and is not recommended.
+# allow_unencrypted = false
+
+# Whether to auto-detect Super-I/O hardware sensors and load the appropriate kernel
+# modules at startup. This helps ensure all hwmon chips are available. (x86_64 only)
+sensors_auto_detect = false
+
+# Whether to listen for kernel device add/remove events (e.g. USB hotplug) at startup.
+# When enabled, the daemon watches for hardware changes and notifies connected clients.
+# Disable this in containers or environments without netlink socket access.
+# device_listener_enabled = true
+
+# CoolerControl Device settings Example:
+# [settings.4b9cd1bc5fb2921253e6b7dd5b1b011086ea529d915a86b3560c236084452807]
+# disabled = true

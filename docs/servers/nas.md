@@ -60,8 +60,8 @@ import and sets none.
 | `tank/s3/*` | 187G (destroyed 2026-12-23) | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | gone |
 | `drone/s3/*` | 73.5G (destroyed 2026-12-23) | the same as `tank/s3/*` | gone |
 | `drone/garage/meta`, `tank/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data |
-| `tank/iso` | 2.18G | | not referenced by home-ops; the owner decides |
-| `tank/homedirs` | 393K | | effectively empty; the owner decides |
+| `tank/iso` | 2.18G | | one Fedora IoT image; destroyed at the install (owner, 2026-12-24), not mounted |
+| `tank/homedirs` | 393K | | effectively empty (`todd`, 9 entries); destroyed at the install (owner, 2026-12-24), not mounted |
 | `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | goes: Docker's data and TrueNAS's app catalogue |
 | `drone/.system` | 2.67G | `mountpoint=legacy` | goes: TrueNAS's logs, configuration backups and netdata |
 
@@ -105,7 +105,7 @@ OpenBao's from its image (100:1000, home-ops `docker/nas/README.md`).
 
 | Task | Today | On NixOS |
 |---|---|---|
-| Snapshots | **none**; the only snapshots are six TrueNAS made of `drone/ix-apps` before its updates | sanoid is new, not a copy; what it keeps is decided with the host configuration |
+| Snapshots | **none**; the only snapshots are six TrueNAS made of `drone/ix-apps` before its updates | sanoid is new, not a copy; what it keeps: [Decisions](#decisions) |
 | Replication, cloud sync, cloud backup, rsync | none | none; `services.syncoid` is not needed |
 | Scrub | `tank` and `drone` on the 1st of each month at 00:00, threshold 35 days | `services.zfs.autoScrub`, monthly |
 | SMART tests | none; `smartd` is not running. TrueNAS removed them from its UI in 25.10 and would have turned existing ones into cron jobs, and there is none | `services.smartd` with a self-test schedule is new; the smartctl exporter and its alerts stay |
@@ -148,15 +148,15 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | Today | NixOS | Notes |
 |---|---|---|
 | ZFS pools `tank`, `drone` | `boot.supportedFilesystems = [ "zfs" ]`, `boot.zfs.extraPools`, `networking.hostId` | imported as they are; no `zpool upgrade` until the move is settled, so TrueNAS can still import them |
-| Snapshots: none today | `services.sanoid` | new; retention still to be decided |
+| Snapshots: none today | `services.sanoid` | new; retention under [Decisions](#decisions) |
 | Scrubs; no SMART tests today | `services.zfs.autoScrub`, `services.smartd` | self-tests are new |
-| NFS exports | `services.nfs.server` | same paths, options and ids ("NFS exports") |
+| NFS exports | `services.nfs.server` (`nixos/modules/nas/nfs.nix`) | same paths and ids ("NFS exports"), NFSv4 only, for the cluster nodes only |
 | S3 service | `services.garage`, with garage-ui | Garage replaces it on TrueNAS first, in Docker; NixOS takes over its data. See "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
 | Traefik | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`), one entry in `sites` per name | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` (Garage), `garage.greyrock.io` (garage-ui), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
 | dexd | not run | its names become a DNSEndpoint in home-ops, as the resolvers' did ([servers](README.md#decisions)) |
-| node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | add a ZFS exporter or node-exporter's ZFS collector |
-| CoolerControl | `programs.coolercontrol` (`nixos/modules/coolercontrol.nix`, trait `coolercontrol`) | settings per host in `mySystem.coolercontrol.settingsDir`; the NAS leaves `it87.enable` off, its fans are on the BMC: the container uses `ipmitool` and the script `fan` through a plugin (home-ops `docker/nas/05-coolercontrol`), which the host configuration has to bring too |
+| node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | node-exporter's ZFS collector has the pools' state; the last scrub's end and errors are a textfile metric (`nixos/modules/nas/zfs.nix`) |
+| CoolerControl | `programs.coolercontrol` (`nixos/modules/coolercontrol.nix`, trait `coolercontrol`) | settings per host in `mySystem.coolercontrol.settingsDir`; the NAS leaves `it87.enable` off, its fans are on the BMC: the container uses `ipmitool` and the script `fan` through a plugin (home-ops `docker/nas/05-coolercontrol`), which `nixos/modules/nas/fans.nix` (trait `bmcFans`) brings; the plugin is `pkgs/coolercontrol-custom-device` |
 | zot | `pkgs/zot` with a systemd unit of its own | not in nixpkgs, no NixOS module; same data, own user. See "zot" below |
 | OpenBao | `services.openbao` | same Raft data and transit seal config; nightly R2 snapshot as a systemd timer |
 | doco-cd | not needed | comin deploys |
@@ -259,7 +259,7 @@ stored as zstd): copy with `--metadata` and compare the headers of both sides (`
 
 #### garage-ui
 
-Packaged on 2026-12-24 (step 43), not deployed: it runs once the NAS is on NixOS. `pkgs/garage-ui` builds a release with that release's own
+Packaged on 2026-12-24 (step 43) and in the host configuration (`nixos/modules/nas/garage-ui.nix`), not deployed: it runs once the NAS is on NixOS. `pkgs/garage-ui` builds a release with that release's own
 `nix/package.nix` and the servers' nixpkgs. It is not a flake input, because Renovate does not move an input pinned to a tag
 ([dependencies](../dependencies.md#what-it-updates)). Read from its source at v0.15.1 and tested in local containers ("Status").
 
@@ -360,7 +360,7 @@ copy on the NAS. `kopiur` and `cnpg` are also in R2; the two restic buckets have
 
 ### zot
 
-Packaged on 2026-12-24 (step 44), not deployed: until the install it stays in Docker on TrueNAS (home-ops `docker/nas/06-zot`). Read from its source at v2.1.24, the
+Packaged on 2026-12-24 (step 44) and in the host configuration (`nixos/modules/nas/zot.nix`), not deployed: until the install it stays in Docker on TrueNAS (home-ops `docker/nas/06-zot`). Read from its source at v2.1.24, the
 release that runs today, and tested in local containers ("Status").
 
 - **Package:** `pkgs/zot` is the release's own binary, not a build from source and not the image: one hash, which Renovate updates with the version, where a source build has three
@@ -375,7 +375,7 @@ release that runs today, and tested in local containers ("Status").
   (`RequiresMountsFor`) and does not need Pocket ID to start: without it only the login fails (503) and works again once it is back.
 - **Configuration:** home-ops' `config.json` holds no secret, so it can be in the Nix store. It keeps everything (access rules, retention, the two mirrors, timeouts) but five values: `storage.rootDirectory`
   `/mnt/tank/apps/zot/data`, `http.address` `127.0.0.1` (Caddy is in front: `sites.registry`, upstream `127.0.0.1:5000`), and the paths of the three files below.
-- **Credentials:** three files from `mySystem.openbaoAgent.secrets`, owner and group `zot`, mode `0400`, `units = [ "zot.service" ]`. All exist and are kept; zot needs no new one:
+- **Credentials:** three files from `mySystem.openbaoAgent.secrets`, owner and group `zot`, mode `0400`, `units = [ "zot.service" ]`. The two JSON files are named `.json`: zot reads them by their extension. All exist and are kept; zot needs no new one:
 
   | Name at the issuer | Issuer | Stored at | File, and the setting that names it |
   |---|---|---|---|
@@ -388,6 +388,73 @@ release that runs today, and tested in local containers ("Status").
 - **Nothing can push today:** the rules let only the user `registry-push` push, and only to `todd/**`, but `htpasswd` has the single user `admin`, who may only read. The registry holds only
   `docker-hub/` and `ghcr/`, the mirrors the cluster nodes pull through. If something is to push one day, the owner mints a password for `registry-push`: its bcrypt line goes
   into `kv/hosts/nas/zot#htpasswd`, the password to a path of the one consumer that pushes.
+
+## Host configuration
+
+`nixos/hosts/nas` with the modules in `nixos/modules/nas/`, written on 2026-12-24 (step 45). Nothing of it is deployed. Facts it rests on were read on the
+NAS that day by one read-only script, run at the owner's word (`truenas_admin`, exit code 0), and from Prometheus.
+
+| Part | Where | What is particular |
+|---|---|---|
+| Hardware, disk | `hardware.nix`, `disko.nix` | board ASRock Rack X570D4U-2L2T, Ryzen 5 5600G, UEFI. disko names only the boot NVMe, `nvme-SAMSUNG_MZ1LB1T9HALS-00007_S436NA0N765111`. `drivetemp` is loaded: the chassis fans follow the disks' temperatures |
+| Network | `default.nix` | `enp36s0f0` by its MAC address `9c:6b:00:d2:9d:7d`, `10.1.20.12/24` and `10.1.25.21/32`, MTU 9000. Open: 22, 80 and 443; 2049, the exporters, OpenBao's metrics (9201) and comin from the cluster nodes; 179 from the two BGP peers |
+| Pools | `zfs.nix` | each dataset is mounted by name at `/mnt/<dataset>` and no pool property changes, so TrueNAS can still import them. `zfs mount -a` is off, a dataset that is not listed is not mounted. A missing pool does not stop the boot; what needs it stays down. Scrub monthly, SMART self-tests weekly (short) and on the 15th (long) |
+| NFS | `nfs.nix` | NFSv4 only: Prometheus counted no NFSv3 request in a week (137 million NFSv4) and the cluster mounts with 4.2 |
+| BGP | `bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
+| OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
+| Garage, garage-ui, zot | `garage.nix`, `garage-ui.nix`, `zot.nix` | as their sections above say |
+| Fans | `fans.nix`, `hosts/nas/coolercontrol/` | today's settings, on nixpkgs' CoolerControl, which is older than the container. The function type it no longer has is written as what both versions run it as (`Identity`) |
+
+Two things the tests showed:
+
+- **OpenBao's audit path stays `/openbao/audit/audit.log`.** The path is in the Raft data, and OpenBao opens that file before it reads the configuration: with
+  another path in the configuration it unsealed and then stopped (`sanity check failed; unable to open`). The unit has the dataset's directory at the old path.
+- **The agent does not go through Caddy here.** Caddy's own credentials come from the agent, so it would wait for itself at every boot. It uses `10.1.25.21:8200`, the
+  address the AppRole `nas` is bound to. Its services wait for their secrets without a limit (owner, 2026-12-24; `mySystem.openbaoAgent.waitForServer`), where other
+  hosts' give up after 5 minutes: after a power cut OpenBao is sealed until dns-01 is back, and nothing on the NAS works without it. A deployment that starts one of them
+  while OpenBao is sealed waits too.
+
+The configuration runs in a VM test, `nixos/tests/nas.nix`: pools made with `altroot=/mnt`, OpenBao data written by the release's own binary, and a second machine as
+unlocker, cluster node, router, Pocket ID and R2. CI evaluates it and does not run it. To run it, on a machine with `/dev/kvm`:
+
+```sh
+nix build -L path:.#checks.x86_64-linux.nas
+```
+
+### Decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-24 | Snapshots (owner): `tank/media` 14 daily and 2 monthly; `tank/apps` 24 hourly, 30 daily and 3 monthly; `tank/garage/data` and `drone/garage/meta` 7 daily |
+| 2026-12-24 | `tank/iso` and `tank/homedirs` go (owner): not mounted by NixOS, destroyed at the install |
+| 2026-12-24 | `coolercontrol.greyrock.io` stays, behind Caddy like the other names |
+
+### Credentials
+
+Nothing was minted or stored for step 45. Kept, all of them exist:
+
+| Name at the issuer | Issuer | Stored at | Used by |
+|---|---|---|---|
+| none (random value) | generated, not issued | `kv/hosts/nas/garage#rpc_secret` | Garage |
+| zot's three | see [zot](#zot) | `kv/hosts/nas/zot`, `kv/cluster-push/pocket-id-zot` | zot |
+| R2 token limited to the bucket `home-ops-openbao-backups` (its label is in the path's metadata or the Cloudflare dashboard, not read here) | Cloudflare | `kv/hosts/nas/cloudflare-r2-openbao-backups#access_key_id`, `#secret_access_key`, `#endpoint` | OpenBao's nightly snapshot |
+| none (age recipient; the private key is only in the owner's 1Password) | generated, not issued | `kv/hosts/nas/openbao-backups-age#public_key` | OpenBao's nightly snapshot |
+| token `openbao-snapshot` | OpenBao on `nas` | the file `/mnt/tank/apps/openbao/backup/snapshot-token`, which stays on the dataset | OpenBao's nightly snapshot |
+| seal token of the unlocker | OpenBao on `dns-01` | the owner's 1Password, `Unlocker dns-01 - seal token`; at the install `/var/lib/openbao-seal/seal-token`, root, `0400`, no trailing newline | OpenBao's seal |
+| `Unseal CA - certificate` (public) | the owner's private CA | the owner's 1Password; at the install `/var/lib/openbao-seal/unseal-ca.crt` | OpenBao's seal, the snapshot job's certificate check |
+| password of the web interface (a hash) | none | `/mnt/tank/apps/coolercontrol/config/.passwd`; copied to `/etc/coolercontrol/` at the install, before the daemon is reachable: without it CoolerControl takes its default password | CoolerControl |
+
+To make before the install, by the owner or at the owner's word:
+
+| Name at the issuer | Issuer | Stored at | Used by |
+|---|---|---|---|
+| `caddy - nas` (DNS edit on the zone `greyrock.io`) | Cloudflare dashboard, API tokens | `kv/hosts/nas/cloudflare-caddy#password` | Caddy |
+| EAB key for a new ACME account (used by no other host) | Google Trust Services (`gcloud publicca external-account-keys create`) | `kv/hosts/nas/google-trust-services-eab-caddy#kid`, `#hmac` | Caddy |
+| garage-ui's three | see [garage-ui](#garage-ui) | `kv/hosts/nas/garage-ui-admin-token`, `kv/hosts/nas/garage-s3-garage-ui`, `kv/cluster-push/pocket-id-garage-ui` | garage-ui |
+| a new `secret_id` of the AppRole `nas` (bound to `10.1.25.21/32`, as today) | OpenBao on `nas` | `kv/admin/approle/nas`; at the install `/var/lib/openbao-agent/approle/` | the OpenBao agent |
+
+home-ops' `scripts/openbao/nixos_hosts.yaml` gets the entry `nas` with `cluster-push/pocket-id-zot` and `cluster-push/pocket-id-garage-ui`. No longer read after the
+install, so revoked and soft-deleted then: `kv/hosts/nas/cloudflare-traefik`, `kv/hosts/nas/google-trust-services-eab`, `kv/hosts/nas/technitium-dexd`, `kv/ansible/nas/doco-cd`.
 
 ## Risks and order
 
@@ -589,17 +656,24 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - `skopeo` pulled the images from before, pushed one and pulled it back with the same manifest, and pulled a new one through the mirror. The old session and API key worked, also after a restart; none of the
     credentials was in the log. Today's image then started on the data the package had written, so the way back works.
   - Not tested: the systemd unit, the files from the OpenBao agent, and the NAS's own data.
-- [ ] Host configuration in this flake, evaluated and built in CI.
-  It sets, beside what "Replacements" lists: `mySystem.network.static.mtu = 9000`; `mySystem.coolercontrol.settingsDir` with the NAS's own settings
-  and the IPMI fan plugin; a `mySystem.comin.deployDelay` longer than dns-01's, whose unlocker the NAS OpenBao needs to unseal;
-  garage-ui as "garage-ui" says, with Garage's admin API on localhost;
-  trait `nodeExporter` and no `mySystem.autoReboot.schedule`: the NAS never reboots itself (owner), and home-ops' `NixosRebootRequired` alerts when it
-  should. dns-01 and the NAS must never restart at the same time, so check that dns-01 is up before rebooting the NAS (dns-01's own check covers the other way);
-  `todd` with uid 1000, as on every host; users for `media` (2000:2000), `paperless` (2001:2001), `garage` (3006:3006) and `zot` (2002:2002);
-  zot as "zot" says, with its unit, its three secrets and its site in Caddy.
+- [x] Host configuration in this flake, evaluated and built in CI (step 45): "Host configuration" says what it sets, with the decisions and the credentials. 2026-12-24: the
+  flake check passes, `Flake check` builds `nas` before a merge like every host, and the VM test (`nixos/tests/nas.nix`) ended with exit code 0. It showed: without the pools the machine
+  boots and answers SSH; the four datasets mount under `/mnt`, `tank/iso` does not, and no `mountpoint` changes; OpenBao tries again until the unlocker is there, then opens
+  data written by the release's own binary, and the services that wait for its secrets start; the AppRole `nas` is refused from another machine through Caddy, also with a
+  forged `X-Forwarded-For`; zot and garage-ui run with their files from the agent; an object written and read with an S3 signature through Caddy; both
+  exports mount with NFS 4.2, write as 2000 and 2001, and refuse NFSv3 and another client; the peer learns `10.1.25.21/32`; the snapshot arrives encrypted in the S3 stand-in and
+  opens; the audit log rotates; sanoid takes its snapshots; CoolerControl finds `BMC Fans` under the id its settings name. The seven servers' and `andys-desktop`'s
+  systems are the same derivations as before the change. Not tested, because only the machine can show it: the open item "Checked on the machine" below, and SMART
+  (the VM has no such disk).
 - [ ] OpenBao Raft snapshot taken and verified before the install.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,
   registry, Caddy and BGP checked.
+- [ ] On the pools, in the same session, once they are imported and before the services start ("Host configuration"):
+  - [ ] `chown -R 2003:2003` on `/mnt/tank/apps/openbao/data` and `/mnt/tank/apps/openbao/audit` (`100:1000` today); `backup/` stays root's;
+  - [ ] the seal's two files and the AppRole's two placed, CoolerControl's `.passwd` copied ("Credentials");
+  - [ ] `tank/iso` and `tank/homedirs` looked at once more and destroyed, `drone/ix-apps` and `drone/.system` once the move is settled.
+- [ ] Checked on the machine, because no test could: the certificate from Google Trust Services, the fans through the BMC with every disk's temperature
+  found, jumbo frames, and both BGP sessions. An alert on `zfs_scrub_last_end_timestamp_seconds` and `zfs_scrub_last_errors` in home-ops.
 - [ ] Uid 1000 freed for `todd` in the same session as the install ("Users and groups"; owner, 2026-12-23):
   - [ ] paperless scaled to 0, `/mnt/tank/apps/paperless` looked at (the owner says it is empty) and `chown -R 2001:2001`, the export with
     `anonuid=2001,anongid=2001`;

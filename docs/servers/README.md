@@ -2385,12 +2385,11 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 45: the host configuration of the NAS in this flake**, the first open item in [nas](nas.md#status), evaluated and built in CI. That item lists what it sets, "Replacements" there which service
-replaces what, and [Garage's setup](nas.md#garages-setup), [garage-ui](nas.md#garage-ui) and [zot](nas.md#zot) their settings, users and secrets. Nothing is installed: the NAS runs TrueNAS until the
-install, and comin only deploys a host that exists.
+**Step 46: the OpenBao Raft snapshot, taken and verified before the install**, the first open item in [nas](nas.md#status). The nightly snapshot already goes to R2; this one proves
+that it restores: into a throwaway OpenBao, never into the running one. Nothing is installed: the NAS runs TrueNAS until the install.
 
-Step 44 is done: zot is `pkgs/zot`, and [zot](nas.md#zot) has its user, its settings and the credentials it keeps; it needs no new one.
-Every step after that is the first open item there.
+Step 45 is done: the NAS is `nixos/hosts/nas`, evaluated and built in CI like every host, and tested in a VM ([nas](nas.md#host-configuration), which also lists every
+credential it needs and which of them the owner makes before the install). No machine runs it. Every step after that is the first open item there.
 
 ## Status
 

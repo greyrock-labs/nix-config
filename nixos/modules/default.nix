@@ -33,6 +33,14 @@
     ./dns/netboot.nix
     ./dns/technitium-backup.nix
     ./dns/openbao-unseal.nix
+    ./nas/zfs.nix
+    ./nas/nfs.nix
+    ./nas/bgp.nix
+    ./nas/fans.nix
+    ./nas/openbao.nix
+    ./nas/garage.nix
+    ./nas/garage-ui.nix
+    ./nas/zot.nix
     ./crowdsec.nix
     ./geo-block.nix
     ./openbao-agent.nix

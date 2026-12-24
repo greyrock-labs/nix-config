@@ -71,6 +71,20 @@ let
 in
 {
   options.mySystem.openbaoAgent = {
+    address = lib.mkOption {
+      type = lib.types.str;
+      default = "https://bao.greyrock.io";
+      description = "The OpenBao server the agent logs in to.";
+    };
+    waitForServer = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Whether the units that read secrets wait for them without a limit, with the agent trying again at least every 30
+        seconds: for the host that runs the OpenBao server, which can come up long after the host does. Otherwise they
+        give up after 5 minutes and stay down.
+      '';
+    };
     approleDir = lib.mkOption {
       type = lib.types.str;
       default = "/var/lib/openbao-agent/approle";
@@ -94,17 +108,20 @@ in
     services.openbao-agent.instances.host = {
       enable = true;
       settings = {
-        vault.address = "https://bao.greyrock.io";
+        vault.address = cfg.address;
         auto_auth.method = [
-          {
-            type = "approle";
-            config = {
-              role_id_file_path = "${cfg.approleDir}/role_id";
-              secret_id_file_path = "${cfg.approleDir}/secret_id";
-              # The secret_id has no TTL and is read again after every restart; the agent's default deletes it.
-              remove_secret_id_file_after_reading = false;
-            };
-          }
+          (
+            {
+              type = "approle";
+              config = {
+                role_id_file_path = "${cfg.approleDir}/role_id";
+                secret_id_file_path = "${cfg.approleDir}/secret_id";
+                # The secret_id has no TTL and is read again after every restart; the agent's default deletes it.
+                remove_secret_id_file_after_reading = false;
+              };
+            }
+            // lib.optionalAttrs cfg.waitForServer { max_backoff = "30s"; }
+          )
         ];
         template_config = {
           # Exit (and let systemd restart it) once the retries are spent, rather than keep a stale render forever.
@@ -150,7 +167,7 @@ in
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
-          TimeoutStartSec = "5min";
+          TimeoutStartSec = if cfg.waitForServer then "infinity" else "5min";
         };
         script = ''
           until [ -e ${lib.escapeShellArg s.path} ]; do sleep 1; done

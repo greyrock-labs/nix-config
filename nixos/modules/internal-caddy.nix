@@ -26,8 +26,8 @@ let
     '';
 in
 {
-  # Caddy for a host's internal web pages, as <name>.greyrock.io on one address: the resolvers and the dns hosts, and the
-  # NAS to come. One *.greyrock.io certificate from Google Trust Services (DNS challenge at Cloudflare, through the
+  # Caddy for a host's internal web pages, as <name>.greyrock.io on one address: the resolvers, the dns hosts and the
+  # NAS. One *.greyrock.io certificate from Google Trust Services (DNS challenge at Cloudflare, through the
   # plugin in pkgs/caddy-cloudflare). TLS 1.3 only, hybrid post-quantum key exchange first, as Traefik had it on Fedora;
   # HTTP/1.1 and HTTP/2 only (UDP 443 is not open). Any other name or path is aborted. Caddy keeps its ACME account and
   # certificate in /var/lib/caddy. A module sets its own sites; the firewall and the names' DNS records are its job too.

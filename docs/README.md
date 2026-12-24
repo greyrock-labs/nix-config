@@ -4,7 +4,8 @@ The way in to everything documented in this repository. Repository policy for pe
 is in [AGENTS.md](../AGENTS.md).
 
 The flake configures two desktops and seven servers, all deployed by comin
-([how](servers/README.md#deployment-comin)). The NAS is still to come.
+([how](servers/README.md#deployment-comin)). The NAS's configuration is
+written (`nixos/hosts/nas`) and not installed yet.
 
 ## Servers
 

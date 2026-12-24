@@ -1,0 +1,221 @@
+# The NAS's configuration (nixos/hosts/nas) in a VM, on pools and OpenBao data made the way TrueNAS and Docker left them.
+# Throwaway data only. CI evaluates it (it is one of the flake's `checks`) and does not run it. To run it, on a machine with
+# /dev/kvm: nix build -L path:.#checks.x86_64-linux.nas
+#
+# Not covered: the real certificate (Caddy's internal CA stands in), the BMC (a stub ipmitool), SMART, comin, the boot loader.
+{
+  pkgs,
+  lib,
+  nas, # the host's `config`
+  modules, # its modules
+  specialArgs,
+}:
+let
+  # The release of OpenBao that wrote the NAS's data (home-ops docker/nas/07-openbao/openbao.yaml).
+  oldBao = pkgs.fetchzip {
+    url = "https://github.com/openbao/openbao/releases/download/v2.7.4/openbao_2.7.4_linux_amd64.tar.gz";
+    hash = "sha256-Kcs6kl2vB/xFySTtCYlmdpQIQyI+5hwlfn/GK5xgKAw=";
+    stripRoot = false;
+  };
+  # home-ops docker/nas/07-openbao/config.hcl: paths as in the container.
+  oldConfig = pkgs.writeText "config.hcl" ''
+    api_addr     = "https://bao.greyrock.io"
+    cluster_addr = "https://127.0.0.1:8201"
+    storage "raft" {
+      node_id = "nas"
+      path    = "/openbao/file"
+    }
+    seal "transit" {
+      address     = "https://10.1.20.23:8200"
+      token       = "file:///openbao/secrets/seal-token"
+      key_name    = "nas-unseal"
+      mount_path  = "transit/"
+      tls_ca_cert = "/openbao/secrets/unseal-ca.crt"
+    }
+    listener "tcp" {
+      address     = "127.0.0.1:8200"
+      tls_disable = true
+    }
+    audit "file" "file" {
+      description = "Every request and response, on the tank/apps dataset."
+      options {
+        file_path = "/openbao/audit/audit.log"
+      }
+    }
+  '';
+
+  certs =
+    pkgs.runCommand "nas-test-certs"
+      {
+        nativeBuildInputs = [ pkgs.openssl ];
+      }
+      ''
+        mkdir $out; cd $out
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=test-ca -keyout ca.key -out ca.crt
+        openssl req -newkey rsa:2048 -nodes -subj /CN=peer -keyout tls.key -out tls.csr
+        printf 'subjectAltName=DNS:auth.greyrock.io,IP:10.1.20.23' >ext
+        openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 -extfile ext -out tls.crt
+      '';
+
+  ipmitoolStub = pkgs.writeShellScriptBin "ipmitool" ''
+    state=/var/lib/ipmi-stub
+    [ -e $state ] || echo "20 20 20 20 20 20 00 00 00 00 00 00 00 00 00 00" >$state
+    case "$*" in
+      "sdr type fan") for i in 1 2 3 4 5 6; do echo "FAN$i | 6$((i - 1))h | ok | 29.$i | 1''${i}00 RPM"; done ;;
+      "raw 0x3a 0xda") cat $state ;;
+      "raw 0x3a 0xd6 "*) shift 3; echo "$*" | sed 's/0x//g' >$state ;;
+      *) exit 1 ;;
+    esac
+  '';
+in
+pkgs.testers.runNixOSTest {
+  name = "nas";
+  node = {
+    inherit specialArgs;
+    pkgsReadOnly = false;
+  };
+
+  nodes.nas =
+    { ... }:
+    {
+      imports = modules;
+      nixpkgs.overlays = [ (_: _: { ipmitool = ipmitoolStub; }) ];
+      networking.hostName = "nas";
+      environment.etc."old-bao/bao".source = "${oldBao}/bao";
+      environment.etc."old-bao/config.hcl".source = oldConfig;
+      environment.systemPackages = [ pkgs.openbao ];
+
+      mySystem = {
+        traits.comin = lib.mkForce false;
+        network.static = {
+          macAddress = lib.mkForce "52:54:00:12:01:01";
+          mtu = lib.mkForce null;
+        };
+      };
+      networking.hosts."10.1.20.23" = [ "auth.greyrock.io" ];
+      networking.hosts."10.1.25.21" = [
+        "bao.greyrock.io"
+        "registry.greyrock.io"
+        "garage.greyrock.io"
+        "s3.greyrock.io"
+      ];
+      # The VM's disks have no name in /dev/disk/by-id.
+      boot.zfs.devNodes = "/dev";
+      security.pki.certificateFiles = [ "${certs}/ca.crt" ];
+
+      services.caddy.extraConfig = lib.mkForce (
+        lib.replaceStrings
+          [
+            "dns cloudflare {$CF_DNS_API_TOKEN}"
+            "resolvers 1.1.1.1 8.8.8.8"
+          ]
+          [
+            "issuer internal"
+            ""
+          ]
+          nas.services.caddy.extraConfig
+      );
+
+      virtualisation = {
+        cores = 4;
+        memorySize = 6144;
+        diskSize = 8192;
+        emptyDiskImages = [
+          2048
+          2048
+        ];
+        # The VM replaces every filesystem; these are the host's own ZFS mounts.
+        fileSystems = lib.mapAttrs (_: f: { inherit (f) device fsType options; }) (
+          lib.filterAttrs (_: f: f.fsType == "zfs") nas.fileSystems
+        );
+      };
+    };
+
+  # Everything around the NAS: the unlocker (10.1.20.23), a cluster node (10.1.20.10), the router (10.1.20.1, BGP), Pocket
+  # ID's discovery document and R2.
+  nodes.peer =
+    { ... }:
+    {
+      virtualisation.memorySize = 2048;
+      networking = {
+        firewall.enable = false;
+        interfaces.eth1.ipv4.addresses = lib.mkForce (
+          map
+            (address: {
+              inherit address;
+              prefixLength = 24;
+            })
+            [
+              # First, so that its connections leave from it.
+              "10.1.20.10"
+              "10.1.20.23"
+              "10.1.20.1"
+              "10.1.20.99"
+            ]
+        );
+      };
+      boot.supportedFilesystems.nfs = true;
+      environment.systemPackages = with pkgs; [
+        openbao
+        age
+        jq
+        curl
+      ];
+      services.openbao = {
+        enable = true;
+        settings = {
+          api_addr = "https://10.1.20.23:8200";
+          cluster_addr = "https://10.1.20.23:8201";
+          storage.raft = {
+            node_id = "dns-01";
+            path = "/var/lib/openbao";
+          };
+          seal.static = {
+            current_key_id = "1";
+            current_key = "file:///etc/static.key";
+          };
+          listener.api = {
+            type = "tcp";
+            address = "10.1.20.23:8200";
+            tls_cert_file = "${certs}/tls.crt";
+            tls_key_file = "/etc/tls.key";
+          };
+        };
+      };
+      environment.etc."static.key".text = "0123456789abcdef0123456789abcdef";
+      environment.etc."tls.key".source = "${certs}/tls.key";
+      services.frr = {
+        bgpd.enable = true;
+        config = ''
+          router bgp 64516
+           bgp router-id 10.1.20.1
+           no bgp ebgp-requires-policy
+           neighbor 10.1.20.12 remote-as 64515
+        '';
+      };
+      services.caddy = {
+        enable = true;
+        extraConfig = ''
+          https://auth.greyrock.io:443 {
+            tls ${certs}/tls.crt /etc/tls.key
+            header /.well-known/openid-configuration Content-Type application/json
+            respond /.well-known/openid-configuration `{"issuer":"https://auth.greyrock.io","authorization_endpoint":"https://auth.greyrock.io/authorize","token_endpoint":"https://auth.greyrock.io/api/oidc/token","jwks_uri":"https://auth.greyrock.io/.well-known/jwks.json","userinfo_endpoint":"https://auth.greyrock.io/api/oidc/userinfo","response_types_supported":["code"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"]}`
+            respond 404
+          }
+        '';
+      };
+      systemd.services.r2 = {
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig = {
+          StateDirectory = "r2/home-ops-openbao-backups";
+          ExecStart = "${lib.getExe pkgs.rclone} serve s3 --addr 10.1.20.23:9000 --auth-key r2key,r2secret /var/lib/r2";
+          Restart = "always";
+        };
+      };
+    };
+
+  skipTypeCheck = true;
+  testScript = builtins.readFile ./nas.py;
+}

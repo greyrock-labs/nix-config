@@ -1,0 +1,201 @@
+import contextlib
+import json
+
+failures = []
+
+
+@contextlib.contextmanager
+def check(name):
+    # One failure does not hide what the later ones would show.
+    with subtest(name):
+        try:
+            yield
+        except Exception as e:
+            failures.append(f"{name}: {e}")
+            print(f"CHECK FAILED {name}: {e}")
+
+
+
+ENV = "BAO_ADDR=http://127.0.0.1:8200"
+APPS = "/mnt/tank/apps"
+
+start_all()
+
+with subtest("without the pools the machine boots and answers SSH"):
+    nas.wait_for_unit("sshd.service")
+    nas.wait_for_unit("network-online.target")
+    nas.fail("mountpoint /mnt/tank/media")
+    nas.fail("systemctl is-active openbao garage zot")
+
+with subtest("unlocker"):
+    peer.wait_for_unit("network-online.target")
+    peer.wait_for_open_port(8200, "10.1.20.23")
+    u = "BAO_ADDR=https://10.1.20.23:8200 BAO_SKIP_VERIFY=true"
+    root = json.loads(peer.succeed(f"{u} bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json"))["root_token"]
+    u += f" BAO_TOKEN={root}"
+    peer.wait_until_succeeds(f"{u} bao token lookup")
+    peer.succeed(f"{u} bao secrets enable transit && {u} bao write -f transit/keys/nas-unseal")
+    peer.succeed(
+        "printf 'path \"transit/encrypt/nas-unseal\" {{ capabilities = [\"update\"] }}\\npath \"transit/decrypt/nas-unseal\" {{ capabilities = [\"update\"] }}\\n'"
+        .replace("{{", "{").replace("}}", "}") + f" | {u} bao policy write nas -"
+    )
+    seal = peer.succeed(f"{u} bao token create -orphan -policy=nas -period=768h -field=token").strip()
+
+with subtest("pools as TrueNAS makes them"):
+    nas.succeed("zgenhostid -f 4baf7f2e || true")
+    for pool, disk in (("tank", "vdb"), ("drone", "vdc")):
+        nas.succeed(f"zpool create -f -o altroot=/mnt -O compression=lz4 -O mountpoint=/{pool} {pool} /dev/{disk}")
+    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create tank/garage; zfs create tank/garage/data; zfs create drone/garage; zfs create drone/garage/meta")
+    nas.succeed(
+        "chown 2000:2000 /mnt/tank/media; chmod 2775 /mnt/tank/media; echo film >/mnt/tank/media/film; chown 2000:2000 /mnt/tank/media/film",
+        f"mkdir -p {APPS}/openbao/data {APPS}/openbao/audit {APPS}/openbao/backup {APPS}/zot/data {APPS}/paperless",
+        f"chmod 700 {APPS}/openbao/backup {APPS}/openbao/audit; chown 100:1000 {APPS}/openbao/data {APPS}/openbao/audit; chown 1000:1000 {APPS}/zot {APPS}/zot/data",
+        "chown 3006:3006 /mnt/drone/garage/meta /mnt/tank/garage/data; chmod 700 /mnt/drone/garage/meta /mnt/tank/garage/data",
+    )
+
+with subtest("OpenBao data written by the release's own binary"):
+    nas.succeed(
+        f"mkdir -p /openbao/secrets; ln -s {APPS}/openbao/data /openbao/file; ln -s {APPS}/openbao/audit /openbao/audit",
+        f"printf %s {seal} >/openbao/secrets/seal-token; cp /etc/ssl/certs/ca-certificates.crt /openbao/secrets/unseal-ca.crt; chown -R 100:1000 /openbao/secrets",
+        "systemctl stop openbao; systemd-run --unit old-bao $(command -v setpriv) --reuid=100 --regid=1000 --clear-groups /etc/old-bao/bao server -config=/etc/old-bao/config.hcl",
+    )
+    nas.wait_for_open_port(8200, "127.0.0.1")
+    init = json.loads(nas.succeed(f"{ENV} bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json"))
+    R = f"{ENV} BAO_TOKEN={init['root_token']}"
+    nas.wait_until_succeeds(f"{R} bao token lookup")
+    recipient = peer.succeed("age-keygen -pq -o /root/age.key 2>/dev/null; age-keygen -y /root/age.key").strip()
+    session = '{"hashKey": "0123456789abcdef0123456789abcdef", "encryptKey": "0123456789abcdef0123456789abcdef"}'
+    nas.succeed(
+        f"{R} bao secrets enable -path=kv -version=2 kv",
+        f"{R} bao auth enable approle",
+        f"{R} bao kv put kv/hosts/nas/garage rpc_secret=$(openssl rand -hex 32)",
+        f"{R} bao kv put kv/hosts/nas/zot htpasswd=nobody:x session_keys='{session}'",
+        f"{R} bao kv put kv/cluster-push/pocket-id-zot client_id=zot client_secret=s",
+        f"{R} bao kv put kv/cluster-push/pocket-id-garage-ui client_id=ui client_secret=s",
+        f"{R} bao kv put kv/hosts/nas/garage-ui-admin-token token=placeholder",
+        f"{R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id=placeholder secret_access_key=placeholder",
+        f"{R} bao kv put kv/hosts/nas/openbao-backups-age public_key={recipient}",
+        f"{R} bao kv put kv/hosts/nas/cloudflare-r2-openbao-backups access_key_id=r2key secret_access_key=r2secret endpoint=http://10.1.20.23:9000",
+        f"{R} bao kv put kv/hosts/nas/cloudflare-caddy password=x",
+        f"{R} bao kv put kv/hosts/nas/google-trust-services-eab-caddy kid=x hmac=eA",
+    )
+    paths = "".join(f'path "kv/data/{p}" {{ capabilities = ["read"] }}\n' for p in ("hosts/nas/*", "cluster-push/pocket-id-zot", "cluster-push/pocket-id-garage-ui"))
+    snap = 'path "sys/storage/raft/snapshot" { capabilities = ["read"] }\npath "auth/token/renew-self" { capabilities = ["update"] }\n'
+    nas.succeed(
+        f"echo '{paths}' | {R} bao policy write host-nas -",
+        f"echo '{snap}' | {R} bao policy write openbao-snapshot -",
+        f"{R} bao write auth/approle/role/nas token_policies=host-nas token_ttl=1h token_max_ttl=4h secret_id_bound_cidrs=10.1.25.21/32 token_bound_cidrs=10.1.25.21/32",
+        f"{R} bao token create -orphan -no-default-policy -policy=openbao-snapshot -period=768h -field=token >{APPS}/openbao/backup/snapshot-token; chmod 400 {APPS}/openbao/backup/snapshot-token",
+        "mkdir -p /var/lib/openbao-agent/approle",
+        f"{R} bao read -field=role_id auth/approle/role/nas/role-id >/var/lib/openbao-agent/approle/role_id",
+        f"{R} bao write -f -field=secret_id auth/approle/role/nas/secret-id >/var/lib/openbao-agent/approle/secret_id",
+    )
+    nas.succeed("systemctl stop old-bao; cp /openbao/audit/audit.log /root/old-audit.log; rm -r /openbao")
+
+with subtest("what the install does by hand"):
+    nas.succeed(
+        f"cp /etc/ssl/certs/ca-certificates.crt /var/lib/openbao-seal/unseal-ca.crt; printf %s {seal} >/var/lib/openbao-seal/seal-token; chmod 400 /var/lib/openbao-seal/*",
+        f"chown -R 2003:2003 {APPS}/openbao/data {APPS}/openbao/audit; chown -R 2002:2002 {APPS}/zot; chown 2001:2001 {APPS}/paperless",
+        "zfs get -Hpo name,property,value mountpoint -t filesystem | sed s,/mnt/,/, >/root/mountpoints",
+        "zpool export tank; zpool export drone",
+    )
+    peer.succeed("systemctl stop openbao")
+    nas.shutdown()
+    nas.start()
+
+with subtest("datasets are mounted under /mnt, and only the listed ones"):
+    nas.wait_for_unit("sshd.service")
+    for d in ("tank/media", "tank/apps", "tank/garage/data", "drone/garage/meta"):
+        nas.wait_until_succeeds(f"findmnt -no SOURCE /mnt/{d} | grep -qx {d}")
+    nas.fail("test -e /tank -o -e /drone -o -e /mnt/tank/iso")
+    nas.succeed("zfs get -Hpo name,property,value mountpoint -t filesystem | diff /root/mountpoints -")
+
+with subtest("OpenBao waits for the unlocker, then opens the old data"):
+    nas.sleep(30)
+    print(nas.succeed("systemctl show openbao -p NRestarts -p ActiveState"))
+    peer.succeed("systemctl start openbao")
+    nas.wait_until_succeeds("curl -sf http://10.1.25.21:8200/v1/sys/health", timeout=120)
+    R = f"BAO_ADDR=http://10.1.25.21:8200 BAO_TOKEN={init['root_token']}"
+    nas.wait_until_succeeds(f"{R} bao kv get -field=client_id kv/cluster-push/pocket-id-zot | grep -qx zot")
+    print(nas.succeed(f"{R} bao audit list -detailed"))
+    nas.succeed(f"tail -n 10 {APPS}/openbao/audit/audit.log | grep -q pocket-id-zot")
+
+with subtest("the agent has every secret and the services run"):
+    for s in ("caddy-env", "garage-env", "garage-ui-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
+        nas.wait_until_succeeds(f"test -s /run/secrets/{s}", timeout=180)
+    for s in ("garage", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
+        nas.wait_for_unit(f"{s}.service", timeout=180)
+    nas.succeed("stat -c '%U %a' /run/secrets/zot-oidc.json | grep -qx 'zot 400'")
+
+curl = "curl -sk --resolve '*:443:10.1.25.21'"
+with check("Caddy: OpenBao with the client's address, zot"):
+    peer.wait_until_succeeds(f"{curl} -f https://bao.greyrock.io/v1/sys/health")
+    role = nas.succeed("cat /var/lib/openbao-agent/approle/role_id").strip()
+    sid = nas.succeed("cat /var/lib/openbao-agent/approle/secret_id").strip()
+    login = f"{curl} -o /dev/null -w '%{{http_code}}' -d '{{\"role_id\":\"{role}\",\"secret_id\":\"{sid}\"}}' https://bao.greyrock.io/v1/auth/approle/login"
+    code = peer.succeed(login)
+    assert code != "200", "the NAS's AppRole works from another host"
+    assert peer.succeed(login + " -H 'X-Forwarded-For: 10.1.25.21'") != "200", "a client can forge its address"
+    peer.succeed(f"{curl} https://registry.greyrock.io/v2/_catalog | grep repositories")
+    peer.fail("curl -s -m 3 http://10.1.25.21:8200/v1/sys/health")
+    peer.succeed("curl -sf http://10.1.20.12:9201/v1/sys/metrics?format=prometheus | grep vault_core_unsealed")
+
+with check("Garage through Caddy, garage-ui"):
+    nas.wait_until_succeeds("garage status")
+    node = nas.succeed("garage node id -q | cut -d@ -f1").strip()
+    nas.succeed(f"garage layout assign -z dc1 -c 1G {node}; garage layout apply --version 1")
+    nas.succeed("garage bucket create test; garage key create test >/root/key; garage bucket allow --read --write test --key test")
+    kid = nas.succeed("awk '/Key ID/{print $NF}' /root/key").strip()
+    ksec = nas.succeed("awk '/Secret key/{print $NF}' /root/key").strip()
+    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} -T /etc/hosts https://s3.greyrock.io/test/hosts")
+    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} https://s3.greyrock.io/test/hosts | cmp - /etc/hosts")
+    tok = nas.succeed("garage admin-token create --scope '*' ui | grep -oE '[a-f0-9]{24}\\.[A-Za-z0-9_-]+' | tail -n 1").strip()
+    nas.succeed(f"{R} bao kv put kv/hosts/nas/garage-ui-admin-token token={tok}; {R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id={kid} secret_access_key={ksec}")
+    nas.succeed("systemctl restart openbao-agent-host")
+    nas.wait_until_succeeds("curl -sf http://127.0.0.1:8080/health", timeout=120)
+    peer.succeed(f"{curl} -f https://garage.greyrock.io/ | grep -i '<html'")
+    print(peer.succeed(f"{curl} -f https://garage.greyrock.io/auth/config"))
+    peer.fail(f"{curl} -f https://garage.greyrock.io/api/v1/buckets")
+
+with check("NFS"):
+    peer.succeed("mkdir -p /m /p; mount -t nfs -o nfsvers=4.2 10.1.20.12:/mnt/tank/media /m || (dmesg | tail -n 5; exit 1)")
+    peer.succeed("grep -q film /m/film; echo x >/m/new")
+    nas.succeed("stat -c %u:%g /mnt/tank/media/new | grep -qx 2000:2000")
+    peer.succeed("mount -t nfs -o nfsvers=4.2 10.1.20.12:/mnt/tank/apps/paperless /p; echo x >/p/new")
+    nas.succeed("stat -c %u:%g /mnt/tank/apps/paperless/new | grep -qx 2001:2001")
+    peer.fail("curl -s -m 3 --interface 10.1.20.99 telnet://10.1.20.12:2049 </dev/null")
+    peer.fail("timeout 20 mount -t nfs -o nfsvers=3 10.1.20.12:/mnt/tank/media /mnt")
+
+with check("BGP"):
+    peer.wait_until_succeeds("vtysh -c 'show bgp ipv4 unicast json' | jq -e '.routes[\"10.1.25.21/32\"]'", timeout=120)
+
+with check("OpenBao snapshot"):
+    nas.succeed("systemctl start openbao-backup")
+    peer.succeed("age -d -i /root/age.key /var/lib/r2/home-ops-openbao-backups/nas-*.snap.age | tar tz | grep state.bin")
+    m = nas.succeed("curl -s http://10.1.20.12:9100/metrics")
+    for k in ("openbao_snapshot_last_success_timestamp_seconds", "openbao_snapshot_last_size_bytes", "openbao_unseal_tls_not_after_seconds"):
+        assert f"\n{k} " in m, k
+
+with check("audit rotation"):
+    nas.succeed("$(systemctl show -P ExecStart logrotate | grep -o '/nix/store/[^ ]*/bin/logrotate' | head -n 1) -f /etc/logrotate.conf")
+    print(nas.succeed(f"ls -la {APPS}/openbao/audit"))
+    nas.succeed(f"ls {APPS}/openbao/audit | grep -qE '^audit-[0-9-]{{10}}\\.log\\.gz$'")
+    nas.succeed(f"{R} bao kv get kv/hosts/nas/zot >/dev/null; test -s {APPS}/openbao/audit/audit.log")
+
+with check("snapshots and scrub metric"):
+    nas.succeed("systemctl start sanoid")
+    for d in ("tank/media", "tank/apps", "tank/garage/data", "drone/garage/meta"):
+        nas.wait_until_succeeds(f"zfs list -Ht snapshot -o name {d} | grep autosnap", timeout=60)
+    nas.fail("zfs list -Ht snapshot -o name tank/iso | grep autosnap")
+    nas.succeed("zpool scrub -w tank; systemctl start zfs-scrub-metric; curl -s http://10.1.20.12:9100/metrics | grep zfs_scrub_last_end_timestamp_seconds{zpool=\\\"tank\\\"}")
+
+with check("fans"):
+    nas.wait_until_succeeds("systemctl is-active cc-plugin-custom-device", timeout=60)
+    print(nas.succeed("journalctl -u coolercontrold -u cc-plugin-custom-device --no-pager | tail -n 60"))
+    nas.wait_until_succeeds("journalctl -u coolercontrold | grep -q 38130835345f24d77ffcfffbf08825cf3518e7694ec494cd33ce00207cdf74b4", timeout=60)
+    nas.succeed("fan rpm 3 | grep -x 1300")
+    nas.succeed("fan set 2 50; fan duty 2 | grep -x 50")
+    peer.succeed(f"{curl} https://coolercontrol.greyrock.io/ | grep -i '<html'")
+
+print(nas.succeed("systemctl --failed --no-pager || true"))
+assert not failures, "\n".join(failures)

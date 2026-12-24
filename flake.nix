@@ -61,14 +61,14 @@
         release.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit inputs; };
-          modules = [
-            ./nixos/global.nix
-            ./nixos/modules
-            inputs.disko.nixosModules.disko
-            inputs.comin.nixosModules.default
-          ]
-          ++ modules;
+          modules = baseModules ++ modules;
         };
+      baseModules = [
+        ./nixos/global.nix
+        ./nixos/modules
+        inputs.disko.nixosModules.disko
+        inputs.comin.nixosModules.default
+      ];
       host = hostname: [
         ./nixos/hosts/${hostname}
         { networking.hostName = hostname; }
@@ -117,6 +117,7 @@
           xivlauncher-rb = desktop.callPackage ./pkgs/xivlauncher-rb/package.nix { };
           caddy-cloudflare = server.callPackage ./pkgs/caddy-cloudflare/package.nix { };
           caddy-l4 = server.callPackage ./pkgs/caddy-l4/package.nix { };
+          coolercontrol-custom-device = server.callPackage ./pkgs/coolercontrol-custom-device/package.nix { };
           garage-ui = server.callPackage ./pkgs/garage-ui/package.nix { };
           netbootxyz-snponly = server.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
           zot = server.callPackage ./pkgs/zot/package.nix { };
@@ -124,6 +125,14 @@
 
       checks.${system} = {
         disk-bios-system = diskBiosCheck.config.system.build.toplevel;
+        # The NAS's services on throwaway pools. Evaluated in CI; run by hand (nixos/tests/nas.nix).
+        nas = import ./nixos/tests/nas.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          inherit (nixpkgs-stable) lib;
+          nas = inputs.self.nixosConfigurations.nas.config;
+          modules = baseModules ++ [ ./nixos/hosts/nas ];
+          specialArgs = { inherit inputs; };
+        };
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
       };
 
@@ -141,6 +150,7 @@
           "dns-01"
           "dns-02"
           "fluxer"
+          "nas"
         ] mkServer;
     };
 }
