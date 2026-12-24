@@ -117,6 +117,7 @@
           xivlauncher-rb = desktop.callPackage ./pkgs/xivlauncher-rb/package.nix { };
           caddy-cloudflare = server.callPackage ./pkgs/caddy-cloudflare/package.nix { };
           caddy-l4 = server.callPackage ./pkgs/caddy-l4/package.nix { };
+          garage-ui = server.callPackage ./pkgs/garage-ui/package.nix { };
           netbootxyz-snponly = server.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
         };
 

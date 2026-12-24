@@ -2381,11 +2381,11 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 43: garage-ui packaged for the NAS**, the first open item in [nas](nas.md#status); what is known is under [S3](nas.md#s3) there. Find out first whether garage-ui's
-own flake provides a package that builds with the locked `nixpkgs-stable`; if not, package it in `pkgs/` or run its image as a container. Settle how it logs in through
-Pocket ID and which S3 key and admin token it needs. Nothing is deployed: it runs only once the NAS is on NixOS, and until then `garage.greyrock.io` is Garage's S3 API.
+**Step 44: zot packaged or containerised for the NAS**, the first open item in [nas](nas.md#status). It is not in nixpkgs: package it in `pkgs/` or run its image with
+`virtualisation.oci-containers`, so that Renovate can maintain the version. It has to serve the data and the Pocket ID login it has today (home-ops `docker/nas/06-zot`) and run as a user
+of its own, not uid 1000 ("Users and groups" there). Nothing is deployed: until the install it stays in Docker on TrueNAS.
 
-Step 42 is done: the ZFS of `nixpkgs-stable` supports every feature of `tank` and `drone`, and the scheduled replication of `kopiur` to R2 ran at 05:00 on 2026-12-24.
+Step 43 is done: garage-ui is `pkgs/garage-ui`, and [garage-ui](nas.md#garage-ui) has its settings, what it may do and the credentials to make before the install.
 Every step after that is the first open item there, before anything about the NixOS install.
 
 ## Status

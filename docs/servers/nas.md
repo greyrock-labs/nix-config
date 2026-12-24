@@ -231,11 +231,7 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   | `restic-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` | restic on `todds-desktop` | read, write on `restic-todds-desktop` |
   | `restic-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` | restic on `todds-workstation` | read, write on `restic-todds-workstation` |
 
-- **garage-ui** is not needed for the move and comes later, at `garage.greyrock.io`. It needs Garage 2.1.0 or later (its README). Login through
-  Pocket ID (OIDC), not the Garage admin token. Give it its own S3 key (`s3_access_key` / `s3_secret_key`): without one
-  it reads key secrets through the admin API, and an admin token allowed to do that can read every key's secret
-  (README). Its repository has a `flake.nix` and a `nix/` directory; whether they provide a package is not checked yet.
-  If not, package it in `pkgs/` (Go backend, Node frontend) or run its image with `virtualisation.oci-containers`.
+- **garage-ui** was not needed for the move; it comes with NixOS, at `garage.greyrock.io` ("garage-ui" below).
 
 Garage has no conditional writes (`If-None-Match`) and no object
 lock (its known-issues page): check whether a consumer needs either before it moves. claude-sync needs neither: its S3 client
@@ -260,6 +256,43 @@ that is newer at the source, so the first replication to R2 after a copy uploads
 A plain `rclone copy` drops the `Content-Encoding` header, and `rclone check` does not notice. niks3 needs it (its narinfos, listings and logs are
 stored as zstd): copy with `--metadata` and compare the headers of both sides (`rclone lsjson -R --metadata`). `s3d` gives no checksums either, so
 `rclone check` alone compares only sizes; `rclone check --download` compares the contents.
+
+#### garage-ui
+
+Packaged on 2026-12-24 (step 43), not deployed: it runs once the NAS is on NixOS. `pkgs/garage-ui` builds a release with that release's own
+`nix/package.nix` and the servers' nixpkgs. It is not a flake input, because Renovate does not move an input pinned to a tag
+([dependencies](../dependencies.md#what-it-updates)). Read from its source at v0.15.1 and tested in local containers ("Status").
+
+- **Garage:** it needs 2.1.0 or later (its README); the NAS runs 2.6.0. It needs Garage's admin API, which is off on the NAS today: NixOS sets
+  `[admin] api_bind_addr = "127.0.0.1:3903"`, on localhost because `/metrics` there answers without a token. No `admin_token` in `garage.toml`: that one can do everything.
+- **Login:** OIDC only, with `auth.admin` and `auth.token` off (their login routes then do not exist). Settings that worked with Pocket ID 3.4.0, the release
+  home-ops runs: `issuer_url` `https://auth.greyrock.io`, scopes `openid email profile groups`, `role_attribute_path: groups`,
+  `admin_role: garage-admins`, `username_attribute: preferred_username`, `email_attribute: email`, `name_attribute: name`, `cookie_secure: true`, and
+  `server.root_url` `https://garage.greyrock.io`. Without `access_control` only members of the admin group get in; it refuses to start with OIDC and no admin role.
+- **Pocket ID client:** confidential, `pkceEnabled` off (garage-ui sends no code challenge), callback `https://garage.greyrock.io/auth/oidc/callback`, logout callback
+  `https://garage.greyrock.io/login`, `allowedUserGroups` `garage-admins`.
+- **Admin token:** its own, limited to `GetClusterHealth,GetClusterStatus,GetClusterStatistics,GetNodeInfo,GetNodeStatistics,ListBuckets,GetBucketInfo,CreateBucket,UpdateBucket,DeleteBucket`.
+  Left out on purpose: `GetKeyInfo`, which returns the secret of every key, and `CreateKey` and `AllowBucketKey`, which together open every bucket. So the
+  page of access keys shows an error, and keys and their grants stay with the `garage` command. Garage refuses to delete a bucket that is not empty.
+- **S3 key:** its own, read-only on every bucket: the browser lists and downloads, and a delete is refused. The buckets are mostly backups.
+- **Endpoints:** `garage.endpoint` `127.0.0.1:3900` with `use_ssl` off, `admin_endpoint` `http://127.0.0.1:3903`, `region` `us-east-1`; `cors.enabled` off.
+- **Never set `logging.level: debug`:** it logs the OIDC access token (`internal/routes/routes.go`).
+- **Start order:** it exits when Garage's admin API or Pocket ID does not answer at its start. Pocket ID runs in the cluster, which needs the NAS, so the
+  unit has to keep retrying (`RestartSec`, `StartLimitIntervalSec = 0`) and start after Garage. The release's NixOS module (`nix/module.nix`: a dynamic user, the settings as
+  YAML, secrets as `GARAGE_UI_*` in an environment file, the session key kept in `/var/lib/garage-ui`) evaluates on `nixpkgs-stable`, but has only
+  `Restart=on-failure`, which systemd's start limit can end.
+
+Credentials to make before the install; none exists yet. Keys and tokens are in Garage's metadata, which NixOS takes over, so the first two can be
+made while TrueNAS still runs:
+
+| Name at the issuer | Issuer | Stored at | Used by |
+|---|---|---|---|
+| admin token `garage-ui` | Garage on `nas`; made with `garage admin-token create --scope <the list above> garage-ui`, revoked with `garage admin-token delete` | `kv/hosts/nas/garage-ui-admin-token#token` | garage-ui |
+| S3 key `garage-ui` | Garage on `nas`; made with `garage key create garage-ui`, then `garage bucket allow --read --key garage-ui <bucket>` for each bucket | `kv/hosts/nas/garage-s3-garage-ui#access_key_id`, `#secret_access_key` | garage-ui |
+| OIDC client `garage-ui` | Pocket ID; not made by hand: a `PocketIDOIDCClient` and a `PushSecret` in home-ops, as zot has | `kv/cluster-push/pocket-id-garage-ui#client_id`, `#client_secret` | garage-ui |
+
+The owner also adds the group `garage-admins` with its members to `greyrock-labs/pocket-id-provision`, and home-ops' `scripts/openbao/nixos_hosts.yaml` lists the
+`kv/cluster-push/` path for `nas`. The session key is not a stored credential: garage-ui makes it at its first start.
 
 #### Moving the buckets
 
@@ -500,12 +533,22 @@ A box is ticked only when it was verified; the line says how. Each open item is 
     `module/zfs/zfeature.c`, called for read and for write by `spa_ld_check_features` in `module/zfs/spa.c`).
 - [x] S3 service chosen: Garage with garage-ui; MinIO ruled out (owner, 2026-12-21). It replaces `s3d` on TrueNAS,
   before NixOS (owner, 2026-12-23).
-- [ ] garage-ui packaged (its flake, `pkgs/` or a container) with Pocket ID login and its own S3 key, at
-  `garage.greyrock.io` once NixOS runs; the S3 API is then only `s3.greyrock.io`.
+- [x] garage-ui packaged with Pocket ID login and its own S3 key and admin token ("garage-ui"; step 43), 2026-12-24. Not deployed; it goes to `garage.greyrock.io` with the
+  host configuration, and the S3 API is then only `s3.greyrock.io`.
+  - Its flake's package built with the locked `nixpkgs-stable` (`scripts/nix-in-container.sh build`); `pkgs/garage-ui` gives the same store path
+    (`jcs93pm6…-garage-ui-0.15.1`), and a wrong `version` for the hash stops with `NAR hash mismatch`.
+  - Renovate, run locally (`--platform=local --dry-run=lookup`) with `version` set to 0.15.0: the regex manager proposes 0.15.1 (tested with the datasource `git-tags`, because
+    `github-tags` needs a token); the same release as a flake input got no version and no update.
+  - That build in local containers with a throwaway Garage 2.6.0 and Pocket ID 3.4.0, with the token and key above. Without a login every `/api/v1` route tried answered
+    401, a forged cookie too, and the password and token logins 404. A member of `garage-admins` logged in, listed both buckets, read an object, set a quota, created and deleted an empty
+    bucket and logged out through Pocket ID; deleting an object and a bucket with content was refused. A user outside the group got 403 at the callback and no session.
+  - Admin token scopes on that Garage: one with `GetKeyInfo` got another key's secret; the list above gets 403 for keys and grants. The token was not in garage-ui's log.
+  - Not tested: the NixOS unit running, and anything on the NAS.
 - [ ] zot packaged or containerised.
 - [ ] Host configuration in this flake, evaluated and built in CI.
   It sets, beside what "Replacements" lists: `mySystem.network.static.mtu = 9000`; `mySystem.coolercontrol.settingsDir` with the NAS's own settings
   and the IPMI fan plugin; a `mySystem.comin.deployDelay` longer than dns-01's, whose unlocker the NAS OpenBao needs to unseal;
+  garage-ui as "garage-ui" says, with Garage's admin API on localhost;
   trait `nodeExporter` and no `mySystem.autoReboot.schedule`: the NAS never reboots itself (owner), and home-ops' `NixosRebootRequired` alerts when it
   should. dns-01 and the NAS must never restart at the same time, so check that dns-01 is up before rebooting the NAS (dns-01's own check covers the other way);
   `todd` with uid 1000, as on every host; users for `media` (2000:2000), `paperless` (2001:2001), `garage` (3006:3006) and zot (its own).

@@ -16,7 +16,12 @@ the branch prefix `renovate-`, labels and the timezone.
 | The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (GitHub tags of `mholt/caddy-l4`); `hash` is filled in by hand, as the file's comment says |
 | The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); `hash` is filled in by hand, as the file's comment says |
 | netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); `hash` (of the release's `netboot.xyz-snponly.efi`) is filled in by hand, as the file's comment says |
+| garage-ui, Garage's web interface, for the NAS (`pkgs/garage-ui`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `Noooste/garage-ui`); `sha256` (of the release's source) is filled in by hand, as the file's comment says |
 | Fluxer's server image (`ghcr.io/fluxerapp/fluxer`), run on fluxer in `virtualisation.oci-containers` | `image` in `nixos/modules/fluxer/default.nix` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest in `nixos/**/*.nix`; never automerges (`.renovate/autoMerge.json5`) |
+
+A flake input whose `url` names a tag (`comin`, `lanzaboote`) gets no updates: Renovate reads a version only for nixpkgs and a commit only when the `url` has one
+(`lib/modules/manager/nix/extract.ts`), and lock file maintenance stays on the tag. Move those by hand. A package that is only a flake input elsewhere and
+should follow its releases goes in `pkgs/`, as garage-ui does.
 
 Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs and Renovate cannot fill in a Nix hash, so a scheduled
 workflow keeps it current instead: `.forgejo/workflows/update-claude-desktop.yaml` runs
