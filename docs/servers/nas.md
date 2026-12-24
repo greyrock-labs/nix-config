@@ -17,7 +17,7 @@ What it does now is under "Host configuration", and how to operate it in home-op
 - **Hardware:** Supermicro SC846, 24 front bays. `10.1.20.12`, VLAN 20.
 - **Pools:**
   - `tank`: 2x 12-wide raidz2, all 24 front bays. Media and documents; NFS to the cluster.
-  - `drone`: 4x Intel SSD raidz1 on an internal enclosure. Holds Garage's metadata (`/mnt/drone/garage/meta`).
+  - `drone`: 4x Intel SSD raidz1 on an internal enclosure. Holds Garage's metadata and data (`/mnt/drone/garage`).
   - `boot-pool`: one NVMe, TrueNAS's own. Replaced by the NixOS install.
 - **NFS** to the cluster: `/mnt/tank/media` (ten mounts) and `/mnt/tank/apps/paperless`, server
   `nas.internal.greyrock.io`.
@@ -61,7 +61,7 @@ import and sets none.
 | `tank/apps` | 152G | | stays: `paperless` (NFS export), `zot`, `openbao`, `coolercontrol`, `node-exporter`, each a directory |
 | `tank/s3/*` | 187G (destroyed 2026-12-23) | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | gone |
 | `drone/s3/*` | 73.5G (destroyed 2026-12-23) | the same as `tank/s3/*` | gone |
-| `drone/garage/meta`, `tank/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data |
+| `drone/garage/meta`, `drone/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data. The data was in `tank/garage/data` until 2026-12-24 ("Garage's setup") |
 | `tank/iso` | 2.18G | | one Fedora IoT image; destroyed on 2026-12-24 (owner) |
 | `tank/homedirs` | 393K | | one folder of shell dotfiles; destroyed on 2026-12-24 (owner) |
 | `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | Docker's data and TrueNAS's app catalogue; destroyed on 2026-12-24 (owner) |
@@ -188,9 +188,10 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 - **Version:** the container's tag is never newer than `garage_2` in this flake's locked `nixpkgs-stable` (the servers' release), and Renovate does
   not raise it past that before the install, so that NixOS never starts an older Garage on newer data. The cap is
   home-ops `.renovate/apps/garage.json5`, raised by hand after `nixpkgs-stable` has the newer version.
-- **Datasets:** metadata on the SSD pool (`drone/garage/meta`), data on `tank` (`tank/garage/data`), where the largest
-  buckets already live; Garage places data per node, not per bucket. The owner created them, `recordsize` 16K and 1M,
-  owned by `3006:3006` with mode `0700`.
+- **Datasets:** both on the SSD pool: metadata in `drone/garage/meta`, data in `drone/garage/data`, `recordsize` 16K and 1M,
+  owned by `3006:3006` with mode `0700`. The data was on the hard drives, in `tank/garage/data`, until 2026-12-24, and moved because every
+  write waits for the disk (`data_fsync`). That dataset is an old copy: read-only, not mounted, kept until the owner destroys it. Never start
+  Garage on it with the newer metadata.
 - **User:** a fixed UID and GID, which the NixOS host gives its `garage` user too. The old stack's
   `3000:4000` cannot be used again: uid 3000 is `niks3-cache` now. `3006:3006` is free (no user or group above has it).
 - **Metadata engine:** `db_engine = "sqlite"`, not the old stack's LMDB. Garage's documentation says LMDB is prone to
@@ -204,8 +205,8 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   the last start (15:30:11): `snapshots/2026-12-23T23:30:11Z/db.sqlite`, 347 MB (`ls -lR` on the NAS). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
   (`src/model/snapshot.rs`), and every restart of the container starts that again.
 - **Durability:** `metadata_fsync` and `data_fsync` are on, because there is no replica; NixOS keeps both.
-- **Block size:** `block_size` is 10 MiB, not the default 1 MiB, because `data_fsync` waits for the hard drives once per block.
-  Measured on `tank` on 2026-12-24, one fsynced file per block: 6.5 MB/s with 1 MiB, 84 MB/s with 10 MiB. Garage took 64 MB of new data in
+- **Block size:** `block_size` is 10 MiB, not the default 1 MiB, because `data_fsync` waits for the disk once per block.
+  Measured on `tank`, where the data was then, on 2026-12-24, one fsynced file per block: 6.5 MB/s with 1 MiB, 84 MB/s with 10 MiB. Garage took 64 MB of new data in
   8.4 to 9.9 seconds with 1 MiB blocks. Test with new random data: Garage stores repeated blocks once, so sending the same file again looks fast.
   Objects written before the change keep their 1 MiB blocks and stay readable.
 - **Layout:** the container starts with `--single-node`, which wrote layout version 1 on the first start. NixOS needs no flag:
@@ -430,7 +431,7 @@ nix build -L path:.#checks.x86_64-linux.nas
 
 | Date | Decision |
 |---|---|
-| 2026-12-24 | Snapshots (owner): `tank/media` 14 daily and 2 monthly; `tank/apps` 24 hourly, 30 daily and 3 monthly; `tank/garage/data` and `drone/garage/meta` 7 daily |
+| 2026-12-24 | Snapshots (owner): `tank/media` 14 daily and 2 monthly; `tank/apps` 24 hourly, 30 daily and 3 monthly; Garage's data and metadata (`drone/garage/data`, `drone/garage/meta`) 7 daily |
 | 2026-12-24 | `tank/iso` and `tank/homedirs` go (owner): not mounted by NixOS, destroyed at the install |
 | 2026-12-24 | `coolercontrol.greyrock.io` stays, behind Caddy like the other names |
 

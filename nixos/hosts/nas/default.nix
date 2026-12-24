@@ -42,7 +42,7 @@ in
         daily = 30;
         monthly = 3;
       };
-      "tank/garage/data".daily = 7;
+      "drone/garage/data".daily = 7;
       "drone/garage/meta".daily = 7;
     };
 

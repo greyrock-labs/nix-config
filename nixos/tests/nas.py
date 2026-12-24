@@ -45,12 +45,12 @@ with subtest("pools as TrueNAS makes them"):
     nas.succeed("zgenhostid -f 4baf7f2e || true")
     for pool, disk in (("tank", "vdb"), ("drone", "vdc")):
         nas.succeed(f"zpool create -f -o altroot=/mnt -O compression=lz4 -O mountpoint=/{pool} {pool} /dev/{disk}")
-    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create tank/garage; zfs create tank/garage/data; zfs create drone/garage; zfs create drone/garage/meta")
+    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create drone/garage; zfs create drone/garage/data; zfs create drone/garage/meta")
     nas.succeed(
         "chown 2000:2000 /mnt/tank/media; chmod 2775 /mnt/tank/media; echo film >/mnt/tank/media/film; chown 2000:2000 /mnt/tank/media/film",
         f"mkdir -p {APPS}/openbao/data {APPS}/openbao/audit {APPS}/openbao/backup {APPS}/zot/data {APPS}/paperless",
         f"chmod 700 {APPS}/openbao/backup {APPS}/openbao/audit; chown 100:1000 {APPS}/openbao/data {APPS}/openbao/audit; chown 1000:1000 {APPS}/zot {APPS}/zot/data",
-        "chown 3006:3006 /mnt/drone/garage/meta /mnt/tank/garage/data; chmod 700 /mnt/drone/garage/meta /mnt/tank/garage/data",
+        "chown 3006:3006 /mnt/drone/garage/meta /mnt/drone/garage/data; chmod 700 /mnt/drone/garage/meta /mnt/drone/garage/data",
     )
 
 with subtest("OpenBao data written by the release's own binary"):
@@ -105,7 +105,7 @@ with subtest("what the install does by hand"):
 
 with subtest("datasets are mounted under /mnt, and only the listed ones"):
     nas.wait_for_unit("sshd.service")
-    for d in ("tank/media", "tank/apps", "tank/garage/data", "drone/garage/meta"):
+    for d in ("tank/media", "tank/apps", "drone/garage/data", "drone/garage/meta"):
         nas.wait_until_succeeds(f"findmnt -no SOURCE /mnt/{d} | grep -qx {d}")
     nas.fail("test -e /tank -o -e /drone -o -e /mnt/tank/iso")
     nas.succeed("zfs get -Hpo name,property,value mountpoint -t filesystem | diff /root/mountpoints -")
@@ -184,7 +184,7 @@ with check("audit rotation"):
 
 with check("snapshots and scrub metric"):
     nas.succeed("systemctl start sanoid")
-    for d in ("tank/media", "tank/apps", "tank/garage/data", "drone/garage/meta"):
+    for d in ("tank/media", "tank/apps", "drone/garage/data", "drone/garage/meta"):
         nas.wait_until_succeeds(f"zfs list -Ht snapshot -o name {d} | grep autosnap", timeout=60)
     nas.fail("zfs list -Ht snapshot -o name tank/iso | grep autosnap")
     nas.succeed("zpool scrub -w tank; systemctl start zfs-scrub-metric; curl -s http://10.1.20.12:9100/metrics | grep zfs_scrub_last_end_timestamp_seconds{zpool=\\\"tank\\\"}")
