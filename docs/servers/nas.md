@@ -5,7 +5,7 @@ this flake. It is planned apart from the other hosts because the NAS holds the d
 the S3 service the backups and caches use, and the OpenBao every other machine reads its secrets
 from. Keep the status below true.
 
-Last updated: 2026-12-23.
+Last updated: 2026-12-24.
 
 ## What the NAS does today
 
@@ -331,10 +331,10 @@ copy on the NAS. `kopiur` and `cnpg` are also in R2; the two restic buckets have
   down, nothing new can read a secret; running services keep what they rendered. Before the install,
   snapshot OpenBao (Raft); dns-01's unlocker must be up so OpenBao unseals on NixOS. The owner picks
   when.
-- **Pool import.** NixOS's ZFS must support every feature the pools have active. Compare
-  `zpool get all` feature flags on TrueNAS with the ZFS release of `nixpkgs-stable` before the install. The
-  pools are never upgraded during the move; a failed install is rolled back by reinstalling TrueNAS
-  on the boot NVMe and importing them.
+- **Pool import.** NixOS's ZFS must support every feature the pools have active; the ZFS of `nixpkgs-stable` does
+  (compared 2026-12-24, "Status"). The pools are never upgraded during the move; a failed install is rolled back by
+  reinstalling TrueNAS on the boot NVMe and importing them. That works as long as the TrueNAS release knows every active
+  feature, as the present one does: do not reinstall an older one without comparing again.
 - **Install:** on the boot NVMe only (disko must name it by its stable device id); the data disks are
   not touched. The owner boots the NixOS installer from USB.
 - **S3 first:** the consumers are on Garage and have run on it without trouble before the install ("S3" above).
@@ -471,8 +471,9 @@ A box is ticked only when it was verified; the line says how. Each open item is 
     `RepositoryReplication/r2` was started by hand on 2026-12-23 at 15:14. It uploaded the whole repository once, because the copy gave every blob a new time
     ("Garage's setup"). The restarts for the clean-up ended its first pod at 15:30; the second one succeeded at 18:29 (`status.phase` `Succeeded`,
     `lastReplicated` 23:29:36 UTC). Names and sizes of both sides compared at 18:32: R2 has 27187 objects, 48.94 GiB; every blob it lacks was written to Garage after that pod
-    started, and only `kopia.maintenance`, which changes all the time, differs. `status.manualRun.phase` still said `Running` at 20:42, two hours after the job had succeeded: whether the scheduled
-    run at 05:00 starts all the same shows in `lastReplicated`.
+    started, and only `kopia.maintenance`, which changes all the time, differs. `status.manualRun.phase` still said `Running` at 20:42, two hours after the job had succeeded, and still does,
+    but it does not block the schedule: on 2026-12-24 job `r2-repl-1798106400` started at 05:00:01 (`kube_job_status_start_time`), `lastReplicated` is 10:18:48 UTC and
+    `status.phase` `Succeeded`.
   - [x] Cleaned up, 2026-12-23 (the owner did not wait for R2, a copy of a backup):
     - no reader of an old path in either repository or in any ExternalSecret; each of the seven old keys matched its OpenBao path and was still accepted by `s3d`,
       then was deleted (`midclt call s3.accesskey.delete`); `s3d` answers 403 `InvalidAccessKeyId` to all seven and `s3.accesskey.query` is empty;
@@ -485,7 +486,18 @@ A box is ticked only when it was verified; the line says how. Each open item is 
 - [x] The old buckets and the datasets `drone/s3` and `tank/s3` deleted by the owner, 2026-12-23, after a check that they held only the six buckets and had no snapshot, clone,
   share, task or Docker mount. Afterwards `zfs list` finds neither, `sharing.s3.query` is empty, `drone/garage/meta` and `tank/garage/data` are there and Garage is healthy without a restart.
   `s3d` itself still runs with nothing to serve (`service.query`: `RUNNING`, enabled); it goes with TrueNAS.
-- [ ] ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release.
+- [x] ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release (step 42), 2026-12-24: it supports every feature of both pools, so
+  no feature flag stops a read-write import. Not tested by an import; that is the install.
+  - On the NAS, read-only (`sudo zpool get -H -o name,property,value all tank drone`, `zfs version`, `/sys/module/zfs/features.pool`): ZFS 2.4.4; both pools have all
+    47 features it knows, none `disabled` and none `unsupported@`; `compatibility` and `readonly` are `off`; both pools are `ONLINE` without errors.
+  - Active on both (14): `empty_bpobj`, `lz4_compress`, `spacemap_histogram`, `enabled_txg`, `hole_birth`, `extensible_dataset`, `embedded_data`,
+    `userobj_accounting`, `project_quota`, `spacemap_v2`, `log_spacemap`, `zilsaxattr`, `head_errlog`, `vdev_zaps_v2`. `large_blocks` is active on `tank` only
+    (15 in all) and enabled on `drone`. The other 32 are enabled and not in use.
+  - The locked `nixpkgs-stable` has ZFS 2.4.5 as `boot.zfs.package`, its kernel module for the default LTS kernel is the same release and not marked broken
+    (`scripts/nix-in-container.sh eval` on `dns-01`), and nixpkgs adds no patch to the module.
+  - OpenZFS source at tag `zfs-2.4.5`: `module/zcommon/zfeature_common.c` registers the same 47 feature GUIDs as the NAS's module (`diff` of the two lists is
+    empty) and is identical to the file at `zfs-2.4.4`. An import is refused for a feature only if it is active and not registered (`spa_features_check` in
+    `module/zfs/zfeature.c`, called for read and for write by `spa_ld_check_features` in `module/zfs/spa.c`).
 - [x] S3 service chosen: Garage with garage-ui; MinIO ruled out (owner, 2026-12-21). It replaces `s3d` on TrueNAS,
   before NixOS (owner, 2026-12-23).
 - [ ] garage-ui packaged (its flake, `pkgs/` or a container) with Pocket ID login and its own S3 key, at

@@ -4,7 +4,7 @@ The plan and the current status of moving the home-ops docker hosts into this fl
 every machine (servers and desktops) to one deployment tool, comin. Read this file first; it is
 written so that any agent can continue the work: keep the status below true.
 
-Last updated: 2026-12-23.
+Last updated: 2026-12-24.
 
 ## Goal
 
@@ -2381,12 +2381,12 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 42: the ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release**, the first open item in [nas](nas.md#status).
-It is read-only: which features are enabled or active on each pool, which ZFS release the locked nixpkgs has, and whether that release can
-import both pools read-write. Steps 40 and 41 are done: all six buckets are on Garage, the old S3 keys and their paths are gone.
+**Step 43: garage-ui packaged for the NAS**, the first open item in [nas](nas.md#status); what is known is under [S3](nas.md#s3) there. Find out first whether garage-ui's
+own flake provides a package that builds with the locked `nixpkgs-stable`; if not, package it in `pkgs/` or run its image as a container. Settle how it logs in through
+Pocket ID and which S3 key and admin token it needs. Nothing is deployed: it runs only once the NAS is on NixOS, and until then `garage.greyrock.io` is Garage's S3 API.
 
-Look first whether the scheduled replication of `kopiur` to R2 ran at 05:00 (`status.lastReplicated` of `RepositoryReplication/r2` in `system`): the run by hand on 2026-12-23
-succeeded, but its `status.manualRun` stayed `Running`. Every step after that is the first open item there, before anything about the NixOS install.
+Step 42 is done: the ZFS of `nixpkgs-stable` supports every feature of `tank` and `drone`, and the scheduled replication of `kopiur` to R2 ran at 05:00 on 2026-12-24.
+Every step after that is the first open item there, before anything about the NixOS install.
 
 ## Status
 
