@@ -665,7 +665,18 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   opens; the audit log rotates; sanoid takes its snapshots; CoolerControl finds `BMC Fans` under the id its settings name. The seven servers' and `andys-desktop`'s
   systems are the same derivations as before the change. Not tested, because only the machine can show it: the open item "Checked on the machine" below, and SMART
   (the VM has no such disk).
-- [ ] OpenBao Raft snapshot taken and verified before the install.
+- [x] OpenBao Raft snapshot taken and shown to restore (step 46), 2026-12-24: `nas-20261224T152810Z.snap.age` in the R2 bucket `home-ops-openbao-backups`, 235219 bytes
+  encrypted, 233512 bytes decrypted. The owner ran home-ops' restore drill (`scripts/openbao/README.md`, "Restore drill"; `scripts/openbao/nas-restore-check.sh`) from `todds-workstation`:
+  - `docker exec openbao-backup /backup/backup.sh now` took and uploaded it; it was read back from R2, decrypted with the age key in the owner's 1Password and streamed to the NAS,
+    where it had the 233512 bytes the job reported;
+  - the script ended with exit code 0: a throwaway OpenBao (the running container's image, 2.7.4) unsealed through dns-01's unlocker, restored the snapshot, unsealed again
+    with the restored data, and the snapshot job's token renewed against it, which only the NAS's own data accepts;
+  - afterwards no `/run/openbao-restore*` and no throwaway container was left, the running OpenBao had the same start time as before (2026-12-22T21:27:59Z, 0 restarts), and
+    `https://bao.greyrock.io/v1/sys/health` answered 200. The decrypted snapshot was never on the workstation's disk.
+  - The script deletes the snapshot file only once it has started: when it stops at its first checks (not a snapshot, or a container of that name exists),
+    delete `/run/openbao-restore.snap` by hand.
+- [ ] Install runbook in this page (step 47), as every server had one before its install ([servers](README.md#installing)).
+- [ ] OpenBao Raft snapshot taken again right before the install, and its restore checked the same way: OpenBao keeps changing until then, so the one above will be out of date.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,
   registry, Caddy and BGP checked.
 - [ ] On the pools, in the same session, once they are imported and before the services start ("Host configuration"):

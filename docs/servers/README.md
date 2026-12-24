@@ -2385,11 +2385,11 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 46: the OpenBao Raft snapshot, taken and verified before the install**, the first open item in [nas](nas.md#status). The nightly snapshot already goes to R2; this one proves
-that it restores: into a throwaway OpenBao, never into the running one. Nothing is installed: the NAS runs TrueNAS until the install.
+**Step 47: the NAS's install runbook**, the first open item in [nas](nas.md#status): the commands in order, in that page, as every server had before its install. It covers what the
+owner makes first ([nas](nas.md#credentials)), what goes on the pools before the services start, the checks, and the way back to TrueNAS. Nothing is installed or minted in that step.
 
-Step 45 is done: the NAS is `nixos/hosts/nas`, evaluated and built in CI like every host, and tested in a VM ([nas](nas.md#host-configuration), which also lists every
-credential it needs and which of them the owner makes before the install). No machine runs it. Every step after that is the first open item there.
+Step 46 is done: a fresh OpenBao Raft snapshot was restored from R2 into a throwaway OpenBao on 2026-12-24 ([nas](nas.md#status)). **The snapshot has to be taken again right before
+the install**, because OpenBao keeps changing until then; the runbook has it as a step. The NAS runs TrueNAS until the install, and every step after that is the first open item there.
 
 ## Status
 
