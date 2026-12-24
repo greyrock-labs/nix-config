@@ -6,20 +6,21 @@ policy lives here, conditional guidance in `.agents/instructions/`, review rules
 elsewhere. Personal preferences, credentials and permissions belong in user-level config, not in
 this repository.
 
-## Read first
+## Where things are documented
 
 This repository is a NixOS flake for three desktops (todds-desktop, todds-workstation and andys-desktop, which is not installed
 yet, with each user's environment in home-manager) and eight servers (tailscale-exit-01, dns-01, dns-02,
 resolver-01, resolver-02, public-edge, fluxer and nas). comin on every machine polls `main` and switches to
-it, so a merge is a live deployment. Before doing any
-work read the page for it; each holds the plan, the current status, the decisions taken and how to
-continue, so that any agent can pick the work up where the last one stopped:
+it, so a merge is a live deployment.
 
-- servers, and comin on any machine: [docs/servers/README.md](docs/servers/README.md)
-- the NAS: [docs/servers/nas.md](docs/servers/nas.md), after the servers page
-- the desktops and the dotfiles: [docs/migration/README.md](docs/migration/README.md)
+The move of the servers and the NAS to NixOS is finished, so no page has to be read before starting. Look up only
+the section a task needs, from the index in [docs/README.md](docs/README.md). The servers and NAS pages are very
+long, mostly the record of that move: list their headings (`grep -n '^#' <page>`) and read the one section, never the whole page.
 
-[docs/README.md](docs/README.md) indexes everything else.
+- servers, and comin on any machine: [docs/servers/README.md](docs/servers/README.md) (Hosts, Design, Secrets, Installing)
+- the NAS: [docs/servers/nas.md](docs/servers/nas.md) (Host configuration, Decisions, Credentials)
+- the desktops and the dotfiles: [docs/migration/README.md](docs/migration/README.md); `andys-desktop` is still to be
+  installed, so read this page for that work
 
 ## Project conventions
 
@@ -44,8 +45,8 @@ continue, so that any agent can pick the work up where the last one stopped:
 - Docs state a version only when it is part of the fact ("fails before 1.1.0"), never to record
   what is deployed or reviewed.
 - Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same
-  PR, including the status checklist of the work it belongs to (`docs/servers/README.md`,
-  `docs/servers/nas.md` or `docs/migration/README.md`). A change to `nixos/` or
+  PR, including the status checklist when the change belongs to an open item in one (`docs/migration/README.md`;
+  those in `docs/servers/` are complete). A change to `nixos/` or
   `flake.nix` with no Markdown is blocked unless a commit message or the PR
   description has `Docs: none - <reason>`. `.forgejo/scripts/docs_check.py` enforces this as a
   Claude Code hook on push and PR creation (`.claude/settings.json`) and as the `Docs check` CI job

@@ -1,8 +1,8 @@
 # Servers: from Fedora IoT, Ansible and doco-cd to NixOS
 
 The plan and the current status of moving the home-ops docker hosts into this flake, and of moving
-every machine (servers and desktops) to one deployment tool, comin. Read this file first; it is
-written so that any agent can continue the work: keep the status below true.
+every machine (servers and desktops) to one deployment tool, comin. **The plan is complete.** Use this page as a reference, one section
+at a time: Hosts, Design and Installing describe what runs now; the installs and Status are the record of the move.
 
 Last updated: 2026-12-24.
 
@@ -2371,14 +2371,14 @@ resolver-02 is the worked example (its Status item and [Install (step 13)](#inst
 
 ## How this work runs
 
-One step per session, to keep each session small:
+How the plan was carried out, one step per session; no step is left:
 
-1. A new session reads `AGENTS.md`, this file (and [nas](nas.md) for NAS work) and does the step
+1. Each session read `AGENTS.md`, this file (and [nas](nas.md) for NAS work) and did the step
    named under "Next step", nothing beyond it.
-2. It ends by ticking what it verified (with the command and result), updating "Next step" and
+2. It ended by ticking what it verified (with the command and result), updating "Next step" and
    "Last updated", and merging that with its change.
-3. Its last message gives the owner the prompt for the following session, in one code block.
-4. Cleanup is part of the step that causes it, never a later one: secrets, tokens, router rules and records left
+3. Its last message gave the owner the prompt for the following session, in one code block.
+4. Cleanup was part of the step that caused it, never a later one, and still is (`AGENTS.md`): secrets, tokens, router rules and records left
    with no user are removed in the same session (the rule under "home-ops side", and `AGENTS.md`), by running the
    [Cleanup checklist](#cleanup-checklist-every-host) for the host, and each host has a "Cleaned up" item below that
    is ticked only with what was removed or kept and how that was checked.

@@ -5,7 +5,7 @@
 A separate item of the [servers plan](README.md): replacing TrueNAS SCALE on `nas` with NixOS from
 this flake. It is planned apart from the other hosts because the NAS holds the data (two ZFS pools),
 the S3 service the backups and caches use, and the OpenBao every other machine reads its secrets
-from. Keep the status below true.
+from. The move is complete: read the section a task needs, not the whole page.
 
 Last updated: 2026-12-24.
 
