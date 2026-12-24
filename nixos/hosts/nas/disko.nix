@@ -1,7 +1,7 @@
 { ... }:
 {
-  # The system disk, declared for disko: the NVMe SSD TrueNAS boots from, named by its stable by-id
-  # path (read on TrueNAS, 2026-12-24). Its TrueNAS layout (BIOS boot, ESP, boot-pool) is replaced. Only this disk is
+  # The system disk, declared for disko: the NVMe SSD TrueNAS booted from, named by its stable by-id
+  # path (read on TrueNAS, 2026-12-24). Its TrueNAS layout (BIOS boot, ESP, boot-pool) was replaced. Only this disk is
   # listed: disko never touches the pools' disks.
   disko.devices.disk.system = {
     type = "disk";

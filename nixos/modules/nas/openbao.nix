@@ -19,7 +19,7 @@ let
   metricsDir = "/var/lib/openbao-backup-metrics";
   bucket = "home-ops-openbao-backups";
 
-  # home-ops docker/nas/07-openbao/backup.sh; the timer replaces its loop.
+  # Started by the timer below.
   backup = pkgs.writeShellApplication {
     name = "openbao-backup";
     runtimeInputs = with pkgs; [
@@ -81,7 +81,7 @@ let
 in
 {
   # The main OpenBao, bao.greyrock.io (trait `openbaoServer`): one Raft node on the data it had in Docker on TrueNAS
-  # (home-ops docker/nas/07-openbao; how it is operated is in home-ops docker/nas/README.md, "OpenBao"). It unseals with
+  # (how it is operated is in home-ops docs/nas/README.md, "OpenBao"). It unseals with
   # the transit key nas-unseal on dns-01 (nixos/modules/dns/openbao-unseal.nix). Every night a snapshot goes to R2.
   options.mySystem.traits.openbaoServer = lib.mkEnableOption "the main OpenBao, with its nightly snapshot to R2";
 

@@ -11,13 +11,13 @@
   specialArgs,
 }:
 let
-  # The release of OpenBao that wrote the NAS's data (home-ops docker/nas/07-openbao/openbao.yaml).
+  # The release of OpenBao that wrote the NAS's data (in Docker on TrueNAS).
   oldBao = pkgs.fetchzip {
     url = "https://github.com/openbao/openbao/releases/download/v2.7.4/openbao_2.7.4_linux_amd64.tar.gz";
     hash = "sha256-Kcs6kl2vB/xFySTtCYlmdpQIQyI+5hwlfn/GK5xgKAw=";
     stripRoot = false;
   };
-  # home-ops docker/nas/07-openbao/config.hcl: paths as in the container.
+  # Its configuration there: paths as in the container.
   oldConfig = pkgs.writeText "config.hcl" ''
     api_addr     = "https://bao.greyrock.io"
     cluster_addr = "https://127.0.0.1:8201"

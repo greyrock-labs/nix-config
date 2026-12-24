@@ -10,8 +10,8 @@ let
   dataDir = "/mnt/tank/garage/data";
 in
 {
-  # Garage, the S3 service s3.greyrock.io (trait `garage`), on the metadata and data it had in Docker on TrueNAS (home-ops
-  # docker/nas/04-garage; docs/servers/nas.md, "Garage's setup" has the reasons for these settings). The layout is in the
+  # Garage, the S3 service s3.greyrock.io (trait `garage`), on the metadata and data it had in Docker on TrueNAS
+  # (docs/servers/nas.md, "Garage's setup" has the reasons for these settings). The layout is in the
   # metadata, so no --single-node.
   options.mySystem.traits.garage = lib.mkEnableOption "Garage, the S3 service";
 

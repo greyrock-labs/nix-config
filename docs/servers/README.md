@@ -13,7 +13,7 @@ Last updated: 2026-12-24.
   package (Fluxer).
 - Every machine, the two desktops included, deploys the same way: comin pulls `main` from Forgejo and
   switches to it. `system.autoUpgrade` goes away.
-- The NAS (TrueNAS SCALE today) moves too, as a separate item with its own page: [nas](nas.md).
+- The NAS, which ran TrueNAS SCALE, moved too, as a separate item with its own page: [nas](nas.md).
 - Out of scope: the cluster nodes (they stay Talos).
 
 ## Hosts
@@ -2385,10 +2385,10 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 48: the NAS's install**, on a day the owner picks, by the runbook in [nas](nas.md#install-step-48). Its steps 1 to 6 take nothing down (credentials, policy, the seal's files, the build, the DNS names);
-steps 7 and 8 are the last copies and the OpenBao snapshot; steps 9 to 15 are the outage; 16 to 18 are home-ops, the cleanup and the end of the way back. All of it runs from one desktop in one sitting.
+**Step 49: end the way back to TrueNAS**, once the owner calls the NAS's move settled: step 18 of the runbook in [nas](nas.md#install-step-48). It destroys what TrueNAS and Docker left on `drone`, the
+`@before-nixos` snapshots, and the copies on `todds-workstation` and dns-01, and it cannot be undone.
 
-Step 47 (the runbook) is done. The NAS runs TrueNAS until the install, and its open items are in [nas](nas.md#status).
+Step 48 (the install) is done: the NAS runs NixOS since 2026-12-24 ([nas](nas.md#status)).
 
 ## Status
 
@@ -3178,10 +3178,8 @@ state restored; every service checked (answers, scraped, its Gatus check green);
 
 ### After
 
-- [ ] home-ops docs no longer describe Ansible or doco-cd for these hosts; once the NAS is done
-  ([nas](nas.md)), no doco-cd host is left. 2026-12-23: the seven hosts' `docker/` and `ansible/` directories are gone.
-  home-ops still has `ansible/requirements.yaml` (its `ansible.posix` and `community.general` were used only by fluxer's
-  playbook), `ansible/tank.pub` and `ansible/todd.pub` (named only by docs); they go or move with the NAS's playbook.
+- [x] home-ops docs no longer describe Ansible or doco-cd for these hosts, and no doco-cd host is left. 2026-12-23: the seven hosts' `docker/` and `ansible/` directories are gone; 2026-12-24 (home-ops #1948): the NAS's too,
+  with `ansible/requirements.yaml`, the add-docker-app skill and Renovate's rules for them. `ansible/tank.pub` and `ansible/todd.pub` stay (docs name them).
 - [x] This repository's README, `AGENTS.md` and `docs/README.md` describe servers as well as desktops (step 32). Checked
   2026-12-23 against the flake: `scripts/nix-in-container.sh eval --json path:/src#nixosConfigurations --apply …`, printing
   each host's traits, `services.comin`, `system.autoUpgrade.enable` and home-manager users, lists nine hosts:

@@ -3,9 +3,8 @@
 The way in to everything documented in this repository. Repository policy for people and agents
 is in [AGENTS.md](../AGENTS.md).
 
-The flake configures two desktops and seven servers, all deployed by comin
-([how](servers/README.md#deployment-comin)). The NAS's configuration is
-written (`nixos/hosts/nas`) and not installed yet.
+The flake configures two desktops (a third, andys-desktop, is not installed yet) and eight
+servers, all deployed by comin ([how](servers/README.md#deployment-comin)).
 
 ## Servers
 
@@ -16,7 +15,7 @@ every machine: [servers/README.md](servers/README.md).
 - [What runs where](servers/README.md#what-runs-where-and-its-nixos-replacement): each service and its NixOS module.
 - [Secrets](servers/README.md#secrets): how a server reads OpenBao.
 - [Installing](servers/README.md#installing): nixos-anywhere, and each host's install runbook.
-- [NAS](servers/nas.md): from TrueNAS to NixOS, a separate item that is not done yet.
+- [NAS](servers/nas.md): the ZFS pools, NFS, Garage, OpenBao and zot, and how it moved from TrueNAS to NixOS.
 
 ## Desktops
 

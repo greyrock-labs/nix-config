@@ -9,10 +9,9 @@ this repository.
 ## Read first
 
 This repository is a NixOS flake for three desktops (todds-desktop, todds-workstation and andys-desktop, which is not installed
-yet, with each user's environment in home-manager) and seven servers (tailscale-exit-01, dns-01, dns-02,
-resolver-01, resolver-02, public-edge and fluxer). comin on every machine polls `main` and switches to
-it, so a merge is a live deployment. The NAS still runs TrueNAS; its
-configuration (`nixos/hosts/nas`) is not installed yet. Before doing any
+yet, with each user's environment in home-manager) and eight servers (tailscale-exit-01, dns-01, dns-02,
+resolver-01, resolver-02, public-edge, fluxer and nas). comin on every machine polls `main` and switches to
+it, so a merge is a live deployment. Before doing any
 work read the page for it; each holds the plan, the current status, the decisions taken and how to
 continue, so that any agent can pick the work up where the last one stopped:
 

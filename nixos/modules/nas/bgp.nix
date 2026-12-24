@@ -4,7 +4,7 @@ let
 in
 {
   # FRR announcing this host's service address over BGP (trait `bgp`), the way the cluster announces its load balancers.
-  # home-ops docker/nas/00-frr/config/frr.conf, with the same settings; the router's side is home-ops
+  # The settings are those of the FRR container the NAS had under TrueNAS; the router's side is home-ops
   # docs/network/router-baseline.md.
   options.mySystem.traits.bgp = lib.mkEnableOption "FRR announcing the host's service addresses over BGP";
 

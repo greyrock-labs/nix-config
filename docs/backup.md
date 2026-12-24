@@ -52,14 +52,14 @@ every machine.
 
    ```sh
    m=todds-workstation
-   sudo docker exec garage /garage bucket create restic-$m
-   sudo docker exec garage /garage key create restic-$m
-   sudo docker exec garage /garage bucket allow --read --write --key restic-$m restic-$m
+   sudo garage bucket create restic-$m
+   sudo garage key create restic-$m
+   sudo garage bucket allow --read --write --key restic-$m restic-$m
    ```
 
 3. Owner, with your OpenBao login: store the credentials. The key is typed at the prompts, so it stays out of the
    shell history, and the restic password is generated. Record the key in the tables of
-   [nas](servers/nas.md#garages-setup) and home-ops `docker/nas/README.md`:
+   [nas](servers/nas.md#garages-setup) and home-ops `docs/nas/README.md`:
 
    ```fish
    set m todds-workstation; read -s -P 'S3 access key: ' ak; read -s -P 'S3 secret key: ' sk; bao kv put kv/workstation/garage-s3-restic-$m access_key_id=$ak secret_access_key=$sk; set -e ak sk

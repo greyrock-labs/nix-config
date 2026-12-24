@@ -1,5 +1,7 @@
 # NAS: from TrueNAS SCALE to NixOS
 
+**The NAS runs NixOS since 2026-12-24** ([Status](#status)). What is left is the end of the way back to TrueNAS (runbook step 18).
+
 A separate item of the [servers plan](README.md): replacing TrueNAS SCALE on `nas` with NixOS from
 this flake. It is planned apart from the other hosts because the NAS holds the data (two ZFS pools),
 the S3 service the backups and caches use, and the OpenBao every other machine reads its secrets
@@ -7,9 +9,9 @@ from. Keep the status below true.
 
 Last updated: 2026-12-24.
 
-## What the NAS does today
+## What the NAS did under TrueNAS
 
-Read from home-ops on 2026-12-21: `docker/nas/README.md`, `docs/backups/README.md`,
+What it does now is under "Host configuration", and how to operate it in home-ops `docs/nas/README.md`. Read from home-ops on 2026-12-21: `docker/nas/README.md` (removed in #1948), `docs/backups/README.md`,
 `docs/nas/drive-inventory.md` and the cluster manifests. What only TrueNAS knows is under "Inventory from TrueNAS".
 
 - **Hardware:** Supermicro SC846, 24 front bays. `10.1.20.12`, VLAN 20.
@@ -60,8 +62,8 @@ import and sets none.
 | `tank/s3/*` | 187G (destroyed 2026-12-23) | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | gone |
 | `drone/s3/*` | 73.5G (destroyed 2026-12-23) | the same as `tank/s3/*` | gone |
 | `drone/garage/meta`, `tank/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data |
-| `tank/iso` | 2.18G | | one Fedora IoT image; destroyed at the install (owner, 2026-12-24), not mounted |
-| `tank/homedirs` | 393K | | effectively empty (`todd`, 9 entries); destroyed at the install (owner, 2026-12-24), not mounted |
+| `tank/iso` | 2.18G | | one Fedora IoT image; destroyed on 2026-12-24 (owner) |
+| `tank/homedirs` | 393K | | one folder of shell dotfiles; destroyed on 2026-12-24 (owner) |
 | `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | goes: Docker's data and TrueNAS's app catalogue |
 | `drone/.system` | 2.67G | `mountpoint=legacy` | goes: TrueNAS's logs, configuration backups and netdata |
 
@@ -259,11 +261,11 @@ stored as zstd): copy with `--metadata` and compare the headers of both sides (`
 
 #### garage-ui
 
-Packaged on 2026-12-24 (step 43) and in the host configuration (`nixos/modules/nas/garage-ui.nix`), not deployed: it runs once the NAS is on NixOS. `pkgs/garage-ui` builds a release with that release's own
+Runs on the NAS since 2026-12-24 (`nixos/modules/nas/garage-ui.nix`). `pkgs/garage-ui` builds a release with that release's own
 `nix/package.nix` and the servers' nixpkgs. It is not a flake input, because Renovate does not move an input pinned to a tag
 ([dependencies](../dependencies.md#what-it-updates)). Read from its source at v0.15.1 and tested in local containers ("Status").
 
-- **Garage:** it needs 2.1.0 or later (its README); the NAS runs 2.6.0. It needs Garage's admin API, which is off on the NAS today: NixOS sets
+- **Garage:** it needs 2.1.0 or later (its README); the NAS runs 2.6.0. It needs Garage's admin API: NixOS sets
   `[admin] api_bind_addr = "127.0.0.1:3903"`, on localhost because `/metrics` there answers without a token. No `admin_token` in `garage.toml`: that one can do everything.
 - **Login:** OIDC only, with `auth.admin` and `auth.token` off (their login routes then do not exist). Settings that worked with Pocket ID 3.4.0, the release
   home-ops runs: `issuer_url` `https://auth.greyrock.io`, scopes `openid email profile groups`, `role_attribute_path: groups`,
@@ -282,8 +284,7 @@ Packaged on 2026-12-24 (step 43) and in the host configuration (`nixos/modules/n
   YAML, secrets as `GARAGE_UI_*` in an environment file, the session key kept in `/var/lib/garage-ui`) evaluates on `nixpkgs-stable`, but has only
   `Restart=on-failure`, which systemd's start limit can end.
 
-Credentials to make before the install; none exists yet. Keys and tokens are in Garage's metadata, which NixOS takes over, so the first two can be
-made while TrueNAS still runs:
+Its credentials, made on 2026-12-24:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
@@ -444,7 +445,7 @@ Nothing was minted or stored for step 45. Kept, all of them exist:
 | `Unseal CA - certificate` (public) | the owner's private CA | the owner's 1Password; at the install `/var/lib/openbao-seal/unseal-ca.crt` | OpenBao's seal, the snapshot job's certificate check |
 | password of the web interface (a hash) | none | `/mnt/tank/apps/coolercontrol/config/.passwd`; copied to `/etc/coolercontrol/` at the install, before the daemon is reachable: without it CoolerControl takes its default password | CoolerControl |
 
-To make before the install, by the owner or at the owner's word:
+Made for the install on 2026-12-24:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
@@ -454,7 +455,7 @@ To make before the install, by the owner or at the owner's word:
 | a new `secret_id` of the AppRole `nas` (bound to `10.1.25.21/32`, as today) | OpenBao on `nas` | `kv/admin/approle/nas`; at the install `/var/lib/openbao-agent/approle/` | the OpenBao agent |
 
 home-ops' `scripts/openbao/nixos_hosts.yaml` gets the entry `nas` with `cluster-push/pocket-id-zot` and `cluster-push/pocket-id-garage-ui`. No longer read after the
-install, so revoked and soft-deleted then: `kv/hosts/nas/cloudflare-traefik`, `kv/hosts/nas/google-trust-services-eab`, `kv/hosts/nas/technitium-dexd`, `kv/ansible/nas/doco-cd`.
+install, so revoked and soft-deleted on 2026-12-24: `kv/hosts/nas/cloudflare-traefik`, `kv/hosts/nas/google-trust-services-eab`, `kv/hosts/nas/technitium-dexd`, `kv/ansible/nas/doco-cd`.
 
 ## Risks and order
 
@@ -473,6 +474,8 @@ install, so revoked and soft-deleted then: `kv/hosts/nas/cloudflare-traefik`, `k
   host builds are proven first.
 
 ## Install (step 48)
+
+**Done on 2026-12-24; steps 1 to 17, not yet 18.** What happened is under [Status](#status), and what the run corrected is in the steps below.
 
 The pattern is [Install (step 28)](README.md#install-step-28) and [Install (step 30)](README.md#install-step-30), but from a USB stick instead of kexec, because the
 data disks must not be in use while the boot disk is written. All blocks are fish. **Agent** blocks run with tank's key once the owner has started step 48;
@@ -736,11 +739,11 @@ Read 2026-12-24, before the install: one read-only script the owner ran on the N
        tech dns-01 "zones/records/delete?zone=greyrock.io&domain=a-$n.greyrock.io&type=TXT&characterStringsBase64="(string escape --style=url -- (rec a-$n.greyrock.io)) | jq -r .status
    end
    kubectl -n network rollout restart deploy/externaldns-technitium; kubectl -n network rollout status deploy/externaldns-technitium
-   for s in 10.1.20.23 10.1.20.25; for n in bao s3 garage registry coolercontrol; echo "$s $n: "(dig +short @$s $n.greyrock.io A)" | "(dig +short @$s a-$n.greyrock.io TXT)" | "(dig +short @$s k8s.main.a-$n.greyrock.io TXT); end; end
+   for s in 10.1.20.23 10.1.20.25; for n in bao s3 garage registry coolercontrol; echo "$s $n: $(dig +short @$s $n.greyrock.io A) | $(dig +short @$s a-$n.greyrock.io TXT) | $(dig +short @$s k8s.main.a-$n.greyrock.io TXT)"; end; end
    kubectl -n network logs deploy/externaldns-technitium -c external-dns --since 5m | grep -iE 'bao|s3|garage|registry|coolercontrol|error'
    ```
 
-   Every call answers `ok`; on both servers each name is `10.1.25.21` with only the TXT that names `crd/network/nas`; external-dns logs no create, delete or error for them. doco-cd and dexd stay
+   Every call answers `ok`; on both servers each name is `10.1.25.21` with only the TXT that names `crd/network/nas` (the substitutions are quoted, because fish drops the whole line when an unquoted one is empty); external-dns logs no create, delete or error for them. doco-cd and dexd stay
    stopped for good: nothing in `docker/nas` deploys from here on.
 
 ### The day: copies, then the outage
@@ -917,16 +920,17 @@ Read 2026-12-24, before the install: one read-only script the owner ran on the N
     curl -sS https://registry.greyrock.io/v2/_catalog | jq -S . | diff $W/catalog.json - ; and echo registry same
     nas sudo garage bucket list 2>/dev/null | sort | diff $W/buckets.txt - ; and echo buckets same
     nas 'sudo vtysh -c "show bgp summary"; ping -c 3 -M do -s 8972 10.1.20.10; sudo journalctl -u openbao-agent-host -n 5 --no-pager'
-    nas 'for n in 1 3 4 5 6; do echo "fan $n: $(sudo fan rpm $n) rpm $(sudo fan duty $n)%"; done; sudo journalctl -u coolercontrold -u cc-plugin-custom-device -p warning --no-pager | tail -n 20'
-    nas 'for d in /sys/class/hwmon/hwmon*; do if [ "$(cat $d/name)" = drivetemp ]; then echo $(($(cat $d/temp1_input) / 1000)); fi; done | sort -n | uniq -c'
+    echo 'for n in 1 3 4 5 6; do echo "fan $n: $(sudo fan rpm $n) rpm $(sudo fan duty $n)%"; done; sudo journalctl -u coolercontrold -u cc-plugin-custom-device -p warning --no-pager | tail -n 20
+    for d in /sys/class/hwmon/hwmon*; do if [ "$(cat $d/name)" = drivetemp ]; then echo $(($(cat $d/temp1_input) / 1000)); fi; done | sort -n | uniq -c' | string trim | nas bash -s
     nas 'sudo systemctl start openbao-backup; systemctl show openbao-backup -p Result; sudo systemctl start sanoid; zfs list -Ht snapshot -o name | grep -c autosnap; curl -s http://10.1.20.12:9100/metrics | grep -E "^(zfs_scrub_last|openbao_snapshot_last)"'
-    nas 'sudo smartctl --scan | wc -l; comin status | head -n 12'
+    nas 'sudo smartctl --scan | wc -l; sudo comin status | head -n 12'
     tbao kv get -format=json kv/hosts/nas/garage | jq -r .data.metadata.version
     ```
 
     - Codes 200, 403 (Garage refuses an unsigned request), 200, 200 and 200. The certificate is `*.greyrock.io` from Google Trust Services. `registry same`, `buckets same`.
     - Both BGP sessions, to `10.1.20.1` and `10.255.0.1`, show a prefix count and not a state such as `Active`. The large ping gets three answers: jumbo frames work.
-    - No fan at 0 rpm; 24 hard disk temperatures or more, none above 45 °C; no CoolerControl warning about a missing sensor. Watch the temperatures for half an hour in Grafana.
+    - No fan at 0 rpm; 24 hard disk temperatures or more, none above 50 °C (TrueNAS had them at 37 to 49 °C, so the 45 °C first written here was wrong); no CoolerControl warning about a missing sensor (one about the Nuvoton chip without a driver is expected: the fans go through the BMC).
+      todd's login shell is fish, so a script with bash syntax goes through `bash -s`. Watch the temperatures for half an hour in Grafana.
     - The backup's `Result=success` with a new timestamp; at least one snapshot of each dataset; a scrub line for both pools.
 
     Owner: log in at `https://garage.greyrock.io` (it lists seven buckets), `https://registry.greyrock.io` (Pocket ID) and `https://coolercontrol.greyrock.io` (today's password; the default one must be refused).
@@ -951,7 +955,7 @@ Read 2026-12-24, before the install: one read-only script the owner ran on the N
     date -u +%FT%TZ | tee $W/outage-end
     ```
 
-    Every app runs; `rw ok` with owner `2001 2001`; jellyfin has at least 1 NFS mount; the repository is `Ready`; `0` ExternalSecrets that are not ready (they retry by themselves, so repeat this for some minutes); archiving `True` in every cluster. Then: `claude-sync pull` on a desktop, `restic-home snapshots`, `nix path-info --store https://niks3.greyrock.io` on the path of `~/nas-install/system`, one new kopiur snapshot
+    Every app runs (the seven that home-ops scales by NFS, `zeroscaler`, only follow it again after this scale to 1); `rw ok` with owner `2001 2001`; jellyfin has at least 1 NFS mount; the repository is `Ready`; `0` ExternalSecrets that are not ready (they retry by themselves, so repeat this for some minutes); archiving `True` in every cluster. Then: `claude-sync pull` on a desktop, `sudo restic-home snapshots`, `nix path-info --store https://niks3.greyrock.io` on the path of `~/nas-install/system`, one new kopiur snapshot
     succeeded within the hour, and no alert left in Prometheus but `Watchdog` and `InfoInhibitor`.
 
 ### Afterwards
@@ -994,7 +998,7 @@ Read 2026-12-24, before the install: one read-only script the owner ran on the N
 18. Once the owner calls the move settled, which ends the way back:
 
     ```fish
-    nas 'sudo zfs destroy -r drone/ix-apps; sudo zfs destroy -r drone/.system; for d in tank/media tank/apps tank/garage/data drone/garage/meta; do sudo zfs destroy $d@before-nixos; done; zfs list -t all | grep -E "ix-apps|system|before-nixos"'
+    echo 'sudo zfs destroy -r drone/ix-apps; sudo zfs destroy -r drone/.system; for d in tank/media tank/apps tank/garage/data drone/garage/meta; do sudo zfs destroy $d@before-nixos; done; zfs list -t all | grep -E "ix-apps|system|before-nixos"' | nas bash -s
     on dns-01 sudo rm -r /root/nas-way-back
     rm -r ~/nas-way-back ~/nas-install
     ```
@@ -1243,27 +1247,41 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - live and read-only: the Caddy tokens' check on the zone (Cloudflare's `tokens/verify` refuses the present ones although they work, so the runbook does not use it), the credential comparison, the
     answers of step 14's addresses on TrueNAS, the ExternalSecret, archiving and NFS checks;
   - not run, because each changes something: every other command. "Not checked" in the runbook lists what only the install can show.
-- [ ] OpenBao Raft snapshot taken again right before the install, and its restore checked the same way: OpenBao keeps changing until then, so the one above will be out of date.
-- [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,
-  registry, Caddy and BGP checked.
-- [ ] On the pools, in the same session, on TrueNAS once its containers are stopped and before the pools are exported:
-  - [ ] `chown -R 2003:2003` on `/mnt/tank/apps/openbao/data` and `/mnt/tank/apps/openbao/audit` (`100:1000` today); `backup/` stays root's;
-  - [ ] the seal's two files, the AppRole's two and CoolerControl's `.passwd` placed on the boot disk by the installer ("Credentials");
-  - [ ] `tank/iso` and `tank/homedirs` looked at once more and destroyed, `drone/ix-apps` and `drone/.system` once the move is settled.
-- [ ] Checked on the machine, because no test could: the certificate from Google Trust Services, the fans through the BMC with every disk's temperature
-  found, jumbo frames, and both BGP sessions. An alert on `zfs_scrub_last_end_timestamp_seconds` and `zfs_scrub_last_errors` in home-ops.
-- [ ] Uid 1000 freed for `todd` ("Users and groups"; owner, 2026-12-23):
+- [x] OpenBao Raft snapshot taken again right before the install, and its restore checked the same way, 2026-12-24: `nas-20261224T162342Z.snap.age` (239656 bytes); the owner's
+  `nas-restore-check.sh` ended with `restore check passed`.
+- [x] Installed on the boot NVMe (step 48), 2026-12-24, by the runbook with nixos-anywhere from a USB stick. **The outage took 19 min 47 s**, 16:25:42Z (step 9) to 16:45:29Z (step 15).
+  - System `85h22z24…-nixos-system-nas-26.11.20261220.1fbe61b`; `installation finished!`; restart at 16:37:45Z, SSH answered at 16:39:26Z.
+  - Step 13: `systemctl --failed` lists nothing; `zpool status -x`: `all pools are healthy`; the four datasets under `/mnt` and no other; `todd` is uid 1000; `sys/seal-status` is `sealed false`, `transit`, `2.7.4`
+    without a hand; the 15 units `active`; seven secrets.
+  - Step 14: the five names answer 200, 403, 200, 200 and 200; the registry's catalogue and `garage bucket list` are the same as before the install (`diff`); `openbao-backup` ended with `Result=success` and its object is in R2;
+    sanoid made snapshots of each dataset. The owner logged in to garage-ui (seven buckets), zot and CoolerControl with the password of before; CoolerControl's default password gets 401.
+  - Step 15: the twelve apps, kopiur and `offsite-sync` run again; paperless wrote, read and deleted a file as 2001:2001; jellyfin has its NFS 4 mount; `ClusterRepository/nas` is `Ready`; every CloudNativePG cluster archives (`True`,
+    and a new WAL file of `forgejo-postgres` and `niks3-postgres` was archived after a switch); four ExternalSecrets had to be asked to sync again, then all were ready; `claude-sync pull`, `sudo restic-home snapshots` and
+    `nix path-info --store https://niks3.greyrock.io` work; new kopiur snapshots `Succeeded`; only `Watchdog` and `InfoInhibitor` fire.
+- [x] On the pools, in the same session, 2026-12-24:
+  - [x] `/mnt/tank/apps/openbao/data` and `audit` are `2003:2003`, `backup/` is root's (`stat`);
+  - [x] the seal's two files, the AppRole's two and CoolerControl's `.passwd` placed by the installer, root, 0400 (`.passwd` 0600);
+  - [x] `tank/iso` (one Fedora IoT ISO) and `tank/homedirs` (one folder of shell dotfiles) listed once more, no snapshot or clone, and destroyed at the owner's word.
+- [ ] The way back ended (runbook step 18), once the owner calls the move settled: `drone/ix-apps`, `drone/.system`, the four `@before-nixos` snapshots, `~/nas-install` and `~/nas-way-back` on `todds-workstation`, and
+  `/root/nas-way-back` on dns-01. No `zpool upgrade` before that.
+- [x] Checked on the machine, because no test could, 2026-12-24: the certificate `*.greyrock.io` from Google Trust Services (`openssl s_client`); the five fans at 800 to 1600 rpm through the BMC, 28 disk temperatures at 33 to 49 °C, as
+  under TrueNAS, over 20 minutes; MTU 9000 with `ping -M do -s 8972` to `kerfuffle`, `k8s-02` and `k8s-03`; both BGP sessions up (`10.1.20.1` sends 0 prefixes, `10.255.0.1` sends 4, both get 5).
+  home-ops alerts `ZfsScrubOverdue` and `ZfsScrubErrors` are loaded (`health ok`), and both pools report 0 errors.
+- [x] Uid 1000 freed for `todd` ("Users and groups"; owner, 2026-12-23):
   - [x] paperless moved to 2001:2001 on both sides, 2026-12-24, on TrueNAS at the owner's word: its folder held only the empty `incoming`; user and group `paperless` (2001), `chown -R 2001:2001`, and the
     export `anonuid=2001,anongid=2001` (`/etc/exports`). home-ops #1946 set `USERMAP_UID` and `USERMAP_GID` `"2001"` and kopiur's mover for its volume to 2001. Checked: `id paperless` in the container is
     2001:2001, everything it wrote in its volume belongs to 2001, and as that user a file in `incoming` was written (owner 2001:2001), read and deleted;
   - [x] a kopiur snapshot of paperless by the new mover, started by hand on 2026-12-24: `Succeeded` (then deleted);
-  - [ ] zot's data `chown`ed to 2002:2002 ("zot"); then `find /mnt/tank/apps -xdev -uid 1000` finds nothing. `tank/media` had nothing with uid 1000 (`find`, 2026-12-24), and Garage's
+  - [x] zot's data `chown`ed to 2002:2002 ("zot"), 2026-12-24; `find /mnt/tank/apps -xdev -uid 1000` on NixOS finds nothing. `tank/media` had nothing with uid 1000 (`find`, 2026-12-24), and Garage's
     data belongs to 3006 in directories no one else can enter.
 - [x] `s3d`'s on-disk layout read: plain object files under `/mnt/<pool>/s3/<b>/s3data/`, one dataset
   per bucket, six buckets on `drone` and `tank` (`ls`, `find` and `/etc/truenas_s3/buckets.conf` on the NAS, 2026-12-21).
-- [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.
-- [ ] Cleaned up in the same session ([servers](README.md#how-this-work-runs), [Cleanup checklist](README.md#cleanup-checklist-every-host)):
-  `dexd-nas` and `kv/hosts/nas/technitium-dexd`, and every other secret only the TrueNAS
-  apps or Docker stacks read; Cloudflare tokens revoked by the owner. Found 2026-12-22 under `kv/hosts/nas/`, each kept
-  only if the NixOS host reads it: `cloudflare-r2-openbao-backups` (R2 token), `cloudflare-traefik` (Cloudflare token; goes with Traefik, Caddy gets its own),
-  `google-trust-services-eab`, `openbao-backups-age`, `zot` (kept, "zot"); `kv/ansible/nas/doco-cd` (goes).
+- [x] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated, 2026-12-24 (home-ops #1947 before the install, #1948 after). `docs/nas/README.md` there replaces `docker/nas/README.md`;
+  `up{instance="nas.internal.greyrock.io:4243"}` is 1; `scripts/openbao/apply.py plan policies` shows no change. The restore drill script was rewritten without Docker and tested against
+  throwaway OpenBao instances; it has not run on the NAS under NixOS yet, so the next drill is its first run there.
+- [x] Cleaned up in the same session, 2026-12-24 ([servers](README.md#how-this-work-runs), [Cleanup checklist](README.md#cleanup-checklist-every-host)):
+  - revoked first: Traefik's Cloudflare token by the owner (its API answers `false`, Caddy's own `true`), the Technitium token `dexd-nas` and then the user `dexd` (`ok`; neither DNS server lists them), and the old
+    `secret_id` of the AppRole `nas` by the owner (one is left; the agent logged `authentication successful` after a restart);
+  - then soft-deleted: `kv/hosts/nas/cloudflare-traefik`, `google-trust-services-eab`, `technitium-dexd` and `kv/ansible/nas/doco-cd`. Afterwards step 13's checks, the five names, a run of `openbao-backup` and every ExternalSecret were good;
+  - kept, because NixOS reads them: `cloudflare-r2-openbao-backups`, `openbao-backups-age`, `zot`, `garage` and the new ones ("Credentials");
+  - home-ops had no webhook to the NAS's doco-cd (owner).

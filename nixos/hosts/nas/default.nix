@@ -4,8 +4,9 @@ let
 in
 {
   # The NAS on the Servers VLAN (20): the ZFS pools tank and drone, NFS for the cluster, Garage (s3.greyrock.io), OpenBao
-  # (bao.greyrock.io) and the container registry (registry.greyrock.io), replacing TrueNAS and its Docker stacks (home-ops
-  # docker/nas, ansible/nas). docs/servers/nas.md has the plan, what the install needs and what is carried over.
+  # (bao.greyrock.io) and the container registry (registry.greyrock.io), which replaced TrueNAS and its Docker stacks
+  # on 2026-12-24. docs/servers/nas.md has the reasons, the decisions and the install; home-ops docs/nas/README.md
+  # how it is operated.
   imports = [
     ./hardware.nix
     ./disko.nix

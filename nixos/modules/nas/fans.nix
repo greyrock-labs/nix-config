@@ -10,7 +10,8 @@ let
   pluginId = "custom-device";
   pluginDir = "/var/lib/coolercontrol/plugins/${pluginId}";
 
-  # Kept close to home-ops docker/nas/05-coolercontrol/fan, whose comments say why it caches and locks.
+  # Kept close to the script the NAS had under TrueNAS (home-ops history, docker/nas/05-coolercontrol/fan), whose
+  # comments say why it caches and locks.
   fan = pkgs.writeShellApplication {
     name = "fan";
     runtimeInputs = with pkgs; [

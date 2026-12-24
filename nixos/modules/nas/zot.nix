@@ -8,7 +8,7 @@ let
   package = pkgs.callPackage ../../../pkgs/zot/package.nix { };
   secrets = config.mySystem.openbaoAgent.secrets;
   dataDir = "/mnt/tank/apps/zot/data";
-  # ./zot.json is home-ops docker/nas/06-zot/config/config.json, unchanged; these are the values that differ here.
+  # ./zot.json is the configuration zot had in Docker, unchanged; these are the values that differ here.
   settings = (pkgs.formats.json { }).generate "zot.json" (
     lib.recursiveUpdate (lib.importJSON ./zot.json) {
       storage.rootDirectory = dataDir;
