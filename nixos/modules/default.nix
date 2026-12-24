@@ -39,5 +39,6 @@
     ./backup.nix
     ./ssh.nix
     ./wakeonlan.nix
+    ./keychron.nix
   ];
 }

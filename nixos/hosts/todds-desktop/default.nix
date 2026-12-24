@@ -30,6 +30,7 @@
       homeBackup = true;
       sshServer = true;
       wakeOnLan = true;
+      keychron = true;
     };
   };
 

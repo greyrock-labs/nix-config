@@ -33,6 +33,7 @@
       wakeOnLan = lib.mkEnableOption "waking from a magic packet on the wired network";
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";
       firefoxAutostart = lib.mkEnableOption "starting Firefox at login";
+      keychron = lib.mkEnableOption "configuring a Keychron keyboard with Keychron Launcher in Chrome";
     };
   };
 

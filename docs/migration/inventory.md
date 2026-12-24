@@ -127,6 +127,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | wakeOnLan | yes | yes | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
 | firefoxAutostart | no | yes | Firefox starts at login |
+| keychron | yes (not Andy's) | yes | udev access for configuring a Keychron keyboard with [Keychron Launcher](https://launcher.keychron.com) in Chrome (`nixos/modules/keychron.nix`) |
 
 ## Packages
 
