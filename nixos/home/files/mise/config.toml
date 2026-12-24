@@ -18,7 +18,6 @@ _.file = [
 ]
 
 [tools]
-codex = "latest"
 fnox = "latest"
 go = "latest"
 gh = "latest"
