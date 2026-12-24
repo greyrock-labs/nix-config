@@ -36,6 +36,8 @@ in
         # One node has no replica to repair from, so writes reach the disk before they are acknowledged.
         metadata_fsync = true;
         data_fsync = true;
+        # Every block waits for the hard drives, so few large blocks are much faster than the default 1 MiB ones.
+        block_size = "10MiB";
         replication_factor = 1;
 
         rpc_bind_addr = "127.0.0.1:3901";

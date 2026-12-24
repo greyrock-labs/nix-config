@@ -204,6 +204,10 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   the last start (15:30:11): `snapshots/2026-12-23T23:30:11Z/db.sqlite`, 347 MB (`ls -lR` on the NAS). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
   (`src/model/snapshot.rs`), and every restart of the container starts that again.
 - **Durability:** `metadata_fsync` and `data_fsync` are on, because there is no replica; NixOS keeps both.
+- **Block size:** `block_size` is 10 MiB, not the default 1 MiB, because `data_fsync` waits for the hard drives once per block.
+  Measured on `tank` on 2026-12-24, one fsynced file per block: 6.5 MB/s with 1 MiB, 84 MB/s with 10 MiB. Garage took 64 MB of new data in
+  8.4 to 9.9 seconds with 1 MiB blocks. Test with new random data: Garage stores repeated blocks once, so sending the same file again looks fast.
+  Objects written before the change keep their 1 MiB blocks and stay readable.
 - **Layout:** the container starts with `--single-node`, which wrote layout version 1 on the first start. NixOS needs no flag:
   the layout is in the metadata.
 - **Region:** `us-east-1`, path-style requests; a request signed for another region is refused.
