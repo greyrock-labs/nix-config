@@ -1,6 +1,6 @@
 # NAS: from TrueNAS SCALE to NixOS
 
-**The NAS runs NixOS since 2026-12-24** ([Status](#status)). What is left is the end of the way back to TrueNAS (runbook step 18).
+**The NAS runs NixOS since 2026-12-24** ([Status](#status)). The move is settled and the way back to TrueNAS has ended (runbook step 18, 2026-12-24): there is nothing left to return to.
 
 A separate item of the [servers plan](README.md): replacing TrueNAS SCALE on `nas` with NixOS from
 this flake. It is planned apart from the other hosts because the NAS holds the data (two ZFS pools),
@@ -64,15 +64,15 @@ import and sets none.
 | `drone/garage/meta`, `tank/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data |
 | `tank/iso` | 2.18G | | one Fedora IoT image; destroyed on 2026-12-24 (owner) |
 | `tank/homedirs` | 393K | | one folder of shell dotfiles; destroyed on 2026-12-24 (owner) |
-| `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | goes: Docker's data and TrueNAS's app catalogue |
-| `drone/.system` | 2.67G | `mountpoint=legacy` | goes: TrueNAS's logs, configuration backups and netdata |
+| `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | Docker's data and TrueNAS's app catalogue; destroyed on 2026-12-24 (owner) |
+| `drone/.system` | 2.67G | `mountpoint=legacy` | a TrueNAS update image, its configuration backups and netdata; destroyed on 2026-12-24 (owner) |
 
 - Mountpoints are `/mnt/<dataset>` because TrueNAS imports pools with `altroot=/mnt` (`plugins/pool_/import_pool.py`); none is
   set on `tank` or `drone` themselves. Imported without it they mount at `/tank` and `/drone`, so the host configuration has to
   bring `/mnt` back: the NFS paths and the containers' directories depend on it.
 - `acltype=nfsv4` is a TrueNAS addition: on Linux, OpenZFS treats it as `off` (`zfsprops(7)`). Only the `s3` datasets use it.
 - `networking.hostId` is `4baf7f2e`, the NAS's present one (`hostid`): with the same id the pools import without force.
-- Docker's named volumes are in `drone/ix-apps`: among them Traefik's `acme` (the wildcard certificate). It is not carried
+- Docker's named volumes were in `drone/ix-apps`: among them Traefik's `acme` (the wildcard certificate). It was not carried
   over: Caddy cannot read `acme.json` and gets its own certificate.
 - `/home/truenas_admin` (OpenBao's seal token and CA, doco-cd's credentials) is not on `tank` or `drone`, so the install
   on the boot NVMe wipes it: the seal files come from the owner's 1Password instead, and a copy leaves the NAS first ([Install (step 48)](#install-step-48), steps 4 and 7).
@@ -149,7 +149,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 
 | Today | NixOS | Notes |
 |---|---|---|
-| ZFS pools `tank`, `drone` | `boot.supportedFilesystems = [ "zfs" ]`, `boot.zfs.extraPools`, `networking.hostId` | imported as they are; no `zpool upgrade` until the move is settled, so TrueNAS can still import them |
+| ZFS pools `tank`, `drone` | `boot.supportedFilesystems = [ "zfs" ]`, `boot.zfs.extraPools`, `networking.hostId` | imported as they are. No `zpool upgrade` was run during the move, so that TrueNAS could still import them; none has been run since |
 | Snapshots: none today | `services.sanoid` | new; retention under [Decisions](#decisions) |
 | Scrubs; no SMART tests today | `services.zfs.autoScrub`, `services.smartd` | self-tests are new |
 | NFS exports | `services.nfs.server` (`nixos/modules/nas/nfs.nix`) | same paths and ids ("NFS exports"), NFSv4 only, for the cluster nodes only |
@@ -392,14 +392,14 @@ release that runs today, and tested in local containers ("Status").
 
 ## Host configuration
 
-`nixos/hosts/nas` with the modules in `nixos/modules/nas/`, written on 2026-12-24 (step 45). Nothing of it is deployed. Facts it rests on were read on the
+`nixos/hosts/nas` with the modules in `nixos/modules/nas/`, written on 2026-12-24 (step 45) and deployed since the install that day (step 48). Facts it rests on were read on the
 NAS that day by one read-only script, run at the owner's word (`truenas_admin`, exit code 0), and from Prometheus.
 
 | Part | Where | What is particular |
 |---|---|---|
 | Hardware, disk | `hardware.nix`, `disko.nix` | board ASRock Rack X570D4U-2L2T, Ryzen 5 5600G, UEFI. disko names only the boot NVMe, `nvme-SAMSUNG_MZ1LB1T9HALS-00007_S436NA0N765111`. `drivetemp` is loaded: the chassis fans follow the disks' temperatures |
 | Network | `default.nix` | `enp36s0f0` by its MAC address `9c:6b:00:d2:9d:7d`, `10.1.20.12/24` and `10.1.25.21/32`, MTU 9000. Open: 22, 80 and 443; 2049, the exporters, OpenBao's metrics (9201) and comin from the cluster nodes; 179 from the two BGP peers |
-| Pools | `zfs.nix` | each dataset is mounted by name at `/mnt/<dataset>` and no pool property changes, so TrueNAS can still import them. `zfs mount -a` is off, a dataset that is not listed is not mounted. A missing pool does not stop the boot; what needs it stays down. Scrub monthly, SMART self-tests weekly (short) and on the 15th (long) |
+| Pools | `zfs.nix` | each dataset is mounted by name at `/mnt/<dataset>` and no pool property changes. `zfs mount -a` is off, a dataset that is not listed is not mounted. A missing pool does not stop the boot; what needs it stays down. Scrub monthly, SMART self-tests weekly (short) and on the 15th (long) |
 | NFS | `nfs.nix` | NFSv4 only: Prometheus counted no NFSv3 request in a week (137 million NFSv4) and the cluster mounts with 4.2 |
 | BGP | `bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
 | OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
@@ -459,6 +459,8 @@ install, so revoked and soft-deleted on 2026-12-24: `kv/hosts/nas/cloudflare-tra
 
 ## Risks and order
 
+Written before the install, which is done; reinstalling TrueNAS is no longer a way back (Status).
+
 - **OpenBao is here.** Every machine and the cluster's ExternalSecrets read from it. While the NAS is
   down, nothing new can read a secret; running services keep what they rendered. Before the install,
   snapshot OpenBao (Raft); dns-01's unlocker must be up so OpenBao unseals on NixOS. The owner picks
@@ -475,7 +477,7 @@ install, so revoked and soft-deleted on 2026-12-24: `kv/hosts/nas/cloudflare-tra
 
 ## Install (step 48)
 
-**Done on 2026-12-24; steps 1 to 17, not yet 18.** What happened is under [Status](#status), and what the run corrected is in the steps below.
+**Done on 2026-12-24, all 18 steps.** What happened is under [Status](#status), and what the run corrected is in the steps below.
 
 The pattern is [Install (step 28)](README.md#install-step-28) and [Install (step 30)](README.md#install-step-30), but from a USB stick instead of kexec, because the
 data disks must not be in use while the boot disk is written. All blocks are fish. **Agent** blocks run with tank's key once the owner has started step 48;
@@ -1007,6 +1009,8 @@ Read 2026-12-24, before the install: one read-only script the owner ran on the N
 
 ### The way back to TrueNAS
 
+**Ended on 2026-12-24 (step 18).** What this section uses (the snapshots, Docker's data, the TrueNAS settings and ISO) is destroyed; it is kept as the record of the plan.
+
 | Where it stopped | What to do |
 |---|---|
 | Steps 1 to 8 | Nothing is down. If step 6 ran, `sudo docker start doco-cd`, and stop `dexd` again if doco-cd brings it back: external-dns keeps the five names |
@@ -1262,8 +1266,16 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - [x] `/mnt/tank/apps/openbao/data` and `audit` are `2003:2003`, `backup/` is root's (`stat`);
   - [x] the seal's two files, the AppRole's two and CoolerControl's `.passwd` placed by the installer, root, 0400 (`.passwd` 0600);
   - [x] `tank/iso` (one Fedora IoT ISO) and `tank/homedirs` (one folder of shell dotfiles) listed once more, no snapshot or clone, and destroyed at the owner's word.
-- [ ] The way back ended (runbook step 18), once the owner calls the move settled: `drone/ix-apps`, `drone/.system`, the four `@before-nixos` snapshots, `~/nas-install` and `~/nas-way-back` on `todds-workstation`, and
-  `/root/nas-way-back` on dns-01. No `zpool upgrade` before that.
+- [x] The way back ended (runbook step 18, step 49), 2026-12-24 at 17:17Z, at the owner's word, half an hour after the outage and so before the first night on NixOS:
+  - before: no failed units, `all pools are healthy`, `sealed false`, only `Watchdog` firing. `openbao-backup` had succeeded twice on NixOS (16:40Z and 17:03Z), both started by hand; its timer had not
+    fired yet (first run 2026-12-25 08:45Z). No kopiur snapshot had failed since 2026-12-09;
+  - looked at first, through read-only mounts: `drone/ix-apps` (3.23G) held Docker's images and containers, the app catalogue, doco-cd's data and Traefik's `acme`, and the applications' named volumes were empty;
+    `drone/.system` (2.67G) held a 2.2G update image, 502M of netdata, 114 configuration backups and Samba's and NFS's state. Nothing was mounted, cloned or held;
+  - destroyed: both datasets, and `@before-nixos` of `tank/media`, `tank/apps`, `tank/garage/data` and `drone/garage/meta` (`zfs destroy`, each exit code 0); then
+    `zfs list -t all | grep -E "ix-apps|system|before-nixos"` prints nothing. `drone` went from 9.76G to 1.64G allocated;
+  - removed: `~/nas-install` (4.2G) and `~/nas-way-back` (1.1M) on `todds-workstation`, `/root/nas-way-back` (1008K) on dns-01, which has no failed units;
+  - after: no failed units, both pools healthy, `sealed false`, the ten services checked `active`, the five names answer 200, 403, 200, 200 and 200, every ExternalSecret is ready, `ClusterRepository/nas` is `Ready`,
+    only `Watchdog` fires. `zpool upgrade` was not run.
 - [x] Checked on the machine, because no test could, 2026-12-24: the certificate `*.greyrock.io` from Google Trust Services (`openssl s_client`); the five fans at 800 to 1600 rpm through the BMC, 28 disk temperatures at 33 to 49 °C, as
   under TrueNAS, over 20 minutes; MTU 9000 with `ping -M do -s 8972` to `kerfuffle`, `k8s-02` and `k8s-03`; both BGP sessions up (`10.1.20.1` sends 0 prefixes, `10.255.0.1` sends 4, both get 5).
   home-ops alerts `ZfsScrubOverdue` and `ZfsScrubErrors` are loaded (`health ok`), and both pools report 0 errors.

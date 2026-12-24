@@ -32,8 +32,8 @@ let
   };
 in
 {
-  # The ZFS data pools of the NAS, made by TrueNAS and imported as they are: nothing here changes a pool, so TrueNAS can
-  # still import them (docs/servers/nas.md, "Risks and order"). TrueNAS imports with altroot=/mnt, so the datasets'
+  # The ZFS data pools of the NAS, made by TrueNAS and imported as they are: nothing here changes a pool
+  # (docs/servers/nas.md, "Host configuration"). TrueNAS imported them with altroot=/mnt, so the datasets'
   # own mountpoints lack the /mnt. Each dataset is therefore mounted by name at /mnt/<dataset> (`zfsutil` allows that for a
   # dataset whose mountpoint is not `legacy`), and `zfs mount -a`, which would mount all of them at /tank and /drone, is
   # off. A dataset that is not listed is not mounted.

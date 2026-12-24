@@ -2385,10 +2385,7 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 49: end the way back to TrueNAS**, once the owner calls the NAS's move settled: step 18 of the runbook in [nas](nas.md#install-step-48). It destroys what TrueNAS and Docker left on `drone`, the
-`@before-nixos` snapshots, and the copies on `todds-workstation` and dns-01, and it cannot be undone.
-
-Step 48 (the install) is done: the NAS runs NixOS since 2026-12-24 ([nas](nas.md#status)).
+Nothing is left in this plan. Step 49, the last one, ended the way back to TrueNAS on 2026-12-24 ([nas](nas.md#status)). Every server and the NAS run NixOS, deployed by comin.
 
 ## Status
 
@@ -3179,7 +3176,8 @@ state restored; every service checked (answers, scraped, its Gatus check green);
 ### After
 
 - [x] home-ops docs no longer describe Ansible or doco-cd for these hosts, and no doco-cd host is left. 2026-12-23: the seven hosts' `docker/` and `ansible/` directories are gone; 2026-12-24 (home-ops #1948): the NAS's too,
-  with `ansible/requirements.yaml`, the add-docker-app skill and Renovate's rules for them. `ansible/tank.pub` and `ansible/todd.pub` stay (docs name them).
+  with `ansible/requirements.yaml`, the add-docker-app skill and Renovate's rules for them. The last two files, `ansible/tank.pub` and `ansible/todd.pub`,
+  were copies of `nixos/keys/` that nothing read; home-ops #1949 removed them and the `ansible/` directory the same day.
 - [x] This repository's README, `AGENTS.md` and `docs/README.md` describe servers as well as desktops (step 32). Checked
   2026-12-23 against the flake: `scripts/nix-in-container.sh eval --json path:/src#nixosConfigurations --apply …`, printing
   each host's traits, `services.comin`, `system.autoUpgrade.enable` and home-manager users, lists nine hosts:
