@@ -2381,13 +2381,12 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 42: the ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release**, the first open item in [nas](nas.md#status) that is not
-a running job. It is read-only: which features are enabled or active on each pool, which ZFS release the locked nixpkgs has, and whether that release can
+**Step 42: the ZFS feature flags of `tank` and `drone` compared with the nixpkgs ZFS release**, the first open item in [nas](nas.md#status).
+It is read-only: which features are enabled or active on each pool, which ZFS release the locked nixpkgs has, and whether that release can
 import both pools read-write. Steps 40 and 41 are done: all six buckets are on Garage, the old S3 keys and their paths are gone.
 
-Three read-only checks are still open there, looked at first: the replication of `kopiur` to R2 (`RepositoryReplication/r2`), Garage's first
-automatic metadata snapshot, 3 hours after its last start (2026-12-23 at 15:30), and the finished scrub of `tank`.
-Every step after that is the first open item there, before anything about the NixOS install.
+Look first whether the scheduled replication of `kopiur` to R2 ran at 05:00 (`status.lastReplicated` of `RepositoryReplication/r2` in `system`): the run by hand on 2026-12-23
+succeeded, but its `status.manualRun` stayed `Running`. Every step after that is the first open item there, before anything about the NixOS install.
 
 ## Status
 

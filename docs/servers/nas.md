@@ -198,10 +198,9 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   [known issues](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/)).
 - **Metadata snapshots:** `metadata_auto_snapshot_interval` is set. The same known-issues page says a filesystem
   snapshot of the metadata directory may be inconsistent, so the ZFS snapshots are not the only copy. It is `6h`, in
-  `snapshots/` in the metadata directory; the first automatic one has not been seen yet (no
-  `snapshots/` on 2026-12-23 at 12:45; none at 14:05, when the move of `restic-todds-desktop` recreated the container; none at 14:28, 22 minutes after that start; the move of `cnpg` recreated it at 14:38, none at 14:57; the move of `kopiur` recreated it at 15:11 and the clean-up at 15:30, so the next is due at about 18:30). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
-  (`src/model/snapshot.rs`), and every bucket move recreates the container and starts that again: look at least 3 hours after the
-  last move.
+  `snapshots/` in the metadata directory; the first automatic one is from 2026-12-23 18:30:11, 3 hours after
+  the last start (15:30:11): `snapshots/2026-12-23T23:30:11Z/db.sqlite`, 347 MB (`ls -lR` on the NAS). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
+  (`src/model/snapshot.rs`), and every restart of the container starts that again.
 - **Durability:** `metadata_fsync` and `data_fsync` are on, because there is no replica; NixOS keeps both.
 - **Layout:** the container starts with `--single-node`, which wrote layout version 1 on the first start. NixOS needs no flag:
   the layout is in the metadata.
@@ -353,12 +352,9 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   `initshutdownscript.query`, `s3.config`, `sharing.s3.query`, `s3.accesskey.query`, `alertservice.query`,
   `alertclasses.config`, `alert.list` and `service.query`, each limited to named fields without credentials. Compared with home-ops:
   the ten media mounts and the paperless one match the two exports, and the running containers match `docker/nas`.
-- [ ] A finished scrub of `tank` and `drone` without errors before the install ("Tasks"). The owner started both by hand on
-  2026-12-23; `zpool status`: `drone` `scrub repaired 0B in 00:01:04 with 0 errors`, `tank` still in progress (12:09: 9.13% done,
-  0B repaired, about 6.5 hours to go; 12:45: 16.74%, 0B repaired, about 6.25 hours to go; paused from 13:18 to 14:05 for
-  the copy of `restic-todds-desktop`, resumed at 21.71%, 0B repaired, about 6.5 hours to go; paused again by the owner's word at 14:34,
-  27.85% done, 0B repaired, until `kopiur` had moved; resumed at 15:25:57, 27.86% done, 0B repaired, about 6 hours to go). Tick it when
-  `sudo zpool status tank` shows its scrub finished with 0 errors.
+- [x] A finished scrub of `tank` and `drone` without errors before the install ("Tasks"). The owner started both by hand on 2026-12-23. `sudo zpool status`:
+  `drone` `scrub repaired 0B in 00:01:04 with 0 errors on Wed Dec 23 11:31:03 2026`, `tank` `scrub repaired 0B in 09:10:10 with 0 errors on Wed Dec 23
+  20:40:11 2026` (paused while the buckets moved), no device with a read, write or checksum error in `tank`.
 - [x] Garage runs on TrueNAS in Docker (home-ops `docker/nas/04-garage`) beside `s3d`, set up as "Garage's setup" says:
   six empty buckets, one key per consumer in OpenBao, and a test object written, read and deleted through
   `garage.greyrock.io`. No consumer moves yet. 2026-12-23, home-ops #1910:
@@ -371,7 +367,7 @@ A box is ticked only when it was verified; the line says how. Each open item is 
     back with the same SHA-256, and again after `docker rm -f garage` and doco-cd's new container; then objects, bucket and key
     deleted (the key answers 403);
   - `https://s3.greyrock.io/` still answers `AccessDenied` (403) from `s3d`.
-- [ ] The consumers moved to Garage one at a time ("Moving the buckets"), each checked. This may take several sessions;
+- [x] The consumers moved to Garage one at a time ("Moving the buckets"), each checked. This may take several sessions;
   tick each bucket when its check passed:
   - [x] `claude-sync`, 2026-12-23 (home-ops #1911, nix-config #165):
     - route tested first in local containers (the NAS's Traefik and Garage images, a second Garage as `s3d`): signed requests of rclone
@@ -471,10 +467,12 @@ A box is ticked only when it was verified; the line says how. Each open item is 
       `atuin` restored into a throwaway volume was equal to the live one (`diff -rq`); the Kopia server is connected and lists its 35 sources;
     - WAL of all seven database clusters archived after a `pg_switch_wal`; `offsite-sync` by hand copied 30 objects and deleted none; `claude-sync` pushed, `restic-home snapshots`
       listed on `todds-workstation`, the other restic bucket lists with its key, and niks3 serves a narinfo.
-  - [ ] The replication of `kopiur` to R2 from Garage: a dry run of the same `sync-to` found `0 BLOBs to delete` and no blob only in R2, then
-    `RepositoryReplication/r2` was started by hand (2026-12-23 15:14). It uploads all 48 GiB once, because the copy gave every blob a new time
-    ("Garage's setup"), at about 5 MiB/s. The restarts for the clean-up ended its first pod at 15:30 (the blob it failed on is intact in Garage); the job's second one
-    went on. Tick it when `status.manualRun.phase` is `Succeeded` and R2 has every blob of Garage's `kopiur`.
+  - [x] The replication of `kopiur` to R2 from Garage: a dry run of the same `sync-to` found `0 BLOBs to delete` and no blob only in R2, then
+    `RepositoryReplication/r2` was started by hand on 2026-12-23 at 15:14. It uploaded the whole repository once, because the copy gave every blob a new time
+    ("Garage's setup"). The restarts for the clean-up ended its first pod at 15:30; the second one succeeded at 18:29 (`status.phase` `Succeeded`,
+    `lastReplicated` 23:29:36 UTC). Names and sizes of both sides compared at 18:32: R2 has 27187 objects, 48.94 GiB; every blob it lacks was written to Garage after that pod
+    started, and only `kopia.maintenance`, which changes all the time, differs. `status.manualRun.phase` still said `Running` at 20:42, two hours after the job had succeeded: whether the scheduled
+    run at 05:00 starts all the same shows in `lastReplicated`.
   - [x] Cleaned up, 2026-12-23 (the owner did not wait for R2, a copy of a backup):
     - no reader of an old path in either repository or in any ExternalSecret; each of the seven old keys matched its OpenBao path and was still accepted by `s3d`,
       then was deleted (`midclt call s3.accesskey.delete`); `s3d` answers 403 `InvalidAccessKeyId` to all seven and `s3.accesskey.query` is empty;
