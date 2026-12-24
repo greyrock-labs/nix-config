@@ -190,8 +190,8 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
   home-ops `.renovate/apps/garage.json5`, raised by hand after `nixpkgs-stable` has the newer version.
 - **Datasets:** both on the SSD pool: metadata in `drone/garage/meta`, data in `drone/garage/data`, `recordsize` 16K and 1M,
   owned by `3006:3006` with mode `0700`. The data was on the hard drives, in `tank/garage/data`, until 2026-12-24, and moved because every
-  write waits for the disk (`data_fsync`). That dataset is an old copy: read-only, not mounted, kept until the owner destroys it. Never start
-  Garage on it with the newer metadata.
+  write waits for the disk (`data_fsync`). That dataset, its parent `tank/garage` and the
+  snapshots of the move were destroyed the same day (`zfs destroy`, each exit code 0).
 - **User:** a fixed UID and GID, which the NixOS host gives its `garage` user too. The old stack's
   `3000:4000` cannot be used again: uid 3000 is `niks3-cache` now. `3006:3006` is free (no user or group above has it).
 - **Metadata engine:** `db_engine = "sqlite"`, not the old stack's LMDB. Garage's documentation says LMDB is prone to
