@@ -73,19 +73,19 @@ import and sets none.
 - Docker's named volumes are in `drone/ix-apps`: among them Traefik's `acme` (the wildcard certificate). It is not carried
   over: Caddy cannot read `acme.json` and gets its own certificate.
 - `/home/truenas_admin` (OpenBao's seal token and CA, doco-cd's credentials) is not on `tank` or `drone`, so the install
-  on the boot NVMe wipes it: OpenBao's seal files have to be put on the NixOS host another way before it can unseal.
+  on the boot NVMe wipes it: the seal files come from the owner's 1Password instead, and a copy leaves the NAS first ([Install (step 48)](#install-step-48), steps 4 and 7).
 
 ### NFS exports
 
 | Path | Clients | Every client becomes | Cluster |
 |---|---|---|---|
 | `/mnt/tank/media` | any host | `media:media`, 2000:2000 | ten mounts; every one of those apps runs as 2000:2000 |
-| `/mnt/tank/apps/paperless` | any host | `k8s:users`, 1000:100 | paperless |
+| `/mnt/tank/apps/paperless` | any host | `paperless:paperless`, 2001:2001 since 2026-12-24 (`k8s:users`, 1000:100 before) | paperless |
 
 Options from `exportfs -v`: both `rw,sync,wdelay,hide,secure,root_squash,all_squash,sec=sys` with `anonuid` and `anongid` as
 above; `no_subtree_check` on `media` only, because `paperless` is a directory inside `tank/apps`, not a dataset. NFSv3 and
 NFSv4, 12 threads, no Kerberos, no RDMA. The directories are owned by the same ids with mode `2775` and have no extended
-ACL. On NixOS: `services.nfs.server.exports` with the same paths, `all_squash` and numeric ids (paperless's become 2001:2001, "Users and groups"), limited to the cluster's
+ACL. On NixOS: `services.nfs.server.exports` with the same paths, `all_squash` and numeric ids, limited to the cluster's
 nodes, which TrueNAS does not do today.
 
 ### Users and groups
@@ -93,7 +93,7 @@ nodes, which TrueNAS does not do today.
 | User | uid:gid | For | On NixOS |
 |---|---|---|---|
 | `media` | 2000:2000 | the media export | stays, same ids |
-| `k8s` | 1000:100 (`users`) | the paperless export; a group `k8s` (1000) exists and has no member | goes, replaced by `paperless`, 2001:2001 (owner, 2026-12-23), so that `todd` is 1000 here as on every other host. At the install: `anonuid=2001,anongid=2001` on the export, `chown -R 2001:2001 /mnt/tank/apps/paperless` (the owner says it is empty; look first), and `USERMAP_UID` and `USERMAP_GID` `"2001"` in home-ops `kubernetes/apps/selfhosted/paperless`, which sets only `USERMAP_GID: "100"` today. No other cluster app uses 1000 on the NAS |
+| `k8s` | 1000:100 (`users`) | the paperless export; a group `k8s` (1000) exists and has no member | goes, replaced by `paperless`, 2001:2001 (owner, 2026-12-23), so that `todd` is 1000 here as on every other host. Since 2026-12-24 nothing uses it: the export maps to a TrueNAS user `paperless` and the container runs as the same ids ("Status") |
 | `kopiur`, `cnpg`, `claude-sync`, `niks3-cache`, `restic-todds-desktop`, `restic-todds-workstation` | 3002, 3003, 3009, 3000, 3004, 3005 (gid the same) | nothing any more: each owned the S3 bucket of the same name | go at the install |
 | `kanidm` | 3001:3001 | nothing: it has no bucket and no key any more | goes |
 | `truenas_admin` | 950:950 | administration, passwordless sudo | goes |
@@ -472,6 +472,566 @@ install, so revoked and soft-deleted then: `kv/hosts/nas/cloudflare-traefik`, `k
 - **Order:** after the other hosts, so comin, the openbao-agent module, the DNSEndpoint names and the CI
   host builds are proven first.
 
+## Install (step 48)
+
+The pattern is [Install (step 28)](README.md#install-step-28) and [Install (step 30)](README.md#install-step-30), but from a USB stick instead of kexec, because the
+data disks must not be in use while the boot disk is written. All blocks are fish. **Agent** blocks run with tank's key once the owner has started step 48;
+**Owner** blocks are the owner's. Three points wait for the owner's word: stopping the services (step 9), wiping the boot disk (step 12) and destroying datasets (step 17).
+Everything runs in one sitting from **one** desktop, since `$XDG_RUNTIME_DIR` is in memory and is lost at a reboot or logout.
+
+**What is down**, from step 9 until step 14: OpenBao (nothing new can read a secret; running services keep theirs), S3 and with it backups, WAL archiving and the Nix cache, the registry (nodes
+fall back to the upstream registries), NFS with the ten media and download apps and paperless, and CoolerControl. DNS, DHCP, Forgejo and Pocket ID do not run on the NAS. CI in this
+repository cannot push to the cache, so merge nothing here meanwhile. dns-02's outage took 4 min 5 s and public-edge's 4 min 15 s; the NAS adds the pool check, the USB
+boot and two starts of a server board with 28 data disks. Those were never measured, so expect every alert below; the install records the real time.
+
+**Alerts that fire** (no silences): `TargetDown` for the node, smartctl and OpenBao jobs and `OpenBaoDown` after 10 minutes; `BlackboxProbeFailed` for the NAS's ping, NFS and
+`bao.greyrock.io` after 15; `ExternalSecretSyncError` after 5; `OpenBaoSnapshotMissing` and `OpenBaoUnlockerCertExpiring` after 30, because their metrics are gone; and
+`KubePodNotReady` or `KubeJobFailed` for what depends on the NAS. Kopiur's stay quiet while it is suspended (step 9).
+
+**When:** not between 03:00 and 09:00 UTC (niks3's clean-up, `offsite-sync`, the secret purge, kopiur's replication, the OpenBao snapshot). dns-01 must stay up throughout: OpenBao
+unseals through it, and it reboots itself on odd days at 04:30.
+
+Read 2026-12-24, before the install: one read-only script the owner ran on the NAS, Prometheus, the cluster, and upstream source.
+
+- TrueNAS 27.0.0-RC.1, UEFI, booting from `nvme0n1` (`nvme-SAMSUNG_MZ1LB1T9HALS-00007_S436NA0N765111`, 1.7T), which holds only `boot-pool`. `tank` and `drone` are `ONLINE`, scrubbed
+  on 2026-12-23 with 0 errors. The system dataset is on `drone`.
+- `/home/truenas_admin` was 164G, all of it `cachy-backup`, the desktop's archives from its migration. They were restored on 2026-12-20, and the agent deleted them on 2026-12-24 at the owner's
+  word; 393 KB is left: doco-cd's and OpenBao's credential files, SSH files, shell history.
+- Owners: `openbao/data` and `audit` `100:1000`; zot `0:0` except two directories `1000:1000`; CoolerControl `0:0`; Garage `3006:3006`, mode 0700. Nothing in `tank/media` has uid 1000.
+  `tank/iso` holds one Fedora IoT ISO, `tank/homedirs` one folder of shell dotfiles.
+- The only NFS client is `kerfuffle`. Garage has seven buckets and nine keys. The names `bao`, `s3`, `garage`, `registry` and `coolercontrol` carry dexd's TXT records.
+- `main` at `7dff6c7`: the system is `85h22z24…-nixos-system-nas-26.11.20261220.1fbe61b`, in niks3 (narinfo 200); the disko script is not there, so step 5 builds it. That script names
+  the boot NVMe and no other disk (read in full). ZFS is 2.4.5; OpenBao, Garage and zot have the versions TrueNAS runs.
+- TrueNAS imports its pools with `zpool import -f` at boot (`plugins/pool_/import_pool.py`), so it takes them back after NixOS had them, and restores its settings from a tar with
+  `freenas-v1.db`, `pwenc_secret` and the authorized keys (`plugins/config.py`), both at tag `TS-27.0.0-RC.1`.
+
+**Not checked, because only the install can:** that the board boots the stick, that the pools import under nixpkgs' ZFS, what the BMC does with the fans during a restart, and a TrueNAS reinstall.
+
+### Before the day: nothing goes down
+
+1. Agent: the functions every later agent block uses, then home-ops branch `nas-nixos` with three changes. (a) Goes to `main` at once, as its own pull request; (b) and (c) are one pull request that **stays
+   open until step 16**, because merging it makes doco-cd delete the running stacks.
+
+   ```fish
+   set -x KUBECONFIG ~/src/greyrock-labs/home-ops/kubeconfig
+   set -x BAO_ADDR https://bao.greyrock.io
+   set D $XDG_RUNTIME_DIR/nas-files
+   set W ~/nas-way-back
+   function on --argument-names h; command ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key todd@$h.internal.greyrock.io $argv[2..-1]; end
+   function tn; command ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key truenas_admin@nas.internal.greyrock.io $argv; end
+   function inst; command ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -o UserKnownHostsFile=$XDG_RUNTIME_DIR/nas-installer-hosts -o StrictHostKeyChecking=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key root@10.1.20.12 $argv; end
+   function age; mise x age@1.4.0 -- age $argv; end
+   function tbao; env BAO_TOKEN=(command cat $XDG_RUNTIME_DIR/bao-claude-code/token) bao $argv; end
+   function tech --argument-names host path
+       set -l tok (printf %s (tbao kv get -field=password kv/shared/technitium) | curl -sS https://$host.greyrock.io/api/user/login --data-urlencode user=admin --data-urlencode pass@- | jq -r .token)
+       curl -sS -H "Authorization: Bearer $tok" "https://$host.greyrock.io/api/$path"
+       curl -sS -o /dev/null -H "Authorization: Bearer $tok" https://$host.greyrock.io/api/user/logout
+   end
+   tn sudo zpool status -x; on dns-01 systemctl is-active openbao
+   ```
+
+   `all pools are healthy`; `active`.
+
+   (a) In `kubernetes/apps/auth/pocket-id-operator/instance/`, `pocketidoidcclient-garage-ui.yaml` and `pushsecret-garage-ui.yaml`, and in `kubernetes/apps/network/external-dns/technitium/`,
+   `nas-dnsendpoint.yaml`, each listed in its directory's `kustomization.yaml`:
+
+   ```yaml
+   apiVersion: pocketid.internal/v1alpha1
+   kind: PocketIDOIDCClient
+   metadata:
+     name: garage-ui
+   spec:
+     allowedUserGroups:
+       - name: garage-admins
+     callbackUrls:
+       - https://garage.greyrock.io/auth/oidc/callback
+     logoutCallbackUrls:
+       - https://garage.greyrock.io/login
+     launchUrl: https://garage.greyrock.io/
+     pkceEnabled: false
+     skipConsent: true
+   ---
+   apiVersion: external-secrets.io/v1alpha1
+   kind: PushSecret
+   metadata:
+     name: garage-ui-oidc-credentials
+   spec:
+     data:
+       - match:
+           secretKey: client_id
+           remoteRef:
+             remoteKey: cluster-push/pocket-id-garage-ui
+             property: client_id
+       - match:
+           secretKey: client_secret
+           remoteRef:
+             remoteKey: cluster-push/pocket-id-garage-ui
+             property: client_secret
+     secretStoreRefs:
+       - name: openbao
+         kind: ClusterSecretStore
+     selector:
+       secret:
+         name: garage-ui-oidc-credentials
+   ---
+   apiVersion: externaldns.k8s.io/v1alpha1
+   kind: DNSEndpoint
+   metadata:
+     name: nas
+     labels:
+       dns-scope: internal
+   spec:
+     endpoints:
+       - {dnsName: bao.greyrock.io, recordType: A, targets: [10.1.25.21]}
+       - {dnsName: s3.greyrock.io, recordType: A, targets: [10.1.25.21]}
+       - {dnsName: garage.greyrock.io, recordType: A, targets: [10.1.25.21]}
+       - {dnsName: registry.greyrock.io, recordType: A, targets: [10.1.25.21]}
+       - {dnsName: coolercontrol.greyrock.io, recordType: A, targets: [10.1.25.21]}
+   ```
+
+   The group `garage-admins`, with the owner as its member, goes to `greyrock-labs/pocket-id-provision` first, in a pull request the owner approves. After both merges:
+
+   ```fish
+   flux reconcile source git flux-system -n flux-system
+   flux reconcile kustomization pocket-id-provision -n auth; flux reconcile kustomization pocket-id-instance -n auth; flux reconcile kustomization externaldns-technitium -n network
+   kubectl -n auth get pocketidoidcclient garage-ui; kubectl -n auth get pushsecret garage-ui-oidc-credentials
+   tbao kv get -format=json kv/cluster-push/pocket-id-garage-ui | jq -c '.data.data | map_values(length)'
+   ```
+
+   The client is `Ready`, the PushSecret `Synced`, and both fields have a length above 0.
+
+   (b) `scripts/openbao/nixos_hosts.yaml` gets the entry below, `docker/nas` and `ansible/nas` are removed, `scripts/openbao/host_policies.py` is run and its result committed. `git diff origin/main --
+   scripts/openbao/policies/` shows only `host-nas.hcl`, with a new header and the added path `cluster-push/pocket-id-garage-ui`.
+
+   ```yaml
+   nas:
+     - cluster-push/pocket-id-garage-ui
+     - cluster-push/pocket-id-zot
+   ```
+
+   (c) Every page and rule that names TrueNAS or `docker/nas` (`git grep -il 'truenas\|docker/nas\|ansible/nas'`); `nas.internal.greyrock.io:4243` in `scrapeconfigs/comin.yaml`;
+   `silences/nas_memory_usage.yaml` checked against ZFS on NixOS; and an alert on `zfs_scrub_last_end_timestamp_seconds` (older than 40 days) and `zfs_scrub_last_errors` (above 0).
+
+2. Owner: apply the policy from that branch. Until step 16 merges, do not apply policies from home-ops `main`: that would take the grant away again.
+
+   ```fish
+   git -C ~/src/greyrock-labs/home-ops fetch origin nas-nixos
+   git -C ~/src/greyrock-labs/home-ops worktree add --detach $XDG_RUNTIME_DIR/home-ops-nas FETCH_HEAD
+   $XDG_RUNTIME_DIR/home-ops-nas/scripts/openbao/apply.py plan policies
+   $XDG_RUNTIME_DIR/home-ops-nas/scripts/openbao/apply.py policies
+   git -C ~/src/greyrock-labs/home-ops worktree remove $XDG_RUNTIME_DIR/home-ops-nas
+   ```
+
+   The plan shows one change, `host-nas`; the second run ends `policies: applied`. Do not go on otherwise: the agent on the NAS exits when it cannot read a path.
+
+3. The credentials ("Credentials" has the records). Agent, the two on Garage, straight into OpenBao:
+
+   ```fish
+   tn sudo docker exec garage /garage admin-token create -q --scope GetClusterHealth,GetClusterStatus,GetClusterStatistics,GetNodeInfo,GetNodeStatistics,ListBuckets,GetBucketInfo,CreateBucket,UpdateBucket,DeleteBucket garage-ui 2>/dev/null | jq -Rn '{token: input}' | tbao kv put -mount=kv hosts/nas/garage-ui-admin-token - >/dev/null
+   tn sudo docker exec garage /garage key create garage-ui 2>/dev/null | jq -Rn '[inputs] | {access_key_id: (map(select(startswith("Key ID:")))[0] | sub("^Key ID: *"; "")), secret_access_key: (map(select(startswith("Secret key:")))[0] | sub("^Secret key: *"; ""))}' | tbao kv put -mount=kv hosts/nas/garage-s3-garage-ui - >/dev/null
+   for b in claude-sync niks3-cache restic-todds-workstation restic-todds-desktop restic-andys-desktop cnpg kopiur
+       tn sudo docker exec garage /garage bucket allow --read --key garage-ui $b >/dev/null 2>&1; or echo "failed: $b"
+   end
+   tn sudo docker exec garage /garage key info garage-ui 2>/dev/null | string match -r '^R.*'
+   for p in garage-ui-admin-token garage-s3-garage-ui; tbao kv get -format=json kv/hosts/nas/$p | jq -c '.data.data | map_values(length)'; end
+   ```
+
+   Seven buckets, each with `R` only; lengths `{"token":68}` (measured with a throwaway Garage 2.6.0) and two above 0. No line starts with `failed`.
+
+   Owner: in the Cloudflare dashboard (API Tokens) create the token **`caddy - nas`** with `Zone / DNS / Edit` on the zone `greyrock.io`. The block asks for it without showing it, makes the EAB
+   key, and writes the metadata of all four paths:
+
+   ```fish
+   function store_caddy
+       read -l -s -P 'Token caddy - nas: ' t; and test -n "$t"; or return 1
+       printf %s $t | bao kv put -mount=kv hosts/nas/cloudflare-caddy password=- >/dev/null; or return 1
+       set -l j (gcloud publicca external-account-keys create --project grey-rock-labs --format=json 2>/dev/null | string collect); or return 1
+       set -l e (echo $j | jq -ce '{kid: .keyId, hmac: .b64MacKey} | select(.kid and .hmac)' | string collect); or return 1
+       echo $e | bao kv put -mount=kv hosts/nas/google-trust-services-eab-caddy - >/dev/null; or return 1
+       bao kv metadata put -mount=kv -custom-metadata="issuer=Cloudflare dashboard, API Tokens" -custom-metadata="name=caddy - nas" -custom-metadata="used_by=nas Caddy ACME DNS challenge (caddy-env)" hosts/nas/cloudflare-caddy; or return 1
+       bao kv metadata put -mount=kv -custom-metadata="issuer=Google Trust Services, project grey-rock-labs" -custom-metadata="name=none (EAB keys have no label)" -custom-metadata="used_by=nas Caddy ACME account (caddy-env)" hosts/nas/google-trust-services-eab-caddy; or return 1
+       bao kv metadata put -mount=kv -custom-metadata="issuer=Garage on nas" -custom-metadata="name=garage-ui (admin token)" -custom-metadata="used_by=nas garage-ui (garage-ui-env)" hosts/nas/garage-ui-admin-token; or return 1
+       bao kv metadata put -mount=kv -custom-metadata="issuer=Garage on nas" -custom-metadata="name=garage-ui (S3 key)" -custom-metadata="used_by=nas garage-ui (garage-ui-env)" hosts/nas/garage-s3-garage-ui
+   end
+   store_caddy; and echo all stored; or echo 'STOPPED: not complete'
+   ```
+
+   `all stored`. After `STOPPED`, fix the cause and run it again; do not go on. Agent: the token works, and neither credential is another host's:
+
+   ```fish
+   tbao kv get -field=password kv/hosts/nas/cloudflare-caddy | string replace -r '^(.*)$' 'header = "Authorization: Bearer $1"' | curl -sS -K - 'https://api.cloudflare.com/client/v4/zones?name=greyrock.io' | jq -c '{success, zones: (.result | length)}'
+   for h in nas dns-01 dns-02 resolver-01 resolver-02; echo $h (tbao kv get -field=password kv/hosts/$h/cloudflare-caddy | sha256sum | string sub -l 64) (tbao kv get -field=kid kv/hosts/$h/google-trust-services-eab-caddy | sha256sum | string sub -l 64); end | awk '{t[$2]++; e[$3]++} END {print length(t), length(e), NR}'
+   ```
+
+   `{"success":true,"zones":1}` and `5 5 5` (no two hosts share a value; only the counts are printed). `kv/cluster-push/pocket-id-garage-ui` keeps the metadata External Secrets writes, which it needs to update the path.
+
+4. Owner: a new `secret_id` for the AppRole `nas`, and the seal's two files from 1Password, into the tree that the installer copies. `op` may ask once per call:
+
+   ```fish
+   set D $XDG_RUNTIME_DIR/nas-files
+   set A $D/var/lib/openbao-agent/approle
+   set S $D/var/lib/openbao-seal
+   install -d -m 755 $D $D/var $D/var/lib $D/etc; install -d -m 700 $D/var/lib/openbao-agent $A $S; install -d -m 755 $D/etc/coolercontrol
+   bao list -format=json auth/approle/role/nas/secret-id > $XDG_RUNTIME_DIR/nas-old-accessors.json
+   bao read -field=role_id auth/approle/role/nas/role-id > $A/role_id
+   bao write -f -field=secret_id auth/approle/role/nas/secret-id > $A/secret_id
+   jq -n --rawfile r $A/role_id --rawfile s $A/secret_id '{role_id: ($r | rtrimstr("\n")), secret_id: ($s | rtrimstr("\n"))}' | bao kv put -mount=kv admin/approle/nas - >/dev/null
+   op document get 'Unlocker dns-01 - seal token' --vault OpenBao | jq -j .auth.client_token > $S/seal-token; and op document get 'Unseal CA - certificate' --vault OpenBao > $S/unseal-ca.crt
+   chmod 400 $A/role_id $A/secret_id $S/seal-token $S/unseal-ca.crt
+   jq length $XDG_RUNTIME_DIR/nas-old-accessors.json; wc -c $A/* $S/*
+   ```
+
+   Agent: CoolerControl's password file, and the seal files compared with those OpenBao uses today:
+
+   ```fish
+   tn sudo cat /mnt/tank/apps/coolercontrol/config/.passwd | install -m 600 /dev/stdin $D/etc/coolercontrol/.passwd
+   for f in seal-token unseal-ca.crt; test (tn sudo sha256sum /home/truenas_admin/.config/openbao/$f | string sub -l 64) = (sha256sum $D/var/lib/openbao-seal/$f | string sub -l 64); and echo $f match; or echo $f DIFFERS; end
+   wc -c $D/etc/coolercontrol/.passwd; find $D -printf '%m %P\n'
+   ```
+
+   At least 1 accessor; `seal-token` 26 bytes, `unseal-ca.crt` 583, `.passwd` 97; both files `match`; the files 400 (`.passwd` 600), `approle`, `openbao-agent` and `openbao-seal` 700. Do not go on
+   otherwise: without the seal token OpenBao cannot unseal.
+
+5. Agent: build and fetch everything while the cache still answers. Afterwards merge nothing to this repository until step 14 passed.
+
+   ```fish
+   mkdir -p ~/nas-install; and cd ~/nas-install
+   nix build -o system 'git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.nas.config.system.build.toplevel'
+   nix build -o disko 'git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.nas.config.system.build.diskoScript'
+   nix build -o nixos-anywhere nixpkgs#nixos-anywhere
+   curl -fL -o nixos.iso https://releases.nixos.org/nixos/26.11/nixos-26.11.3468.a70507a5bf7d/nixos-minimal-26.11.3468.a70507a5bf7d-x86_64-linux.iso
+   curl -fL -o truenas.iso https://download.sys.truenas.net/TrueNAS-27-RC/27.0.0-RC.1/TrueNAS-27.0.0-RC.1.iso
+   echo '0187f41bb375c8afe0d307d71a3e3ba5677f4526a4004a426328949abb706389  nixos.iso
+   515a0252e72f1a6c86d603fa4d1661333029fe9a4804d0a7a28d24fe4f63498e  truenas.iso' | string trim | sha256sum -c
+   readlink system disko; grep -oE '/dev/disk/by-id/[A-Za-z0-9_.-]+' (readlink -f disko) | sort -u
+   ```
+
+   Both ISOs `OK`, and the only disk the script names is `/dev/disk/by-id/nvme-SAMSUNG_MZ1LB1T9HALS-00007_S436NA0N765111`. Do not go on otherwise.
+
+   Owner: write the NixOS stick, with it as the only USB disk in the desktop. The block shows it and asks first:
+
+   ```fish
+   set U (lsblk -dnpo NAME,TRAN,TYPE | string match -rg '^(\S+)\s+usb\s+disk')
+   if test (count $U) -ne 1
+       echo "found "(count $U)" USB disks, need exactly 1"
+   else
+       lsblk -o NAME,SIZE,MODEL,MOUNTPOINTS $U
+       read -P 'Erase this disk? (yes) ' a
+       if test "$a" = yes
+           sudo dd if=$HOME/nas-install/nixos.iso of=$U bs=4M conv=fsync status=progress; and sudo cmp -n (stat -c %s ~/nas-install/nixos.iso) ~/nas-install/nixos.iso $U; and echo stick ok
+       end
+   end
+   ```
+
+   `stick ok`.
+
+6. Agent: hand the five names from dexd to external-dns, as for dns-01 ([Install (step 23)](README.md#install-step-23), step 4). The A records are not touched, so nothing goes down:
+
+   ```fish
+   tn sudo docker stop doco-cd dexd
+   function rec --argument-names name; tech dns-01 "zones/records/get?zone=greyrock.io&domain=$name" | jq -r '.response.records[] | select(.type == "TXT") | .rData.characterStringsBase64 | join(",")'; end
+   set own (printf %s '"heritage=external-dns,external-dns/owner=main,external-dns/resource=crd/network/nas"' | base64 -w0)
+   for n in bao s3 garage registry coolercontrol
+       test -n "$(rec k8s.main.a-$n.greyrock.io)"; or tech dns-01 "zones/records/add?zone=greyrock.io&domain=k8s.main.a-$n.greyrock.io&type=TXT&ttl=3600&characterStringsBase64="(string escape --style=url -- $own) | jq -r .status
+       tech dns-01 "zones/records/delete?zone=greyrock.io&domain=a-$n.greyrock.io&type=TXT&characterStringsBase64="(string escape --style=url -- (rec a-$n.greyrock.io)) | jq -r .status
+   end
+   kubectl -n network rollout restart deploy/externaldns-technitium; kubectl -n network rollout status deploy/externaldns-technitium
+   for s in 10.1.20.23 10.1.20.25; for n in bao s3 garage registry coolercontrol; echo "$s $n: "(dig +short @$s $n.greyrock.io A)" | "(dig +short @$s a-$n.greyrock.io TXT)" | "(dig +short @$s k8s.main.a-$n.greyrock.io TXT); end; end
+   kubectl -n network logs deploy/externaldns-technitium -c external-dns --since 5m | grep -iE 'bao|s3|garage|registry|coolercontrol|error'
+   ```
+
+   Every call answers `ok`; on both servers each name is `10.1.25.21` with only the TXT that names `crd/network/nas`; external-dns logs no create, delete or error for them. doco-cd and dexd stay
+   stopped for good: nothing in `docker/nas` deploys from here on.
+
+### The day: copies, then the outage
+
+7. Agent: the copy of what is on the boot disk. TrueNAS's settings (with its secret seed) and `/home/truenas_admin` go into two tars in the NAS's memory, are encrypted for the key that also protects the OpenBao snapshots,
+   and are kept on the desktop and on dns-01:
+
+   ```fish
+   mkdir -p -m 700 $W
+   echo 'import os, sqlite3, tarfile
+   os.umask(0o77)
+   sqlite3.connect("/data/freenas-v1.db").execute("VACUUM INTO ?", ("/run/nas-config.db",))
+   t = tarfile.open("/run/nas-config.tar", "w")
+   t.add("/run/nas-config.db", "freenas-v1.db"); t.add("/data/pwenc_secret", "pwenc_secret")
+   t.add("/home/truenas_admin/.ssh/authorized_keys", "truenas_admin_authorized_keys"); t.close()
+   os.remove("/run/nas-config.db")
+   t = tarfile.open("/run/nas-home.tar", "w"); t.add("/home/truenas_admin", "truenas_admin"); t.close()' | string trim | tn sudo python3 -
+   set R (tbao kv get -field=public_key kv/hosts/nas/openbao-backups-age)
+   for f in config home
+       tn sudo cat /run/nas-$f.tar | age -r $R -o $W/nas-$f.tar.age
+       tn sudo sha256sum /run/nas-$f.tar | string sub -l 64 > $W/$f.sha256
+       on dns-01 sudo install -D -m 600 /dev/stdin /root/nas-way-back/nas-$f.tar.age < $W/nas-$f.tar.age
+       test (on dns-01 sudo sha256sum /root/nas-way-back/nas-$f.tar.age | string sub -l 64) = (sha256sum $W/nas-$f.tar.age | string sub -l 64); and echo "$f: both copies equal"
+   end
+   tn 'sudo ls -l /run/nas-config.tar /run/nas-home.tar; sudo rm /run/nas-config.tar /run/nas-home.tar'
+   ```
+
+   `both copies equal` twice; `nas-config.tar` is below 10 MB, TrueNAS's limit for an upload. Step 8 proves that they open.
+
+8. The last OpenBao snapshot and its restore check. After this step nobody writes to OpenBao until step 14. Owner, in one block with one `op` call; it also opens the two copies of step 7:
+
+   ```fish
+   function age; mise x age@1.4.0 -- age $argv; end
+   cd ~/src/greyrock-labs/home-ops
+   set nas nas.internal.greyrock.io
+   set bucket r2:home-ops-openbao-backups
+   set k (op read 'op://OpenBao/OpenBao Backups - age/password' | string collect)
+   for f in config home
+       test (echo $k | age -d -i - ~/nas-way-back/nas-$f.tar.age | sha256sum | string sub -l 64) = (cat ~/nas-way-back/$f.sha256); and echo "$f opens and matches"; or echo "$f DIFFERS"
+   end
+   echo $k | age -d -i - ~/nas-way-back/nas-config.tar.age | tar t
+   ssh $nas sudo docker exec openbao-backup /backup/backup.sh now
+   set object (ssh $nas sudo docker exec openbao-backup rclone lsf $bucket 2>/dev/null | sort | tail -n 1); echo $object
+   ssh $nas sudo docker exec openbao-backup rclone cat $bucket/$object 2>/dev/null | age -d -i (echo $k | psub -F) | ssh $nas 'sudo sh -c "umask 077; cat > /run/openbao-restore.snap"'
+   set -e k
+   ssh $nas sudo bash -s < scripts/openbao/nas-restore-check.sh
+   ssh $nas 'sudo sh -c "ls /run/openbao-restore* 2>/dev/null | wc -l"'
+   ```
+
+   Both copies `opens and matches`; the listing has `freenas-v1.db`, `pwenc_secret` and `truenas_admin_authorized_keys`; the object's name has today's date and this hour (UTC); the script ends `restore check passed; removing the throwaway
+   instance`; the last line is `0`. **Do not go on otherwise.** If the script stops at its first checks, delete `/run/openbao-restore.snap` by hand.
+
+9. **The outage starts; the agent waits for the owner's word here.** Agent: note the state to compare with later, then stop what uses the NAS:
+
+   ```fish
+   date -u +%FT%TZ | tee $W/outage-start
+   curl -sS https://registry.greyrock.io/v2/_catalog | jq -S . > $W/catalog.json
+   tn sudo docker exec garage /garage bucket list 2>/dev/null | sort > $W/buckets.txt
+   tn 'sudo docker ps --format "{{.Names}}" | sort' > $W/containers.txt
+   flux -n system suspend kustomization kopiur-repository; flux -n system suspend kustomization offsite-sync
+   kubectl patch clusterrepository nas --type merge -p '{"spec":{"suspend":true}}'
+   kubectl -n system patch repositoryreplication r2 --type merge -p '{"spec":{"suspend":true}}'
+   kubectl -n system patch cronjob offsite-sync --type merge -p '{"spec":{"suspend":true}}'
+   kubectl -n system scale deploy/nas-kopia-ui --replicas 0
+   set apps downloads/radarr downloads/sabnzbd downloads/shelfmark downloads/sonarr media/audiobookshelf media/bindery media/bookboss media/bookorbit media/jellyfin media/plex selfhosted/paperless dev/niks3
+   for a in $apps
+       set p (string split / $a)
+       flux -n $p[1] suspend kustomization $p[2]; flux -n $p[1] suspend helmrelease $p[2]; kubectl -n $p[1] scale deploy/$p[2] --replicas 0
+   end
+   for a in $apps; set p (string split / $a); kubectl -n $p[1] rollout status deploy/$p[2] --timeout=60s; end
+   kubectl get jobs -A -o json | jq -r '.items[] | select((.status.active // 0) > 0) | "\(.metadata.namespace)/\(.metadata.name)"'
+   tn 'sudo sh -c "cat /proc/fs/nfsd/clients/*/info 2>/dev/null | grep -c ^address"'
+   ```
+
+   All twelve apps are at 0; no kopiur or `offsite-sync` job is listed (repeat the `jobs` line until then); the last line is `0` NFS clients, or `1` when kerfuffle's idle client has not expired yet. The databases keep running: they hold their WAL and archive it afterwards.
+
+10. Agent: stop the containers, OpenBao last, take a snapshot of every dataset that stays, and change the owners:
+
+    ```fish
+    echo 'set -eu
+    docker stop -t 60 $(docker ps --format "{{.Names}}" | grep -vx openbao)
+    docker stop -t 60 openbao
+    test -z "$(docker ps -q)"
+    zfs snapshot tank/media@before-nixos
+    zfs snapshot tank/apps@before-nixos
+    zfs snapshot tank/garage/data@before-nixos
+    zfs snapshot drone/garage/meta@before-nixos
+    echo "zot, uid 1000:"; find /mnt/tank/apps/zot -xdev -uid 1000
+    chown -R 2003:2003 /mnt/tank/apps/openbao/data /mnt/tank/apps/openbao/audit
+    chown -R 2002:2002 /mnt/tank/apps/zot
+    echo "left: $(find /mnt/tank/apps/zot ! -uid 2002 | wc -l) $(find /mnt/tank/apps/openbao/data /mnt/tank/apps/openbao/audit ! -uid 2003 | wc -l) $(find /mnt/tank/apps -xdev -uid 1000 | wc -l)"
+    stat -c "%u:%g %n" /mnt/tank/apps/paperless /mnt/tank/apps/openbao/backup/snapshot-token
+    ipmitool sdr type Fan' | tn sudo bash -s
+    ```
+
+    The two directories with uid 1000 are `/mnt/tank/apps/zot` and `/mnt/tank/apps/zot/data` (if not, note them: the way back needs them); `left: 0 0 0`; paperless `2001:2001`, the token `0:0`; no
+    connected fan at 0 RPM (CoolerControl leaves them at 50% when it stops). uid 1000 is now free for `todd`.
+
+11. Owner: put the stick in, then run this and pick the stick in the boot menu, on the KVM (`kvm-nas.internal.greyrock.io`):
+
+    ```fish
+    ssh nas.internal.greyrock.io sudo reboot
+    ```
+
+    At the installer's prompt, type `passwd` and choose any password (it is gone at the next boot), then `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, which shows the installer's fingerprint. On the desktop:
+
+    ```fish
+    set H $XDG_RUNTIME_DIR/nas-installer-hosts
+    ssh-keyscan -t ed25519 10.1.20.12 2>/dev/null > $H; ssh-keygen -lf $H
+    read -P 'Same fingerprint as on the console? (yes) ' a
+    if test "$a" = yes
+        echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINaMMh3f/APgNfSLgM3t88oUjdETyzAS0URimpGno7Hd tank@workstation" | ssh -o ControlMaster=no -o ControlPath=none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$H nixos@10.1.20.12 'sudo install -d -m 700 /root/.ssh; sudo tee /root/.ssh/authorized_keys'
+    else
+        rm $H
+    end
+    ```
+
+    The installer gets `10.1.20.12` from its DHCP reservation. Agent: prove that this ZFS imports both pools, before anything is erased:
+
+    ```fish
+    echo 'set -eu
+    grep -q VARIANT_ID=.*installer /etc/os-release && echo installer
+    readlink -f /dev/disk/by-id/nvme-SAMSUNG_MZ1LB1T9HALS-00007_S436NA0N765111
+    for p in tank drone; do zpool import -N -f -o cachefile=none $p; done
+    zpool status -x; zpool list -o name,size,health
+    zfs list -t snapshot -o name | grep before-nixos
+    zpool export tank; zpool export drone
+    echo "imported now: $(zpool list -H | wc -l)"' | inst bash -s
+    ```
+
+    `installer`; the NVMe exists; `all pools are healthy`; `tank` 306T and `drone` 2.89T `ONLINE`; four snapshots; `imported now: 0`. **Do not go on otherwise**: the boot disk is still TrueNAS's (way back A).
+
+12. **Erases the boot disk; the agent waits for the owner's word here.** nixos-anywhere always turns the host key check off and no option of its own turns it on again (`ssh` takes the first value), so its connections run
+    inside one that does check the key the owner compared. Agent:
+
+    ```fish
+    cd ~/nas-install
+    set P $XDG_RUNTIME_DIR/nas-proxy
+    echo "#!/usr/bin/env bash
+    exec ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$XDG_RUNTIME_DIR/nas-installer-hosts -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key -W 127.0.0.1:22 root@10.1.20.12" | string trim > $P; chmod 700 $P
+    ./nixos-anywhere/bin/nixos-anywhere --store-paths (readlink -f disko) (readlink -f system) --target-host root@10.1.20.12 -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes --ssh-option ProxyCommand=$P
+    ```
+
+    It ends `installation finished!`. `kexec` and `reboot` are left out of `--phases` on purpose. Then check the files and start NixOS; the owner pulls the stick out while the machine restarts:
+
+    ```fish
+    echo 'cd /mnt; find etc/coolercontrol var/lib/openbao-seal var/lib/openbao-agent -printf "%M %u %s %p\n"; lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS /dev/nvme0n1; readlink /mnt/nix/var/nix/profiles/system-1-link; zpool list -H | wc -l' | inst bash -s
+    readlink -f system
+    inst 'umount -R /mnt; reboot'
+    ```
+
+    The files have the sizes of step 4, owner root, mode 0400 (`.passwd` 0600); the disk has a 1G vfat and an ext4 partition; the installed system is the one built in step 5; `0` pools imported.
+
+13. Agent, once `ssh` answers (the host key is new):
+
+    ```fish
+    ssh-keygen -R nas.internal.greyrock.io
+    function nas; command ssh -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key todd@nas.internal.greyrock.io $argv; end
+    echo 'systemctl --failed --no-pager; systemctl list-jobs --no-pager
+    zpool status -x; findmnt -t zfs -o TARGET,SOURCE; id todd
+    curl -s http://10.1.25.21:8200/v1/sys/seal-status | jq -c "{sealed,type,version}"
+    systemctl is-active openbao openbao-agent-host caddy garage garage-ui zot nfs-server frr coolercontrold sanoid.timer openbao-backup.timer smartd comin prometheus-node-exporter prometheus-smartctl-exporter
+    sudo ls -l /run/secrets; ip -br a show enp36s0f0' | string trim | nas bash -s
+    ```
+
+    No failed unit; four mounts, `/mnt/tank/media`, `/mnt/tank/apps`, `/mnt/tank/garage/data` and `/mnt/drone/garage/meta`; `todd` is uid 1000; `{"sealed":false,"type":"transit","version":"2.7.4"}`; seven secrets; every unit `active`. garage-ui
+    may restart until Garage and Pocket ID answer, and Caddy's names fail until its first certificate is there (`journalctl -u caddy`).
+
+14. The checks. Agent:
+
+    ```fish
+    for u in https://bao.greyrock.io/v1/sys/health https://s3.greyrock.io/ https://garage.greyrock.io/ https://registry.greyrock.io/v2/ https://coolercontrol.greyrock.io/; echo $u (curl -sS -o /dev/null -m 15 -w '%{http_code}' $u); end
+    echo | openssl s_client -connect bao.greyrock.io:443 -servername bao.greyrock.io 2>/dev/null | openssl x509 -noout -issuer -subject -enddate
+    curl -sS https://registry.greyrock.io/v2/_catalog | jq -S . | diff $W/catalog.json - ; and echo registry same
+    nas sudo garage bucket list 2>/dev/null | sort | diff $W/buckets.txt - ; and echo buckets same
+    nas 'sudo vtysh -c "show bgp summary"; ping -c 3 -M do -s 8972 10.1.20.10; sudo journalctl -u openbao-agent-host -n 5 --no-pager'
+    nas 'for n in 1 3 4 5 6; do echo "fan $n: $(sudo fan rpm $n) rpm $(sudo fan duty $n)%"; done; sudo journalctl -u coolercontrold -u cc-plugin-custom-device -p warning --no-pager | tail -n 20'
+    nas 'for d in /sys/class/hwmon/hwmon*; do if [ "$(cat $d/name)" = drivetemp ]; then echo $(($(cat $d/temp1_input) / 1000)); fi; done | sort -n | uniq -c'
+    nas 'sudo systemctl start openbao-backup; systemctl show openbao-backup -p Result; sudo systemctl start sanoid; zfs list -Ht snapshot -o name | grep -c autosnap; curl -s http://10.1.20.12:9100/metrics | grep -E "^(zfs_scrub_last|openbao_snapshot_last)"'
+    nas 'sudo smartctl --scan | wc -l; comin status | head -n 12'
+    tbao kv get -format=json kv/hosts/nas/garage | jq -r .data.metadata.version
+    ```
+
+    - Codes 200, 403 (Garage refuses an unsigned request), 200, 200 and 200. The certificate is `*.greyrock.io` from Google Trust Services. `registry same`, `buckets same`.
+    - Both BGP sessions, to `10.1.20.1` and `10.255.0.1`, show a prefix count and not a state such as `Active`. The large ping gets three answers: jumbo frames work.
+    - No fan at 0 rpm; 24 hard disk temperatures or more, none above 45 °C; no CoolerControl warning about a missing sensor. Watch the temperatures for half an hour in Grafana.
+    - The backup's `Result=success` with a new timestamp; at least one snapshot of each dataset; a scrub line for both pools.
+
+    Owner: log in at `https://garage.greyrock.io` (it lists seven buckets), `https://registry.greyrock.io` (Pocket ID) and `https://coolercontrol.greyrock.io` (today's password; the default one must be refused).
+
+15. Agent: start the consumers again, S3 first:
+
+    ```fish
+    kubectl patch clusterrepository nas --type merge -p '{"spec":{"suspend":false}}'
+    kubectl -n system patch repositoryreplication r2 --type merge -p '{"spec":{"suspend":false}}'
+    kubectl -n system patch cronjob offsite-sync --type merge -p '{"spec":{"suspend":false}}'
+    kubectl -n system scale deploy/nas-kopia-ui --replicas 1
+    flux -n system resume kustomization kopiur-repository; flux -n system resume kustomization offsite-sync
+    for a in $apps
+        set p (string split / $a)
+        flux -n $p[1] resume helmrelease $p[2]; flux -n $p[1] resume kustomization $p[2]; kubectl -n $p[1] scale deploy/$p[2] --replicas 1
+    end
+    for a in $apps; set p (string split / $a); kubectl -n $p[1] rollout status deploy/$p[2] --timeout=120s; end
+    kubectl -n selfhosted exec deploy/paperless -c app -- s6-setuidgid paperless sh -c 'f=/data/nas/incoming/.rwtest; echo hello > $f && ls -ln $f && cat $f && rm $f && echo rw ok'
+    kubectl -n media exec deploy/jellyfin -- grep -c ' nfs4 ' /proc/mounts
+    kubectl get clusterrepository nas; kubectl get externalsecret -A --no-headers | grep -vc 'True'
+    kubectl get cluster.postgresql.cnpg.io -A -o json | jq -r '.items[] | "\(.metadata.name) \([.status.conditions[]? | select(.type == "ContinuousArchiving").status][0])"'
+    date -u +%FT%TZ | tee $W/outage-end
+    ```
+
+    Every app runs; `rw ok` with owner `2001 2001`; jellyfin has at least 1 NFS mount; the repository is `Ready`; `0` ExternalSecrets that are not ready (they retry by themselves, so repeat this for some minutes); archiving `True` in every cluster. Then: `claude-sync pull` on a desktop, `restic-home snapshots`, `nix path-info --store https://niks3.greyrock.io` on the path of `~/nas-install/system`, one new kopiur snapshot
+    succeeded within the hour, and no alert left in Prometheus but `Watchdog` and `InfoInhibitor`.
+
+### Afterwards
+
+16. Agent: merge the home-ops pull request of step 1 (b) and (c) once CI is green. Then `up{instance="nas.internal.greyrock.io:4243"}` is 1, and owner: `scripts/openbao/apply.py plan policies` from `main` shows no change.
+
+17. Cleanup, in the same session ([Cleanup checklist](README.md#cleanup-checklist-every-host)). Owner: destroy the old `secret_id`s and revoke Traefik's token (Cloudflare dashboard, API Tokens: the one Traefik on the NAS used; its
+    path records no name, so the agent's check below is what proves it was the right one):
+
+    ```fish
+    for a in (jq -r '.[]' $XDG_RUNTIME_DIR/nas-old-accessors.json); bao write auth/approle/role/nas/secret-id-accessor/destroy secret_id_accessor=$a; end
+    bao list -format=json auth/approle/role/nas/secret-id | jq length
+    ```
+
+    `1`, the NixOS host's. Agent:
+
+    ```fish
+    nas 'sudo systemctl restart openbao-agent-host; sleep 5; sudo journalctl -u openbao-agent-host -n 20 --no-pager | grep -c "authentication successful"'
+    tbao kv get -field=password kv/hosts/nas/cloudflare-traefik | string replace -r '^(.*)$' 'header = "Authorization: Bearer $1"' | curl -sS -K - 'https://api.cloudflare.com/client/v4/zones?name=greyrock.io' | jq -c .success
+    set s (tech dns-01 admin/sessions/list | jq -r '.response.sessions[] | select(.tokenName == "dexd-nas") | .partialToken')
+    test (count $s) -eq 1; and tech dns-01 "admin/sessions/delete?partialToken=$s" | jq -r .status
+    ```
+
+    `1`; `false`; `ok`. Only then soft-delete the four paths nothing reads any more, and check the host again (step 13's block):
+
+    ```fish
+    for p in hosts/nas/cloudflare-traefik hosts/nas/google-trust-services-eab hosts/nas/technitium-dexd ansible/nas/doco-cd; tbao kv delete kv/$p; end
+    rm -r $D $XDG_RUNTIME_DIR/nas-old-accessors.json $XDG_RUNTIME_DIR/nas-proxy $XDG_RUNTIME_DIR/nas-installer-hosts
+    ```
+
+    The owner also removes the webhook to the NAS's doco-cd from the home-ops repository, if there is one. The Technitium user `dexd` has no token left then and goes too.
+
+    **After the owner's word**, `tank/iso` and `tank/homedirs` (looked at again first):
+
+    ```fish
+    nas 'sudo zfs list -r -t all tank/iso tank/homedirs'
+    nas 'sudo zfs destroy tank/iso; sudo zfs destroy tank/homedirs'
+    ```
+
+18. Once the owner calls the move settled, which ends the way back:
+
+    ```fish
+    nas 'sudo zfs destroy -r drone/ix-apps; sudo zfs destroy -r drone/.system; for d in tank/media tank/apps tank/garage/data drone/garage/meta; do sudo zfs destroy $d@before-nixos; done; zfs list -t all | grep -E "ix-apps|system|before-nixos"'
+    on dns-01 sudo rm -r /root/nas-way-back
+    rm -r ~/nas-way-back ~/nas-install
+    ```
+
+    The `grep` prints nothing. Never run `zpool upgrade` before this step.
+
+### The way back to TrueNAS
+
+| Where it stopped | What to do |
+|---|---|
+| Steps 1 to 8 | Nothing is down. If step 6 ran, `sudo docker start doco-cd`, and stop `dexd` again if doco-cd brings it back: external-dns keeps the five names |
+| Step 9 | Run step 15 |
+| **A.** Steps 10 and 11, before the disk is erased | Pull the stick out and restart: TrueNAS starts from its own disk and imports both pools. Then the block below and step 15 |
+| **B.** Step 12 or later | Write `~/nas-install/truenas.iso` to the stick (step 5's block with that file), and install it on the NVMe `S436NA0N765111` **only**. Decrypt the settings (below) and upload them in the web interface (System, General, Manage Configuration, Upload File); TrueNAS restarts with its users, shares, addresses and pools. Then the block below, home-ops' `ansible/nas/playbook.yaml` for the files in `/home/truenas_admin`, and step 15 |
+
+On NixOS, first run `nas 'sudo systemctl stop zot garage openbao nfs-server; sudo zpool export tank; sudo zpool export drone'` if it still answers; TrueNAS imports with `-f`, so it also works without. What was written on NixOS stays: the same versions
+wrote it. Return to `@before-nixos` only if data is damaged, because `zfs rollback` loses everything since. Do step 17 only when step 14 passed: before that, everything TrueNAS needs still exists.
+
+Owner, for B: the two copies, decrypted into memory (`nas-home.tar` has the files of `/home/truenas_admin`):
+
+```fish
+function age; mise x age@1.4.0 -- age $argv; end
+set k (op read 'op://OpenBao/OpenBao Backups - age/password' | string collect)
+for f in config home; echo $k | age -d -i - -o $XDG_RUNTIME_DIR/nas-$f.tar ~/nas-way-back/nas-$f.tar.age; end
+set -e k
+```
+
+Agent, on TrueNAS (A and B), the owners as they were, then the containers; `containers.txt` is from step 9, without doco-cd and dexd; in B the Docker data is still on `drone`, so the containers are there too:
+
+```fish
+echo 'set -eu
+chown -R 100:1000 /mnt/tank/apps/openbao/data /mnt/tank/apps/openbao/audit
+chown -R 0:0 /mnt/tank/apps/zot
+chown 1000:1000 /mnt/tank/apps/zot /mnt/tank/apps/zot/data' | tn sudo bash -s
+tn sudo docker start (cat $W/containers.txt)
+```
+
 ## Status
 
 A box is ticked only when it was verified; the line says how. Each open item is a session of its own, in this order.
@@ -675,23 +1235,30 @@ A box is ticked only when it was verified; the line says how. Each open item is 
     `https://bao.greyrock.io/v1/sys/health` answered 200. The decrypted snapshot was never on the workstation's disk.
   - The script deletes the snapshot file only once it has started: when it stops at its first checks (not a snapshot, or a container of that name exists),
     delete `/run/openbao-restore.snap` by hand.
-- [ ] Install runbook in this page (step 47), as every server had one before its install ([servers](README.md#installing)).
+- [x] Install runbook in this page (step 47): [Install (step 48)](#install-step-48). 2026-12-24, checked without touching the services it stops:
+  - every fish block passes `fish -n`, every script piped to a host `bash -n` or Python's `compile`;
+  - against a throwaway Garage 2.6.0: the commands that make garage-ui's token and key, and the filters that store them (lengths 68, 26 and 64). With `age` 1.4.0 and a post-quantum key: decrypting with
+    the key from standard input and from a pipe. Python's `VACUUM INTO` as TrueNAS's own export does it;
+  - nixos-anywhere's connection inside a checked one, tried on dns-01: it connects with the right host key and is refused with a wrong one;
+  - live and read-only: the Caddy tokens' check on the zone (Cloudflare's `tokens/verify` refuses the present ones although they work, so the runbook does not use it), the credential comparison, the
+    answers of step 14's addresses on TrueNAS, the ExternalSecret, archiving and NFS checks;
+  - not run, because each changes something: every other command. "Not checked" in the runbook lists what only the install can show.
 - [ ] OpenBao Raft snapshot taken again right before the install, and its restore checked the same way: OpenBao keeps changing until then, so the one above will be out of date.
 - [ ] Install on the boot NVMe; pools imported; NFS, S3 (Garage on the data it had on TrueNAS), OpenBao,
   registry, Caddy and BGP checked.
-- [ ] On the pools, in the same session, once they are imported and before the services start ("Host configuration"):
+- [ ] On the pools, in the same session, on TrueNAS once its containers are stopped and before the pools are exported:
   - [ ] `chown -R 2003:2003` on `/mnt/tank/apps/openbao/data` and `/mnt/tank/apps/openbao/audit` (`100:1000` today); `backup/` stays root's;
-  - [ ] the seal's two files and the AppRole's two placed, CoolerControl's `.passwd` copied ("Credentials");
+  - [ ] the seal's two files, the AppRole's two and CoolerControl's `.passwd` placed on the boot disk by the installer ("Credentials");
   - [ ] `tank/iso` and `tank/homedirs` looked at once more and destroyed, `drone/ix-apps` and `drone/.system` once the move is settled.
 - [ ] Checked on the machine, because no test could: the certificate from Google Trust Services, the fans through the BMC with every disk's temperature
   found, jumbo frames, and both BGP sessions. An alert on `zfs_scrub_last_end_timestamp_seconds` and `zfs_scrub_last_errors` in home-ops.
-- [ ] Uid 1000 freed for `todd` in the same session as the install ("Users and groups"; owner, 2026-12-23):
-  - [ ] paperless scaled to 0, `/mnt/tank/apps/paperless` looked at (the owner says it is empty) and `chown -R 2001:2001`, the export with
-    `anonuid=2001,anongid=2001`;
-  - [ ] home-ops `kubernetes/apps/selfhosted/paperless`: `USERMAP_UID: "2001"` and `USERMAP_GID: "2001"` with its comment corrected, merged.
-    Both sides must match: at every start the image runs `find … -exec chown paperless:paperless` over its export and consume
-    directories (`init-folders/run`), which are on this export. Checked by a test file dropped into `incoming` and consumed;
-  - [ ] zot's data `chown`ed to 2002:2002 ("zot"); then `find /mnt/tank /mnt/drone -xdev -uid 1000` on each dataset finds nothing.
+- [ ] Uid 1000 freed for `todd` ("Users and groups"; owner, 2026-12-23):
+  - [x] paperless moved to 2001:2001 on both sides, 2026-12-24, on TrueNAS at the owner's word: its folder held only the empty `incoming`; user and group `paperless` (2001), `chown -R 2001:2001`, and the
+    export `anonuid=2001,anongid=2001` (`/etc/exports`). home-ops #1946 set `USERMAP_UID` and `USERMAP_GID` `"2001"` and kopiur's mover for its volume to 2001. Checked: `id paperless` in the container is
+    2001:2001, everything it wrote in its volume belongs to 2001, and as that user a file in `incoming` was written (owner 2001:2001), read and deleted;
+  - [x] a kopiur snapshot of paperless by the new mover, started by hand on 2026-12-24: `Succeeded` (then deleted);
+  - [ ] zot's data `chown`ed to 2002:2002 ("zot"); then `find /mnt/tank/apps -xdev -uid 1000` finds nothing. `tank/media` had nothing with uid 1000 (`find`, 2026-12-24), and Garage's
+    data belongs to 3006 in directories no one else can enter.
 - [x] `s3d`'s on-disk layout read: plain object files under `/mnt/<pool>/s3/<b>/s3data/`, one dataset
   per bucket, six buckets on `drone` and `tank` (`ls`, `find` and `/etc/truenas_s3/buckets.conf` on the NAS, 2026-12-21).
 - [ ] home-ops `docker/nas`, `ansible/nas` and the docs that name TrueNAS updated in a PR.

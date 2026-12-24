@@ -2385,11 +2385,10 @@ One step per session, to keep each session small:
 
 ## Next step
 
-**Step 47: the NAS's install runbook**, the first open item in [nas](nas.md#status): the commands in order, in that page, as every server had before its install. It covers what the
-owner makes first ([nas](nas.md#credentials)), what goes on the pools before the services start, the checks, and the way back to TrueNAS. Nothing is installed or minted in that step.
+**Step 48: the NAS's install**, on a day the owner picks, by the runbook in [nas](nas.md#install-step-48). Its steps 1 to 6 take nothing down (credentials, policy, the seal's files, the build, the DNS names);
+steps 7 and 8 are the last copies and the OpenBao snapshot; steps 9 to 15 are the outage; 16 to 18 are home-ops, the cleanup and the end of the way back. All of it runs from one desktop in one sitting.
 
-Step 46 is done: a fresh OpenBao Raft snapshot was restored from R2 into a throwaway OpenBao on 2026-12-24 ([nas](nas.md#status)). **The snapshot has to be taken again right before
-the install**, because OpenBao keeps changing until then; the runbook has it as a step. The NAS runs TrueNAS until the install, and every step after that is the first open item there.
+Step 47 (the runbook) is done. The NAS runs TrueNAS until the install, and its open items are in [nas](nas.md#status).
 
 ## Status
 

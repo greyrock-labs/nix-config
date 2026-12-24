@@ -3,6 +3,10 @@
 What is copied off the desktop before its disk is wiped, how, and how to get it back. The NAS is
 the destination; its address and the owner's directory on it are not recorded here.
 
+**The desktop's three archives below no longer exist.** They were restored on 2026-12-20 and deleted from the NAS on
+2026-12-24 at the owner's word (164G; its `/home` then used 393 KB). The desktop's backup is now the daily one
+([backup](../backup.md)). The steps stay as the record of how it was done.
+
 ## What is backed up
 
 Two tar archives, compressed with zstd, built on the desktop in `~/.cache/backup/`, each with a
