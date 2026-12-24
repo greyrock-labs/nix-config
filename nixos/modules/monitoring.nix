@@ -37,6 +37,7 @@ in
   options.mySystem.traits = {
     nodeExporter = lib.mkEnableOption "node-exporter on port 9100";
     smartctlExporter = lib.mkEnableOption "smartctl-exporter on port 9633";
+    zfsExporter = lib.mkEnableOption "zfs_exporter on port 9134";
   };
 
   config = lib.mkMerge [
@@ -62,6 +63,18 @@ in
     (lib.mkIf config.mySystem.traits.smartctlExporter {
       services.prometheus.exporters.smartctl.enable = true;
       mySystem.monitoring.ports = [ config.services.prometheus.exporters.smartctl.port ];
+    })
+
+    # Scraped as <host>:9134 (scrapeconfigs/zfs-exporter.yaml): the space of every pool and dataset, which node-exporter's
+    # ZFS collector lacks. The filesystem properties are the exporter's defaults plus compressratio and usedbysnapshots.
+    (lib.mkIf config.mySystem.traits.zfsExporter {
+      services.prometheus.exporters.zfs = {
+        enable = true;
+        extraFlags = [
+          "--properties.dataset-filesystem=available,compressratio,logicalused,quota,referenced,used,usedbydataset,usedbysnapshots,written"
+        ];
+      };
+      mySystem.monitoring.ports = [ config.services.prometheus.exporters.zfs.port ];
     })
   ];
 }

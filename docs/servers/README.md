@@ -83,6 +83,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Gatus | resolvers, public-edge | `mySystem.homeGatus` (`nixos/modules/home-gatus.nix`: alerts, heartbeat, credentials, storage) with `services.gatus` | each host adds its own port and checks to `services.gatus.settings` |
 | node-exporter | all | `services.prometheus.exporters.node` | |
 | smartctl-exporter | dns, tailscale-exit-01 | `services.prometheus.exporters.smartctl` | |
+| zfs_exporter | nas | `services.prometheus.exporters.zfs` (`nixos/modules/monitoring.nix`, trait `zfsExporter`) | new with NixOS; [NAS](nas.md) |
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
 | OpenBao agent | every host with a secret | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
 | OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` (`nixos/modules/dns/openbao-unseal.nix`, trait `openbaoUnseal`) | its static key and TLS files come from the owner's 1Password at install ([dns-01](#dns-01)) |
