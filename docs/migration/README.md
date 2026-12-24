@@ -205,10 +205,12 @@ A box is ticked only when it was verified; the line says how.
   -rt _ipps._tcp`), and the Brother also announces driverless scanning, eSCL from the glass and the duplex feeder
   (`_uscans._tcp`). To verify once comin has applied it, on each machine: `lpstat -e` lists both printers, `scanimage
   -L` lists the Brother, and a page prints and scans.
-- [ ] Keychron Q3 Max configured from Chrome on both of Todd's desktops (2026-12-24, `nixos/modules/keychron.nix`, trait
+- [x] Keychron Q3 Max configured from Chrome on both of Todd's desktops (2026-12-24, `nixos/modules/keychron.nix`, trait
   `keychron`; not Andy's): udev rules for [Keychron Launcher](https://launcher.keychron.com). Before the change the
-  keyboard's `/dev/hidraw*` nodes on todds-workstation were `root:root` 0600. To verify once comin has applied it, on
-  each machine: `getfacl` on those nodes lists `user:todd:rw-`, and Launcher connects to the keyboard over its cable.
+  keyboard's `/dev/hidraw*` nodes on todds-workstation were `root:root` 0600. Applied by comin and
+  verified 2026-12-24: `getfacl` on the keyboard's nodes lists `user:todd:rw-` on both machines, and the owner reports that
+  Launcher works. A keyboard that was already connected kept its old permissions on todds-workstation until `udevadm
+  trigger --action=add` on its nodes; replugging it should do the same.
 - [x] sudo over SSH skips the fingerprint, when sudo asks at all (`nixos/modules/security.nix`): a `pam_exec` check before `pam_fprintd` in
   the `sudo` stack exits 0 when sudo runs in a remote logind session, and `[success=1 default=ignore]` jumps over the
   fingerprint, leaving the SSH agent and the password; local terminals (under the user manager, in no session scope)
