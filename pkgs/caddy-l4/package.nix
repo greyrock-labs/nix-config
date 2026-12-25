@@ -3,8 +3,8 @@
 # Caddy itself is nixpkgs' `caddy`, moved by lock file maintenance.
 #
 # To update: Renovate bumps `version` (github-tags, the regex manager in .renovaterc.json5). `hash` covers the vendored
-# source of Caddy and the plugin, so it changes with either and Renovate cannot fill it in: put lib.fakeHash in `hash`,
-# build (scripts/flake-build.sh builds every package), and copy the hash the error prints.
+# source of Caddy and the plugin, so it changes with either; the Flake check fills it in on the pull request
+# (scripts/update-package-hashes.sh).
 { caddy }:
 
 let

@@ -4,8 +4,8 @@
 # nixpkgs' `netbootxyz-efi` is the release's `netboot.xyz.efi` (iPXE's own drivers), not this file. The output is a
 # directory holding only the file, used as the TFTP root (nixos/modules/dns/netboot.nix).
 #
-# To update: Renovate bumps `version` (github-releases, the regex manager in .renovaterc.json5); put lib.fakeHash in
-# `hash`, build (scripts/flake-build.sh builds every package), and copy the hash the error prints.
+# To update: Renovate bumps `version` (github-releases, the regex manager in .renovaterc.json5); the Flake
+# check fills in `hash` on the pull request (scripts/update-package-hashes.sh).
 {
   lib,
   fetchurl,

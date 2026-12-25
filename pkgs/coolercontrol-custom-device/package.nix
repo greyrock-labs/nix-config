@@ -1,8 +1,8 @@
 # CoolerControl's Custom Device plugin (https://gitlab.com/coolercontrol/cc-plugin-custom-device), which reads and sets fans
 # with shell commands, for the NAS's fans on the BMC (nixos/modules/nas/fans.nix). Not in nixpkgs.
 #
-# To update: Renovate bumps `version` (gitlab-tags, the regex manager in .renovaterc.json5); the build then stops at a hash
-# mismatch, first of `hash` (the source), then of `cargoHash`: put the hash after `got` in each.
+# To update: Renovate bumps `version` (gitlab-tags, the regex manager in .renovaterc.json5); the Flake check fills in
+# `hash` and `cargoHash` on the pull request (scripts/update-package-hashes.sh).
 {
   lib,
   rustPlatform,

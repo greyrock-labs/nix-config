@@ -13,6 +13,10 @@
   lockFileMaintenance: {
     enabled: true,
   },
+  // The Flake check commits package hashes and DNS records to pull requests as keymaker (docs/dependencies.md). Without
+  // this Renovate takes such a branch for one edited by hand and stops rebasing and merging it. When it rebases, the
+  // commit is lost and the check adds it again.
+  gitIgnoredAuthors: ["keymaker@greyrock.io"],
   customManagers: [
     {
       description: "Container image pinned in scripts/*.sh after a `# renovate:` comment",
@@ -23,7 +27,7 @@
       ],
     },
     {
-      description: "Version of a package in pkgs/*/package.nix after a `# renovate:` comment (registryUrl only where the datasource needs one); the hashes are filled in by hand (the package's comment says how)",
+      description: "Version of a package in pkgs/*/package.nix after a `# renovate:` comment (registryUrl only where the datasource needs one); the Flake check fills in the hashes (scripts/update-package-hashes.sh)",
       customType: "regex",
       managerFilePatterns: ["/^pkgs/[^/]+/package\\.nix$/"],
       matchStrings: [

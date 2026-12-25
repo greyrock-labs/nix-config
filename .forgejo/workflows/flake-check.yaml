@@ -33,11 +33,22 @@ jobs:
           # The job compares the pull request with main to decide whether to build
           fetch-depth: 0
           persist-credentials: false
-          # The branch itself, not a merge with main: the next step commits to it.
+          # The branch itself, not a merge with main: the next steps commit to it.
           ref: ${{ forgejo.event.pull_request.head.sha }}
+
+      # Before the DNS records: a package fetched during evaluation (pkgs/garage-ui) can stop the evaluation on its hash.
+      - name: Update the package hashes on the pull request
+        id: package-hashes
+        env:
+          CONTAINER_ENGINE: docker
+          # Only for a branch of this repository: the step pushes here, never to a fork.
+          PACKAGE_HASHES_TOKEN: ${{ forgejo.event.pull_request.head.repo.full_name == forgejo.repository && secrets.PACKAGE_HASHES_TOKEN || '' }}
+          PR_BRANCH: ${{ forgejo.event.pull_request.head.ref }}
+        run: scripts/ci-package-hashes.sh
 
       - name: Update the DNS records on the pull request
         id: dns-records
+        if: steps.package-hashes.outputs.pushed != 'true'
         env:
           CONTAINER_ENGINE: docker
           # Only for a branch of this repository: the step pushes here, never to a fork.
@@ -46,7 +57,7 @@ jobs:
         run: scripts/ci-dns-records.sh
 
       - name: Evaluate, and build when the build inputs changed
-        if: steps.dns-records.outputs.pushed != 'true'
+        if: steps.package-hashes.outputs.pushed != 'true' && steps.dns-records.outputs.pushed != 'true'
         env:
           CONTAINER_ENGINE: docker
           # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
@@ -65,7 +76,7 @@ jobs:
         run: scripts/ci-flake.sh
 
       - name: Post the package changes per host
-        if: steps.dns-records.outputs.pushed != 'true'
+        if: steps.package-hashes.outputs.pushed != 'true' && steps.dns-records.outputs.pushed != 'true'
         env:
           FORGEJO_API: ${{ forgejo.server_url }}/api/v1
           FORGEJO_REPOSITORY: ${{ forgejo.repository }}

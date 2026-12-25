@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The CI job's first step: bring kubernetes/dns/dnsendpoint.yaml up to date on the pull request (docs/dns-records.md).
+# A step of the CI job: bring kubernetes/dns/dnsendpoint.yaml up to date on the pull request (docs/dns-records.md).
 # When the names changed, it commits the file to the pull request's branch and writes pushed=true to $GITHUB_OUTPUT; the
 # push starts the checks again on the new commit, so the rest of this run is skipped.
 # It pushes with DNS_RECORDS_TOKEN, not the automatic token: Forgejo starts no workflows for what that one does, and

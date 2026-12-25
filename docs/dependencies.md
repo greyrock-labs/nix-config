@@ -13,11 +13,11 @@ the branch prefix `renovate-`, labels and the timezone.
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
-| The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (GitHub tags of `mholt/caddy-l4`); `hash` is filled in by hand, as the file's comment says |
-| The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); `hash` is filled in by hand, as the file's comment says |
-| netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); `hash` (of the release's `netboot.xyz-snponly.efi`) is filled in by hand, as the file's comment says |
-| garage-ui, Garage's web interface, for the NAS (`pkgs/garage-ui`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `Noooste/garage-ui`); `sha256` (of the release's source) is filled in by hand, as the file's comment says |
-| CoolerControl's Custom Device plugin, for the NAS's fans (`pkgs/coolercontrol-custom-device`) | `version` in its `package.nix` | the same regex manager (GitLab tags of `coolercontrol/cc-plugin-custom-device`); `hash` and `cargoHash` are filled in by hand, as the file's comment says |
+| The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (GitHub tags of `mholt/caddy-l4`); CI fills in `hash` ([below](#package-hashes)) |
+| The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); CI fills in `hash` ([below](#package-hashes)) |
+| netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); CI fills in `hash` (of the release's `netboot.xyz-snponly.efi`) ([below](#package-hashes)) |
+| garage-ui, Garage's web interface, for the NAS (`pkgs/garage-ui`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `Noooste/garage-ui`); CI fills in `sha256` (of the release's source) ([below](#package-hashes)) |
+| CoolerControl's Custom Device plugin, for the NAS's fans (`pkgs/coolercontrol-custom-device`) | `version` in its `package.nix` | the same regex manager (GitLab tags of `coolercontrol/cc-plugin-custom-device`); CI fills in `hash` and `cargoHash` ([below](#package-hashes)) |
 | zot, the container registry, for the NAS (`pkgs/zot`) | `tag` and `sha256` in its `package.nix` | a regex manager of its own: datasource `github-release-attachments` (`project-zot/zot`) reads the release's `checksums.sha256.txt` and updates the hash with the tag, so nothing is filled in by hand |
 | Fluxer's server image (`ghcr.io/fluxerapp/fluxer`), run on fluxer in `virtualisation.oci-containers` | `image` in `nixos/modules/fluxer/default.nix` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest in `nixos/**/*.nix`; never automerges (`.renovate/autoMerge.json5`) |
 
@@ -38,8 +38,29 @@ CI, not on a machine.
 
 Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (`pkgs/caddy-cloudflare`) are each nixpkgs'
 `caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
-the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release: either pull request's
-`Flake check` build fails with a hash mismatch at this package until someone puts the printed hash in `package.nix`.
+the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release. CI fills it in either way.
+
+## Package hashes
+
+Renovate moves a package's `version` but cannot compute a Nix hash. The first step of the `Flake check` job
+(`scripts/ci-package-hashes.sh`) does: it runs `scripts/update-package-hashes.sh` and, when a hash changed, commits it to the pull
+request's branch as `keymaker`. The checks then run again on that commit, so the hash is part of the diff, and an update that automerges
+does so without anyone touching it. To fill in hashes locally, run `scripts/update-package-hashes.sh` after changing a `version`.
+
+- It covers every `pkgs/*/package.nix` with a `# renovate:` comment directly above `version` and hashes written as `"sha256-..."`, so a new
+  package of that shape needs nothing more. zot (Renovate updates its hash) and XIVLauncher (no `# renovate:` comment) are not covered.
+- It recomputes hashes only when the pull request changes the package's `version`, or changes `flake.lock` and the package uses
+  `caddy.withPlugins`. A hash that stops matching for another reason, such as a release replaced upstream, still fails the build.
+- It puts a fake hash in first and reads the real one from Nix's error. An old hash is not a safe test: when the store still has the old
+  download, Nix uses it for the new version and the build passes (reproduced 2026-12-25 with netboot.xyz: "3.0.2" built with 3.0.3's file).
+- `.renovaterc.json5` lists `keymaker@greyrock.io` in `gitIgnoredAuthors`; otherwise Renovate treats the branch as edited by hand and neither
+  rebases nor merges it (`isBranchModified`, `lib/util/git/index.ts`).
+
+The commit is pushed with a token of its own, for the reason given above for Claude Desktop:
+
+| Name at the issuer | Issuer | Stored at | Used by |
+| --- | --- | --- | --- |
+| `nix-config-package-hashes` | Forgejo account `keymaker` (`forgejo admin user generate-access-token` in the `forgejo` pod, scope `write:repository`) | OpenBao `kv/shared/forgejo-nix-config-package-hashes#token`, and the repository's Actions secret `PACKAGE_HASHES_TOKEN` | the package hashes step of nix-config's `Flake check` workflow |
 
 ## Two nixpkgs releases
 

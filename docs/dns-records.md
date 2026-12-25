@@ -18,7 +18,7 @@ DNSEndpoints in home-ops, `kubernetes/apps/network/external-dns/cloudflare/`.
 
 ## Adding, changing or removing a name
 
-Change the module and open a pull request; nothing else. The first step of its `Flake check` job
+Change the module and open a pull request; nothing else. A step of its `Flake check` job
 (`scripts/ci-dns-records.sh`) renders every host's records, and when they differ from `kubernetes/dns/dnsendpoint.yaml` commits the new
 file to the pull request's branch as `keymaker`. The checks then run again on that commit, the records are part of the diff, and
 the merge brings them in. Pull the branch before pushing to it again; after a force-push CI adds the commit again.
@@ -31,7 +31,7 @@ The commit is pushed with a token of its own, because Forgejo starts no checks f
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
-| `nix-config-dns-records` | Forgejo account `keymaker` (`forgejo admin user generate-access-token` in the `forgejo` pod, scope `write:repository`) | OpenBao `kv/shared/forgejo-nix-config-dns-records#token`, and the repository's Actions secret `DNS_RECORDS_TOKEN` | the `Flake check` workflow of nix-config |
+| `nix-config-dns-records` | Forgejo account `keymaker` (`forgejo admin user generate-access-token` in the `forgejo` pod, scope `write:repository`) | OpenBao `kv/shared/forgejo-nix-config-dns-records#token`, and the repository's Actions secret `DNS_RECORDS_TOKEN` | the DNS records step of nix-config's `Flake check` workflow |
 
 Any workflow on a pull request's branch can read an Actions secret, so the account must be a writer here, never an admin: an admin's
 token could turn off `main`'s protection.

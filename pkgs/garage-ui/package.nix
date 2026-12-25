@@ -2,8 +2,8 @@
 # "garage-ui"). Not in nixpkgs. The release's own nix/package.nix builds it, with the nixpkgs given here; it is not a
 # flake input because Renovate does not move an input pinned to a tag (docs/dependencies.md).
 #
-# To update: Renovate bumps `version` (github-tags, the regex manager in .renovaterc.json5); evaluation then stops with
-# a NAR hash mismatch, and the hash after `got` goes in `sha256`. The Go and npm hashes are in the release.
+# To update: Renovate bumps `version` (github-tags, the regex manager in .renovaterc.json5); the Flake check fills
+# in `sha256` on the pull request (scripts/update-package-hashes.sh). The Go and npm hashes are in the release.
 { callPackage }:
 
 let
