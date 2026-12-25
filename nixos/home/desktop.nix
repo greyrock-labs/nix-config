@@ -64,6 +64,11 @@ in
         icon = "discord";
         exec = "discord";
       };
+      signal = {
+        name = "Signal";
+        icon = "signal-desktop";
+        exec = "signal-desktop --start-in-tray";
+      };
     }
     // lib.optionalAttrs traits.firefoxAutostart {
       firefox = {
