@@ -103,6 +103,11 @@ is reported as a conflict (the bucket's copy is saved beside it as `.conflict.<t
   CachyOS paths (`/usr/bin`, `/opt`), and Discord rewrites its own with its unwrapped binary's store path, which
   fails outside the NixOS wrapper (`libglib-2.0.so.0` not found). Entries an application still writes only start a
   second copy, which exits because each allows one instance.
+- OnlyOffice (`nixos/home/apps.nix`): "Connect to cloud" -> Nextcloud goes to `files.greyrock.io` without asking for an
+  address, on every desktop. The program has no setting for this, so the package is rebuilt with `entryPage` in its
+  `providers/nextcloud/config.json`. It can then connect to no other Nextcloud, and the Nextcloud button is hidden while
+  connected. Each user signs in by hand; in the program's window Pocket ID works with "sign in with a code", the normal
+  sign-in did not (the owner, 2026-12-24). The server side is in home-ops (`docs/apps.md`).
 - `systemd/user/openrgb.service`: home-manager writes the unit (same settings, sections in another order) and
   `ExecStart` is the Nix store path of `openrgb-with-all-plugins`; the unit exists only with the `openrgb` trait.
 - `kwinrulesrc`: identical text; the two FFXIV rules and their order entries exist only with the `ffxiv` trait.

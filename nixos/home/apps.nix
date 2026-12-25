@@ -1,4 +1,22 @@
 { pkgs, inputs, ... }:
+let
+  # "Connect to cloud" -> Nextcloud goes straight to our server instead of asking for an address. The program has no
+  # setting for it: `entryPage` is the field its Box and Dropbox entries use, in a file inside the package.
+  onlyoffice = pkgs.onlyoffice-desktopeditors.override (prev: {
+    stdenv = prev.stdenv // {
+      mkDerivation =
+        args:
+        (prev.stdenv.mkDerivation args).overrideAttrs (old: {
+          postInstall = (old.postInstall or "") + ''
+            config=$out/share/desktopeditors/providers/nextcloud/config.json
+            ${pkgs.jq}/bin/jq -e 'select(.provider == "nextcloud") | .entryPage = "https://files.greyrock.io"' \
+              "$config" > config.json
+            mv config.json "$config"
+          '';
+        });
+    };
+  });
+in
 {
   # Applications of every desktop user. Todd's own are in packages.nix; system utilities are in nixos/modules/packages.nix.
   # docs/migration/packages.md says where every package on the old install went.
@@ -14,7 +32,7 @@
       ffmpegthumbnailer
       haruna
       nextcloud-client
-      onlyoffice-desktopeditors
+      onlyoffice
       pavucontrol
       signal-desktop
 
