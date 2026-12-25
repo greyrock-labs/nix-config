@@ -46,6 +46,11 @@ spec:
       targets:
         - "10.1.20.25"
     # nas
+    - dnsName: example-game.greyrock.io
+      recordType: A
+      targets:
+        - "10.1.20.12"
+    # nas
     - dnsName: garage.greyrock.io
       recordType: A
       targets:
