@@ -100,7 +100,7 @@ The owner runs these on the workstation, still on CachyOS:
    ```fish
    function r; sudo sh -c 'set -a; . /etc/restic/home.env; exec restic "$@"' restic $argv; end
    r init
-   r backup /home --exclude-caches --exclude '/home/*/.cache' --exclude '/home/*/.local/share/Steam' --exclude '/home/*/.local/share/Trash' --exclude '/home/*/.rustup' --exclude '/home/*/.cargo/registry' --exclude '/home/*/.nuget' --exclude '/home/*/go' --exclude '/home/*/.local/share/mise/installs' --exclude '/home/*/Documents' --exclude '/home/*/Downloads'
+   r backup /home --exclude-caches --exclude-if-present=.do-not-backup --exclude '/home/*/.cache' --exclude '/home/*/.local/share/Steam' --exclude '/home/*/.local/share/Trash' --exclude '/home/*/.rustup' --exclude '/home/*/.cargo/registry' --exclude '/home/*/.nuget' --exclude '/home/*/go' --exclude '/home/*/.local/share/mise/installs' --exclude '/home/*/Documents' --exclude '/home/*/Downloads'
    r check --read-data
    r restore latest --target /tmp/restore-test --include /home/todd/.config/fish; sudo diff -r /tmp/restore-test/home/todd/.config/fish ~/.config/fish; and echo RESTORE MATCH; sudo rm -rf /tmp/restore-test
    ```

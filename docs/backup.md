@@ -16,6 +16,8 @@ the bucket's URL are not recorded here.
   any directory with a `CACHEDIR.TAG`. Game files stay in, though the launchers could download them again: the
   bucket is on the NAS's main pool, which has ample room, and a restore then needs no download. On the desktop the
   backup holds about 207G of the 226G home directory, 184G of it FFXIV (measured with `du`, 2026-12-20). A host adds its own patterns in `mySystem.backup.home.extraExclude`.
+- **Leaving a folder out.** Put an empty file named `.do-not-backup` in it (`touch <folder>/.do-not-backup`): the next run
+  skips everything in that folder except the marker. Delete the file to back the folder up again. No rebuild is needed.
 - **Retention.** 7 daily, 4 weekly and 6 monthly snapshots (`restic forget --prune` after each backup).
 - **Check.** After each run `restic check --read-data-subset=1%` reads back a random 1% of the stored data, so a
   damaged repository fails the unit.

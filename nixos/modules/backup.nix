@@ -35,8 +35,12 @@ in
         "/home/*/Downloads"
       ]
       ++ cfg.backup.home.extraExclude;
-      # Directories marked with CACHEDIR.TAG (build caches) are skipped too.
-      extraBackupArgs = [ "--exclude-caches" ];
+      # Directories marked with CACHEDIR.TAG (build caches) are skipped too, and any directory the user marks with
+      # an empty .do-not-backup file (docs/backup.md).
+      extraBackupArgs = [
+        "--exclude-caches"
+        "--exclude-if-present=.do-not-backup"
+      ];
       pruneOpts = [
         "--keep-daily 7"
         "--keep-weekly 4"
