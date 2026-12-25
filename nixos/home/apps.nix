@@ -29,7 +29,7 @@ in
     with pkgs;
     [
       # Desktop applications
-      # Not in nixpkgs: pkgs/claude-desktop, kept current by .forgejo/workflows/update-claude-desktop.yaml
+      # Not in nixpkgs: pkgs/claude-desktop, kept current by Renovate (docs/dependencies.md)
       inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.claude-desktop
       chatgpt
       discord

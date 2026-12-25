@@ -1,6 +1,9 @@
 # Anthropic's Claude Desktop Linux beta, repackaged from the official Debian package. nixpkgs has no package for it.
 # Adapted from github:poeck/claude-desktop-nix-flake (MIT); this copy adds pipewire, which the app's native module
-# needs, and reads the version and hashes from sources.json, which scripts/update-claude-desktop.sh rewrites.
+# needs, and only packages x86_64, the one architecture here.
+#
+# To update: Renovate bumps `version` (deb, Anthropic's apt repository, the regex manager in .renovaterc.json5); the Flake
+# check fills in `hash` on the pull request (scripts/update-package-hashes.sh).
 {
   lib,
   stdenv,
@@ -61,22 +64,8 @@
 }:
 
 let
-  sources = lib.importJSON ./sources.json;
-
-  debArch =
-    {
-      x86_64-linux = "amd64";
-      aarch64-linux = "arm64";
-    }
-    .${stdenv.hostPlatform.system}
-      or (throw "claude-desktop is not packaged for ${stdenv.hostPlatform.system}");
-
   # The app's VM feature looks for UEFI firmware and virtiofsd at Debian paths; installPhase points it at these.
-  firmwareCodePath =
-    if stdenv.hostPlatform.isAarch64 then
-      "${qemu}/share/qemu/edk2-aarch64-code.fd"
-    else
-      "${OVMF.fd}/FV/OVMF_CODE.fd";
+  firmwareCodePath = "${OVMF.fd}/FV/OVMF_CODE.fd";
 
   runtimeLibs = [
     alsa-lib
@@ -134,11 +123,12 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "claude-desktop";
-  inherit (sources) version;
+  # renovate: datasource=deb depName=claude-desktop registryUrl=https://downloads.claude.ai/claude-desktop/apt/stable?suite=stable&components=main&binaryArch=amd64
+  version = "20.3155.1";
 
   src = fetchurl {
-    url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${finalAttrs.version}_${debArch}.deb";
-    sha256 = sources.sha256.${debArch};
+    url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${finalAttrs.version}_amd64.deb";
+    hash = "sha256-tBgsN6OKmKSLSODVePSlr5fsaZT53FkKNIfuDsQnaoI=";
   };
 
   nativeBuildInputs = [
@@ -216,10 +206,7 @@ stdenv.mkDerivation (finalAttrs: {
     homepage = "https://claude.ai";
     license = lib.licenses.unfree;
     mainProgram = "claude-desktop";
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    platforms = [ "x86_64-linux" ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
 })

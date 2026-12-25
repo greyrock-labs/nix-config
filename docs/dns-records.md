@@ -27,7 +27,7 @@ The job fails when two hosts declare the same name, when a record has both or ne
 file still does not match (check `dns-records`). `scripts/dns-records.sh` writes the file locally.
 
 The commit is pushed with a token of its own, because Forgejo starts no checks for what the automatic token pushes
-([Claude Desktop's workflow](dependencies.md) has the same need):
+([package hashes](dependencies.md#package-hashes) have the same need):
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|

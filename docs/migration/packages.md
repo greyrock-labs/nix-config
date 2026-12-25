@@ -152,7 +152,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 
 | Arch / source name | Target |
 | --- | --- |
-| `claude-desktop` | not in nixpkgs; pkgs/claude-desktop from Anthropic's Debian package, updated by a scheduled workflow |
+| `claude-desktop` | not in nixpkgs; pkgs/claude-desktop from Anthropic's Debian package, updated by Renovate |
 | `xivlauncher-rb` | AUR only; needs a derivation (docs/migration/ffxiv.md) |
 
 ### Dropped (47)

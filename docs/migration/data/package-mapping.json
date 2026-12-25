@@ -181,7 +181,7 @@
   },
   "claude-desktop": {
     "kind": "custom",
-    "target": "not in nixpkgs; pkgs/claude-desktop from Anthropic's Debian package, updated by a scheduled workflow"
+    "target": "not in nixpkgs; pkgs/claude-desktop from Anthropic's Debian package, updated by Renovate"
   },
   "coolercontrold": {
     "kind": "opt",

@@ -15,6 +15,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
 | The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (GitHub tags of `mholt/caddy-l4`); CI fills in `hash` ([below](#package-hashes)) |
 | The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); CI fills in `hash` ([below](#package-hashes)) |
+| Claude Desktop (`pkgs/claude-desktop`) | `version` in its `package.nix` | the same regex manager (`deb`, Anthropic's apt repository); CI fills in `hash` ([below](#package-hashes)) |
 | netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); CI fills in `hash` (of the release's `netboot.xyz-snponly.efi`) ([below](#package-hashes)) |
 | garage-ui, Garage's web interface, for the NAS (`pkgs/garage-ui`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `Noooste/garage-ui`); CI fills in `sha256` (of the release's source) ([below](#package-hashes)) |
 | CoolerControl's Custom Device plugin, for the NAS's fans (`pkgs/coolercontrol-custom-device`) | `version` in its `package.nix` | the same regex manager (GitLab tags of `coolercontrol/cc-plugin-custom-device`); CI fills in `hash` and `cargoHash` ([below](#package-hashes)) |
@@ -26,15 +27,10 @@ A flake input whose `url` names a tag (`comin`, `lanzaboote`) gets no updates: R
 should follow its releases goes in `pkgs/`, as garage-ui does. A package that only fetches a file of a GitHub release can have its hash updated too, as zot's is: write `tag` as GitHub has it and
 `sha256` in hex under the `# renovate:` comment.
 
-Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs and Renovate cannot fill in a Nix hash, so a scheduled
-workflow keeps it current instead: `.forgejo/workflows/update-claude-desktop.yaml` runs
-`scripts/update-claude-desktop.sh` daily, which reads the newest version and each `.deb`'s SHA256 from Anthropic's apt
-repository (`Packages` index) into `pkgs/claude-desktop/sources.json`. When that changes it opens a pull request,
-set to squash-merge once the Flake check has built it. It pushes and opens the pull request with the
-`CLAUDE_DESKTOP_UPDATE_TOKEN` repository secret: Forgejo starts no workflows for what the automatic token does
-(`Doer.IsActions()` in `services/actions/notifier_helper.go`, checked in v17.0.4), so the required check would never
-run. The package's patches stop the build when the app's code no longer matches them, so an upstream change fails in
-CI, not on a machine.
+Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs. Renovate's `deb` datasource reads the newest version from Anthropic's apt
+repository, whose suite, component and architecture are in the `registryUrl` of the `# renovate:` comment. The update automerges once the
+`Flake check` has built it. The package's patches stop the build when the app's code no longer matches them, so an upstream change fails
+in CI, not on a machine.
 
 Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (`pkgs/caddy-cloudflare`) are each nixpkgs'
 `caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
@@ -56,7 +52,8 @@ does so without anyone touching it. To fill in hashes locally, run `scripts/upda
 - `.renovaterc.json5` lists `keymaker@greyrock.io` in `gitIgnoredAuthors`; otherwise Renovate treats the branch as edited by hand and neither
   rebases nor merges it (`isBranchModified`, `lib/util/git/index.ts`).
 
-The commit is pushed with a token of its own, for the reason given above for Claude Desktop:
+The commit is pushed with a token of its own: Forgejo starts no workflows for what the automatic token does (`Doer.IsActions()` in
+`services/actions/notifier_helper.go`, checked in v17.0.4), so the required check would never run on it:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 | --- | --- | --- | --- |
