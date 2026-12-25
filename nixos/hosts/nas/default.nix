@@ -80,7 +80,6 @@ in
     };
 
     coolercontrol.settingsDir = ./coolercontrol;
-    dnsRecords.example-game.address = addresses.nas;
     # FAN2 is not connected.
     bmcFans.fans = {
       "1" = "Chassis FAN1";
