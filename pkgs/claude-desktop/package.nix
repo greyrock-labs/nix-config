@@ -142,6 +142,10 @@ stdenv.mkDerivation (finalAttrs: {
 
   buildInputs = runtimeLibs;
 
+  # For the libraries the app opens at run time. Not LD_LIBRARY_PATH in the wrapper: every program the app starts inherits that, and
+  # Firefox then loads this package's older NSS and exits ("version `NSS_3.126' not found").
+  appendRunpaths = [ (lib.makeLibraryPath runtimeLibs) ];
+
   dontConfigure = true;
   dontBuild = true;
   dontStrip = true;
@@ -159,6 +163,9 @@ stdenv.mkDerivation (finalAttrs: {
     mkdir -p "$out/lib" "$out/share"
     cp -a usr/lib/claude-desktop "$out/lib/"
     cp -a usr/share/applications usr/share/icons usr/share/doc "$out/share/"
+    # The bundled Vulkan loader does not look for drivers in /run/opengl-driver; nixpkgs' does.
+    test -f "$out/lib/claude-desktop/libvulkan.so.1"
+    ln -sf "${lib.getLib vulkan-loader}/lib/libvulkan.so.1" "$out/lib/claude-desktop/libvulkan.so.1"
 
     for desktopFile in "$out/share/applications/"*.desktop; do
       substituteInPlace "$desktopFile" \
@@ -205,7 +212,6 @@ stdenv.mkDerivation (finalAttrs: {
   preFixup = ''
     gappsWrapperArgs+=(
       --prefix PATH : ${lib.makeBinPath runtimeBins}
-      --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs}
       --set-default ELECTRON_OZONE_PLATFORM_HINT auto
     )
   '';

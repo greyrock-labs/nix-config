@@ -36,6 +36,9 @@ One of those patches lets links open: the app replaces its own `PATH` with a fix
 `/etc/profiles/per-user/<user>/bin`, where Home Manager puts Firefox, so `xdg-open` failed with "Could not find the program 'firefox'". The
 patch adds that directory (2026-12-25: a process started by the app finds `firefox` with the patch and not without it).
 
+The libraries the app opens at run time are in its binaries' RUNPATH (`appendRunpaths`), never in `LD_LIBRARY_PATH` in the wrapper: Firefox
+inherited that, loaded the package's older NSS and exited with "version `NSS_3.126' not found" (2026-12-25).
+
 Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (`pkgs/caddy-cloudflare`) are each nixpkgs'
 `caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
 the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release. CI fills it in either way.
