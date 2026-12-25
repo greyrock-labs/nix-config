@@ -1,7 +1,7 @@
 { pkgs, inputs, ... }:
 let
-  # "Connect to cloud" -> Nextcloud goes straight to our server instead of asking for an address. The program has no
-  # setting for it: `entryPage` is the field its Box and Dropbox entries use, in a file inside the package.
+  # "Connect to cloud" -> Nextcloud goes straight to our server instead of asking for an address, and the login opens
+  # at the start of the program while the user is not signed in (files/onlyoffice-login.js). The program has no setting for either: `entryPage` is the field its Box and Dropbox entries use, in a file inside the package.
   onlyoffice = pkgs.onlyoffice-desktopeditors.override (prev: {
     stdenv = prev.stdenv // {
       mkDerivation =
@@ -12,6 +12,11 @@ let
             ${pkgs.jq}/bin/jq -e 'select(.provider == "nextcloud") | .entryPage = "https://files.greyrock.io"' \
               "$config" > config.json
             mv config.json "$config"
+
+            page=$out/share/desktopeditors/index.html
+            [ "$(grep -c '^  </body>$' "$page")" = 1 ]
+            { echo '<script>'; cat ${./files/onlyoffice-login.js}; echo '</script>'; } > login.html
+            sed -i -e '/^  <\/body>$/{' -e 'r login.html' -e 'N' -e '}' "$page"
           '';
         });
     };

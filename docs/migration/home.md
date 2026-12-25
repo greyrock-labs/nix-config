@@ -105,7 +105,9 @@ is reported as a conflict (the bucket's copy is saved beside it as `.conflict.<t
   second copy, which exits because each allows one instance.
 - OnlyOffice (`nixos/home/apps.nix`): "Connect to cloud" -> Nextcloud goes to `files.greyrock.io` without asking for an
   address, on every desktop. The program has no setting for this, so the package is rebuilt with `entryPage` in its
-  `providers/nextcloud/config.json`. It can then connect to no other Nextcloud, and the Nextcloud button is hidden while
+  `providers/nextcloud/config.json`. A script added to its start page (`nixos/home/files/onlyoffice-login.js`) opens the
+  login at each start while the user is not signed in; with an empty profile it did (2026-12-24, on Xvfb). "Use graphics
+  acceleration" is not set here: it is on unless the user turns it off. The program can then connect to no other Nextcloud, and the Nextcloud button is hidden while
   connected. Each user signs in by hand; in the program's window Pocket ID works with "sign in with a code", the normal
   sign-in did not (the owner, 2026-12-24). The server side is in home-ops (`docs/apps.md`).
 - `systemd/user/openrgb.service`: home-manager writes the unit (same settings, sections in another order) and
