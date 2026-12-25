@@ -23,6 +23,7 @@
     ./tailscale-router.nix
     ./wg-home.nix
     ./home-gatus.nix
+    ./dns-records.nix
     ./internal-caddy.nix
     ./reboot.nix
     ./resolver.nix

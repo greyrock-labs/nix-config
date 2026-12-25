@@ -30,7 +30,8 @@ in
   # NAS. One *.greyrock.io certificate from Google Trust Services (DNS challenge at Cloudflare, through the
   # plugin in pkgs/caddy-cloudflare). TLS 1.3 only, hybrid post-quantum key exchange first, as Traefik had it on Fedora;
   # HTTP/1.1 and HTTP/2 only (UDP 443 is not open). Any other name or path is aborted. Caddy keeps its ACME account and
-  # certificate in /var/lib/caddy. A module sets its own sites; the firewall and the names' DNS records are its job too.
+  # certificate in /var/lib/caddy. A module sets its own sites, and each name's DNS record follows
+  # (mySystem.dnsRecords, docs/dns-records.md); the firewall is the module's job.
   # public-edge and fluxer have their own Caddy: they serve the public.
   options.mySystem.internalCaddy = {
     enable = lib.mkEnableOption "Caddy for the host's internal pages under greyrock.io";
@@ -59,6 +60,11 @@ in
               example = "/hook";
               description = "The only path served; null serves all.";
             };
+            dns = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+              description = "Whether home DNS points the name at `address` (mySystem.dnsRecords).";
+            };
           };
         }
       );
@@ -74,6 +80,10 @@ in
         message = "mySystem.internalCaddy reads its credentials from OpenBao: set mySystem.traits.openbaoAgent.";
       }
     ];
+
+    mySystem.dnsRecords = lib.mapAttrs (_: _: { inherit (cfg) address; }) (
+      lib.filterAttrs (_: s: s.dns) cfg.sites
+    );
 
     services.caddy = {
       enable = true;

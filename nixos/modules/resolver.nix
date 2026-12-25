@@ -150,7 +150,7 @@ in
 
     # The console (https://<host>.greyrock.io) and Gatus (https://status-<host>.greyrock.io) on the tunnel address
     # (nixos/modules/internal-caddy.nix); port 80 is not open, so nothing listens there. Both names point at the tunnel
-    # address in dns-01's Technitium (home-ops DNSEndpoint `resolvers`).
+    # address in dns-01's Technitium (mySystem.dnsRecords).
     mySystem.internalCaddy = {
       enable = true;
       inherit address;

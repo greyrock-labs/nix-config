@@ -123,7 +123,20 @@
           zot = server.callPackage ./pkgs/zot/package.nix { };
         };
 
+      # Every host's mySystem.dnsRecords as the manifest the cluster applies; scripts/dns-records.sh writes it to
+      # kubernetes/dns/dnsendpoint.yaml.
+      lib.dnsEndpoint = import ./nixos/dns-endpoint.nix {
+        inherit (nixpkgs) lib;
+        configurations = inputs.self.nixosConfigurations;
+      };
+
       checks.${system} = {
+        # Fails at evaluation, so `nix flake check --no-build` (CI) catches a manifest that is out of date.
+        dns-records =
+          if builtins.readFile ./kubernetes/dns/dnsendpoint.yaml == inputs.self.lib.dnsEndpoint then
+            nixpkgs.legacyPackages.${system}.emptyFile
+          else
+            throw "kubernetes/dns/dnsendpoint.yaml is out of date: run scripts/dns-records.sh and commit the result.";
         disk-bios-system = diskBiosCheck.config.system.build.toplevel;
         # The NAS's services on throwaway pools. Evaluated in CI; run by hand (nixos/tests/nas.nix).
         nas = import ./nixos/tests/nas.nix {

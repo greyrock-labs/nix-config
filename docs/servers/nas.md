@@ -156,7 +156,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | S3 service | `services.garage`, with garage-ui | Garage replaces it on TrueNAS first, in Docker; NixOS takes over its data. See "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
 | Traefik | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`), one entry in `sites` per name | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` (Garage), `garage.greyrock.io` (garage-ui), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
-| dexd | not run | its names become a DNSEndpoint in home-ops, as the resolvers' did ([servers](README.md#decisions)) |
+| dexd | not run | its names come from `mySystem.internalCaddy.sites` ([DNS records](../dns-records.md)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | node-exporter's ZFS collector has the pools' state; the last scrub's end and errors are a textfile metric (`nixos/modules/nas/zfs.nix`) |
 | none | `services.prometheus.exporters.zfs` (trait `zfsExporter`) | new, port 9134: space of each pool and dataset (used, free, by snapshots, compression) and pool fragmentation, for the Grafana dashboard "ZFS" in home-ops. It runs unprivileged |
 | CoolerControl | `programs.coolercontrol` (`nixos/modules/coolercontrol.nix`, trait `coolercontrol`) | settings per host in `mySystem.coolercontrol.settingsDir`; the NAS leaves `it87.enable` off, its fans are on the BMC: the container uses `ipmitool` and the script `fan` through a plugin (home-ops `docker/nas/05-coolercontrol`), which `nixos/modules/nas/fans.nix` (trait `bmcFans`) brings; the plugin is `pkgs/coolercontrol-custom-device` |

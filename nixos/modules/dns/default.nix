@@ -21,7 +21,7 @@ in
   # #1880, its README now home-ops docs/network/dns-dhcp.md; Caddy replaces Traefik,
   # docs/servers/README.md, "Decisions"). dns-01 adds dns-sync
   # (./dns-sync.nix); its netboot, backup and OpenBao unseal are separate traits. dexd does not run here: a converted
-  # host's names come from a DNSEndpoint in home-ops (docs/servers/README.md, "Decisions").
+  # host's names come from mySystem.dnsRecords (docs/dns-records.md).
   options.mySystem.traits.dns = lib.mkEnableOption "the dns role: Technitium, Kea DHCPv4 with kea-sync, and Caddy";
 
   options.mySystem.dns = {
@@ -154,7 +154,7 @@ in
 
     # The Technitium console (https://<host>.greyrock.io) and the sync webhooks (https://<host>-<name>.greyrock.io/hook) on
     # the first address (nixos/modules/internal-caddy.nix), HTTP on port 80 redirected. The names point at the first
-    # address in dns-01's Technitium (home-ops DNSEndpoint `dns-hosts`).
+    # address in dns-01's Technitium (mySystem.dnsRecords).
     mySystem.internalCaddy = {
       enable = true;
       inherit (cfg) address;
