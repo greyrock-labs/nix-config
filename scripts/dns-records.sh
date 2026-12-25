@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Write kubernetes/dns/dnsendpoint.yaml from every host's mySystem.dnsRecords (docs/dns-records.md). Run it after adding,
-# changing or removing a name, and commit the result: `nix flake check` fails while the file is out of date.
+# Write kubernetes/dns/dnsendpoint.yaml from every host's mySystem.dnsRecords (docs/dns-records.md). CI runs it on
+# every pull request and commits the result there (scripts/ci-dns-records.sh), so there is no need to run it by hand.
 # Uses the machine's own nix when it has one, else the container (scripts/nix-in-container.sh).
 set -euo pipefail
 

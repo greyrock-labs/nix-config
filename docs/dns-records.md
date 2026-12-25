@@ -18,10 +18,23 @@ DNSEndpoints in home-ops, `kubernetes/apps/network/external-dns/cloudflare/`.
 
 ## Adding, changing or removing a name
 
-1. Change the module.
-2. Run `scripts/dns-records.sh`, which writes `kubernetes/dns/dnsendpoint.yaml` from every host's records.
-3. Commit both. `nix flake check` (CI) fails while the file does not match the configuration (check `dns-records`), when
-   two hosts declare the same name, and when a record has both or neither of `address` and `cname`.
+Change the module and open a pull request; nothing else. The first step of its `Flake check` job
+(`scripts/ci-dns-records.sh`) renders every host's records, and when they differ from `kubernetes/dns/dnsendpoint.yaml` commits the new
+file to the pull request's branch as `keymaker`. The checks then run again on that commit, the records are part of the diff, and
+the merge brings them in. Pull the branch before pushing to it again; after a force-push CI adds the commit again.
+
+The job fails when two hosts declare the same name, when a record has both or neither of `address` and `cname`, and when the
+file still does not match (check `dns-records`). `scripts/dns-records.sh` writes the file locally.
+
+The commit is pushed with a token of its own, because Forgejo starts no checks for what the automatic token pushes
+([Claude Desktop's workflow](dependencies.md) has the same need):
+
+| Name at the issuer | Issuer | Stored at | Used by |
+|---|---|---|---|
+| `nix-config-dns-records` | Forgejo account `keymaker` (`forgejo admin user generate-access-token` in the `forgejo` pod, scope `write:repository`) | OpenBao `kv/shared/forgejo-nix-config-dns-records#token`, and the repository's Actions secret `DNS_RECORDS_TOKEN` | the `Flake check` workflow of nix-config |
+
+Any workflow on a pull request's branch can read an Actions secret, so the account must be a writer here, never an admin: an admin's
+token could turn off `main`'s protection.
 
 It does not see the names home-ops itself publishes (HTTPRoutes and its own DNSEndpoints), so check there that a new name is free.
 
