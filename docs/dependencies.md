@@ -32,6 +32,10 @@ repository, whose suite, component and architecture are in the `registryUrl` of 
 `Flake check` has built it. The package's patches stop the build when the app's code no longer matches them, so an upstream change fails
 in CI, not on a machine.
 
+One of those patches lets links open: the app replaces its own `PATH` with a fixed list of root-owned system directories, without
+`/etc/profiles/per-user/<user>/bin`, where Home Manager puts Firefox, so `xdg-open` failed with "Could not find the program 'firefox'". The
+patch adds that directory (2026-12-25: a process started by the app finds `firefox` with the patch and not without it).
+
 Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (`pkgs/caddy-cloudflare`) are each nixpkgs'
 `caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
 the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release. CI fills it in either way.

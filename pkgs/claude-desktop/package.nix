@@ -182,6 +182,20 @@ stdenv.mkDerivation (finalAttrs: {
       s{return ([A-Za-z0-9_\$]+)\.replace\("OVMF_CODE","OVMF_VARS"\)\.replace\("AAVMF_CODE","AAVMF_VARS"\)}{return $1.replace("OVMF_CODE","OVMF_VARS").replace("AAVMF_CODE","AAVMF_VARS").replace("edk2-aarch64-code.fd","edk2-arm-vars.fd")} or die "failed to patch firmware vars path\n";
     ' "$vmChunk"
 
+    # The app replaces its own PATH with a fixed list of root-owned system directories, and xdg-open inherits it. Home Manager
+    # installs the browser in /etc/profiles/per-user/<user>/bin, which is root-owned too but not on that list, so links fail
+    # with "Could not find the program 'firefox'".
+    mapfile -t pathChunks < <(grep -l -F 'CLAUDE_DESKTOP_NARROWED_PATH' "$asarRoot"/.vite/build/*.js)
+    if [[ ''${#pathChunks[@]} -eq 0 ]]; then
+      echo "Could not identify Claude Desktop PATH code" >&2
+      exit 1
+    fi
+    for pathChunk in "''${pathChunks[@]}"; do
+      perl -0pi -e '
+        s{("/snap/bin","/run/current-system/sw/bin","/run/current-system/profile/bin")(\],[A-Za-z0-9_\$]+=\["/usr/local/bin","/usr/local/sbin"\])}{$1,"/etc/profiles/per-user/"+require("node:os").userInfo().username+"/bin"$2} or die "failed to patch PATH list\n";
+      ' "$pathChunk"
+    done
+
     rm "$out/lib/claude-desktop/resources/app.asar"
     asar pack --unpack "*.node" "$asarRoot" "$out/lib/claude-desktop/resources/app.asar"
 
