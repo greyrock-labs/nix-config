@@ -279,9 +279,11 @@ Runs on the NAS since 2026-12-24 (`nixos/modules/nas/garage-ui.nix`). `pkgs/gara
   `server.root_url` `https://garage.greyrock.io`. Without `access_control` only members of the admin group get in; it refuses to start with OIDC and no admin role.
 - **Pocket ID client:** confidential, `pkceEnabled` off (garage-ui sends no code challenge), callback `https://garage.greyrock.io/auth/oidc/callback`, logout callback
   `https://garage.greyrock.io/login`, `allowedUserGroups` `garage-admins`.
-- **Admin token:** its own, limited to `GetClusterHealth,GetClusterStatus,GetClusterStatistics,GetNodeInfo,GetNodeStatistics,ListBuckets,GetBucketInfo,CreateBucket,UpdateBucket,DeleteBucket`.
-  Left out on purpose: `GetKeyInfo`, which returns the secret of every key, and `CreateKey` and `AllowBucketKey`, which together open every bucket. So the
-  page of access keys shows an error, and keys and their grants stay with the `garage` command. Garage refuses to delete a bucket that is not empty.
+- **Admin token:** its own, limited to the 20 calls garage-ui makes (`internal/services/admin_v2.go`), not `*`, which could also make admin tokens:
+  `GetClusterHealth,GetClusterStatus,GetClusterStatistics,GetNodeInfo,GetNodeStatistics,ListBuckets,GetBucketInfo,CreateBucket,UpdateBucket,DeleteBucket,ListKeys,GetKeyInfo,CreateKey,ImportKey,UpdateKey,DeleteKey,AllowBucketKey,DenyBucketKey,AddBucketAlias,RemoveBucketAlias`.
+  The last ten were added on 2026-12-25 with `garage admin-token set --scope=+<calls> garage-ui`, because the owner wants to manage keys in the UI; the token's value
+  did not change. Tested with that token on a throwaway key and bucket: every added call but `ImportKey` answered 200, `ListAdminTokens` 403. It can read every key's secret and
+  open every bucket, so the login (`garage-admins`) and the localhost-only admin API protect all of them. Garage refuses to delete a bucket that is not empty.
 - **S3 key:** its own, read-only on every bucket: the browser lists and downloads, and a delete is refused. The buckets are mostly backups.
 - **Endpoints:** `garage.endpoint` `127.0.0.1:3900` with `use_ssl` off, `admin_endpoint` `http://127.0.0.1:3903`, `region` `us-east-1`; `cors.enabled` off.
 - **Never set `logging.level: debug`:** it logs the OIDC access token (`internal/routes/routes.go`).
@@ -1214,7 +1216,7 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - That build in local containers with a throwaway Garage 2.6.0 and Pocket ID 3.4.0, with the token and key above. Without a login every `/api/v1` route tried answered
     401, a forged cookie too, and the password and token logins 404. A member of `garage-admins` logged in, listed both buckets, read an object, set a quota, created and deleted an empty
     bucket and logged out through Pocket ID; deleting an object and a bucket with content was refused. A user outside the group got 403 at the callback and no session.
-  - Admin token scopes on that Garage: one with `GetKeyInfo` got another key's secret; the list above gets 403 for keys and grants. The token was not in garage-ui's log.
+  - Admin token scopes on that Garage: one with `GetKeyInfo` got another key's secret; the first list, without the ten calls added on 2026-12-25, gets 403 for keys and grants. The token was not in garage-ui's log.
   - Not tested: the NixOS unit running, and anything on the NAS.
 - [x] zot packaged ("zot"; step 44), 2026-12-24. Not deployed.
   - Neither locked nixpkgs has zot (`scripts/nix-in-container.sh eval`), its repository has no Nix file, and nixpkgs' pull request #461755 was an open draft.
