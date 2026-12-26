@@ -32,7 +32,7 @@ What that backup lacks:
 
 | Left out | Size | Before the encryption |
 | --- | --- | --- |
-| `~/Windows` (marked `.do-not-backup`): `Games/FFXIV` 358G, `Temp/Backup` 164G, `Users/newic` 105G | 626G | the owner decides: back it up once, or accept the risk |
+| `~/Windows` (marked `.do-not-backup`): `Games/FFXIV` 358G, `Temp/Backup` 164G, `Users/newic` 105G | 626G | in the backup until step 5 |
 | Steam | 85G | downloads again |
 | `Documents`, `Downloads` | 8.7G | in Nextcloud; check that it is in sync |
 | caches, toolchains, mise's tools | about 9G | made again |
@@ -40,7 +40,9 @@ What that backup lacks:
 
 ## 1. Back up
 
-- [ ] `~/Windows`: decided by the owner. To include it, delete `~/Windows/.do-not-backup` before the run below and put it back afterwards.
+- [ ] `~/Windows` is in the backup, only until the encryption is done (the owner, 2026-12-26). Its `.do-not-backup` was deleted that day and stays
+  away until [step 5](#5-take-windows-out-of-the-backup-again): with it back, new snapshots lack the folder and the retention would in time drop
+  the ones that have it.
 - [ ] Nextcloud shows no pending files.
 - [ ] A fresh backup of `/home`, and one of the system's state into the same encrypted repository:
 
@@ -137,6 +139,23 @@ not signed, so switch Secure Boot off in the firmware first; do not clear its ke
 - [ ] Face login, wallet unlock and Windows in the boot menu still work. Generations from before the encryption no longer boot; they leave the
   menu as new ones arrive.
 - [ ] [install](install.md), [decisions](decisions.md) and the disk table updated to the encrypted layout.
+
+## 5. Take `~/Windows` out of the backup again
+
+Required by the owner (2026-12-26), once every box of step 4 is ticked. The marker alone stops only new copies; the second command removes the
+folder from the snapshots that have it, and the third frees the space on the NAS.
+
+- [ ] Marked and removed, while `restic-backups-home` is not running:
+
+  ```fish
+  touch ~/Windows/.do-not-backup
+  sudo restic-home rewrite --forget --exclude /home/todd/Windows --path /home
+  sudo restic-home prune
+  ```
+
+- [ ] Gone: `sudo restic-home find --path /home '/home/todd/Windows/*'` finds nothing, and `sudo restic-home stats --mode raw-data` is
+  back near its size before.
+- [ ] The next daily run succeeds and `~/Windows` holds the marker.
 
 ## If the TPM stops unlocking
 
