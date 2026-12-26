@@ -112,6 +112,8 @@ is reported as a conflict (the bucket's copy is saved beside it as `.conflict.<t
   sign-in did not (the owner, 2026-12-24). The server side is in home-ops (`docs/apps.md`).
 - `systemd/user/openrgb.service`: home-manager writes the unit (same settings, sections in another order) and
   `ExecStart` is the Nix store path of `openrgb-with-all-plugins`; the unit exists only with the `openrgb` trait.
+  Plasma session restore skips OpenRGB (`excludeApps` in `ksmserverrc`): on 2026-12-25 it started a second copy beside
+  the service, in the same second.
 - `kwinrulesrc`: identical text; the two FFXIV rules and their order entries exist only with the `ffxiv` trait.
   KDE can no longer rewrite the file (it is a read-only link), so rules are changed in the repository.
 - `fish/conf.d/eza.fish`: the commands use the Nix store path of `eza` instead of `/usr/bin/eza`.

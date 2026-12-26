@@ -105,6 +105,12 @@ in
       Install.WantedBy = [ "graphical-session.target" ];
     };
 
+    # The service already starts OpenRGB. When its window was open at logout, Plasma restored a second copy at the next
+    # login; both then wrote to the same I2C chips at once.
+    programs.plasma.session.sessionRestore.excludeApplications = lib.mkIf traits.openrgb [
+      "org.openrgb.OpenRGB.desktop"
+    ];
+
     # KWin window rules. The FFXIV rules (fullscreen forced on) only exist on machines with the ffxiv trait; the Firefox rule is for
     # every machine.
     xdg.configFile."kwinrulesrc".text =
