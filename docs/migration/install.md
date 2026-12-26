@@ -10,7 +10,7 @@ shows the owner the disk check and waits for a go (`AGENTS.md`). The backup must
 
 Each host's `disko.nix` declares its system disk: an EFI partition mounted at `/boot` (4 GB on the desktops, 1 GB on
 tailscale-exit-01) and one ext4 volume
-labelled `nixos` mounted at `/` with `noatime` (`/home` and `/nix` are directories on it). On `todds-desktop` that volume is inside
+labelled `nixos` mounted at `/` with `noatime` (`/home` and `/nix` are directories on it). On `todds-desktop` and `todds-workstation` that volume is inside
 LUKS2, opened as `cryptroot` by the TPM ([disk encryption](disk-encryption.md)); a reinstall asks for a passphrase and needs the TPM enrolled again. Swap is zram, no
 partition. The disk is named by its stable by-id path, so check it by serial number (below), never by its
 `nvmeXn1` name.
@@ -81,7 +81,7 @@ lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE
 ls -l /dev/disk/by-id/ | grep <serial>
 ```
 
-Both must name the disk with the table's size, its partitions `vfat` and `btrfs` on the old system (`ext4`, or `crypto_LUKS` on todds-desktop, once
+Both must name the disk with the table's size, its partitions `vfat` and `btrfs` on the old system (`ext4`, or `crypto_LUKS` on todds-desktop and todds-workstation, once
 reinstalled). Stop if another disk, or a disk with `ntfs` partitions, shows that serial.
 
 ## 2. Partition, format and mount
