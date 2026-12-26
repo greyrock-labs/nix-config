@@ -1,7 +1,7 @@
 # Encrypting todds-desktop's system disk
 
 The plan for encrypting the root partition in place with LUKS2, unlocked at boot by the TPM. Asked for by the owner on 2026-12-26.
-Status: **not started**; nothing on the disk has changed. Each box below is ticked with the command and result that verified it.
+Status: backed up, encryption **not started**; nothing on the disk has changed. Each box below is ticked with the command and result that verified it.
 
 ## What it gives
 
@@ -16,7 +16,7 @@ Status: **not started**; nothing on the disk has changed. Each box below is tick
 
 | Secret | Issuer | Stored at | Used by |
 | --- | --- | --- | --- |
-| `todds-desktop disk recovery` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
+| `Todds Desktop - Disk Recovery Key` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
 
 ## Measured 2026-12-26
 
@@ -32,7 +32,7 @@ What that backup lacks:
 
 | Left out | Size | Before the encryption |
 | --- | --- | --- |
-| `~/Windows` (marked `.do-not-backup`): `Games/FFXIV` 358G, `Temp/Backup` 164G, `Users/newic` 105G | 626G | in the backup until step 5 |
+| `~/Windows` (marked `.do-not-backup`): `Games/FFXIV` 358G, `Temp/Backup` 164G, `Users/newic` 105G | 626G | not backed up: the originals are on the Windows disk (the owner, 2026-12-26) |
 | Steam | 85G | downloads again |
 | `Documents`, `Downloads` | 8.7G | in Nextcloud; check that it is in sync |
 | caches, toolchains, mise's tools | about 9G | made again |
@@ -40,24 +40,27 @@ What that backup lacks:
 
 ## 1. Back up
 
-- [ ] `~/Windows` is in the backup, only until the encryption is done (the owner, 2026-12-26). Its `.do-not-backup` was deleted that day and stays
-  away until [step 5](#5-take-windows-out-of-the-backup-again): with it back, new snapshots lack the folder and the retention would in time drop
-  the ones that have it.
-- [ ] Nextcloud shows no pending files.
-- [ ] A fresh backup of `/home`, and one of the system's state into the same encrypted repository:
+Done on 2026-12-26. If the encryption starts on a later day, run the two backup commands again first and check Nextcloud again.
+
+- [x] Nextcloud holds `Documents` and `Downloads`: compared with its sync databases, no file was missing or changed since the last sync, and
+  there were no errors, conflicts or pending uploads.
+- [x] A fresh backup of `/home` (snapshot `01c76a23`, 208.9 GiB), and one of the system's state into the same encrypted repository (`9b828bbb`):
 
   ```fish
   sudo systemctl start restic-backups-home
   sudo restic-home backup /var/lib /etc /root
   ```
 
-- [ ] All of it read back, not only the daily 1%: `sudo restic-home check --read-data` ends with `no errors were found`.
-- [ ] A restore tried: one folder restored to a scratch directory and compared with `diff -r`.
+- [x] All of it read back, not only the daily 1%: `sudo restic-home check --read-data` ended with `no errors were found` (2026-12-26 11:15).
+- [x] A restore tried: `/var/lib/sbctl`, `/var/lib/fprint`, `/etc/ssh`, this repository's checkout and `~/.config/fish` restored to a scratch
+  directory; `diff -r` found no difference.
 
 ## 2. Prepare the new system
 
-- [ ] The passphrase exists in 1Password and can be read on another device.
-- [ ] A branch with this in `nixos/hosts/todds-desktop/disko.nix`, in place of the root partition's `content`:
+- [x] The passphrase is in 1Password and opens on the owner's phone (the owner, 2026-12-26).
+- [ ] Pull request #237 marked ready (not merged), so that the owner only has to press merge in step 3.
+- [x] The branch `todds-desktop-luks` (draft pull request #237; CI built it) has this in `nixos/hosts/todds-desktop/disko.nix`, in place of the
+  root partition's `content`:
 
   ```nix
   content = {
@@ -73,7 +76,7 @@ What that backup lacks:
   };
   ```
 
-  Open its pull request and let CI pass, but **do not merge it yet**: comin would deploy it, and an unencrypted disk does not boot with it.
+  **Do not merge it yet**: comin would deploy it, and an unencrypted disk does not boot with it.
 - [ ] comin stopped, so it adds no generation on top, then the branch built as the next boot, from a checkout of it:
 
   ```fish
@@ -85,41 +88,62 @@ What that backup lacks:
 
 ## 3. Encrypt
 
-The disk must not be in use, so this runs in the netboot installer ([install](install.md#an-agent-runs-the-install) has the login). It is
-not signed, so switch Secure Boot off in the firmware first; do not clear its keys. The machine is unusable until it is done;
-`cryptsetup` shows the time left.
+The owner types this at the desktop, with this page open on the phone; no agent takes part. The machine is unusable until it is done:
+about an hour and a half, estimated from a rehearsal at 400 MB/s. The same commands were rehearsed on 2026-12-26 on a 2 GB image, and every file in it
+had the same SHA-256 afterwards. If a line does not show what is written here, stop there: nothing is lost by waiting.
 
-- [ ] The right disk: `lsblk -o NAME,SIZE,SERIAL,FSTYPE,PARTLABEL` shows `disk-system-root` on serial `S7KHNJ0L109592Y`, `ext4`, not mounted.
-- [ ] Shrunk by 32 MiB, without errors:
+1. In the firmware, switch Secure Boot off. Do not clear or reset its keys. Then boot from the network and choose the NixOS installer.
+2. Become root and name the partition, so the later lines stay short:
 
-  ```sh
-  P=/dev/disk/by-partlabel/disk-system-root
-  sudo e2fsck -f $P
-  sudo resize2fs $P 487321600
-  ```
+   ```sh
+   sudo -i
+   P=/dev/disk/by-partlabel/disk-system-root
+   lsblk -o NAME,SIZE,SERIAL,FSTYPE,MOUNTPOINTS $(readlink -f $P)
+   lsblk -dno SERIAL /dev/$(lsblk -no PKNAME $P)
+   ```
 
-- [ ] Encrypted. The owner types the passphrase. If it is interrupted, even by a power cut, run
-  `sudo cryptsetup reencrypt --resume-only $P`: never start over and never format.
+   Expect one line with `1.8T`, `ext4` and no mount point, then the serial `S7KHNJ0L109592Y`. **Stop if either differs.**
+3. Check the filesystem, then shrink it by 32 MiB to make room for the encryption header:
 
-  ```sh
-  sudo cryptsetup reencrypt --encrypt --type luks2 --reduce-device-size 32m $P
-  ```
+   ```sh
+   e2fsck -f $P
+   resize2fs $P 487321600
+   ```
 
-- [ ] Opened with the passphrase, checked, grown to fill the space again, and readable:
+   `e2fsck` runs five passes and ends with a line of file and block counts. `resize2fs` ends with `is now 487321600 (4k) blocks long`.
+   Do not go on without that line.
+4. Encrypt:
 
-  ```sh
-  sudo cryptsetup open $P cryptroot
-  sudo e2fsck -f /dev/mapper/cryptroot
-  sudo resize2fs /dev/mapper/cryptroot
-  sudo mount -o ro /dev/mapper/cryptroot /mnt && ls /mnt/home/todd
-  sudo umount /mnt && sudo cryptsetup close cryptroot
-  ```
+   ```sh
+   cryptsetup reencrypt --encrypt --type luks2 --reduce-device-size 32m $P
+   ```
 
-- [ ] The pull request merged now, while the machine is down: comin starts at the next boot and must find the encrypted layout on `main`.
+   It warns that it `will overwrite data ... irrevocably`: it means the unencrypted form. Answer `YES` in capitals, then type the passphrase
+   twice (nothing shows while typing). A progress line with the time left follows; it ends with `Finished`.
+
+   Interrupted, even by a power cut: boot the installer again, repeat step 2 (it now shows `crypto_LUKS`), and run
+   `cryptsetup reencrypt --resume-only $P`. Never start over, never format.
+5. Open it with the passphrase, check it, and let the filesystem use the whole space again:
+
+   ```sh
+   cryptsetup open $P cryptroot
+   e2fsck -f /dev/mapper/cryptroot
+   resize2fs /dev/mapper/cryptroot
+   mount -o ro /dev/mapper/cryptroot /mnt
+   ls /mnt/home/todd
+   umount /mnt
+   cryptsetup close cryptroot
+   ```
+
+   `ls` shows the home folder.
+6. Only now merge pull request #237 on the phone, before the reboot: comin starts at the next boot and must find the encrypted layout on `main`.
+7. `reboot`, go into the firmware and switch Secure Boot back on. Then boot NixOS and type the passphrase at the prompt.
 
 ## 4. First boot and the TPM
 
-- [ ] Secure Boot back on in the firmware **before** the TPM is enrolled, because its state is what the key is bound to.
+From here an agent on the desktop can help again. Secure Boot must be on **before** the TPM is enrolled, because its state is what the key is
+bound to.
+
 - [ ] Booted with the passphrase; `bootctl status` shows `Secure Boot: enabled (user)` and `lsblk` shows `/` on `cryptroot`.
 - [ ] TPM enrolled (it asks for the passphrase):
 
@@ -139,23 +163,6 @@ not signed, so switch Secure Boot off in the firmware first; do not clear its ke
 - [ ] Face login, wallet unlock and Windows in the boot menu still work. Generations from before the encryption no longer boot; they leave the
   menu as new ones arrive.
 - [ ] [install](install.md), [decisions](decisions.md) and the disk table updated to the encrypted layout.
-
-## 5. Take `~/Windows` out of the backup again
-
-Required by the owner (2026-12-26), once every box of step 4 is ticked. The marker alone stops only new copies; the second command removes the
-folder from the snapshots that have it, and the third frees the space on the NAS.
-
-- [ ] Marked and removed, while `restic-backups-home` is not running:
-
-  ```fish
-  touch ~/Windows/.do-not-backup
-  sudo restic-home rewrite --forget --exclude /home/todd/Windows --path /home
-  sudo restic-home prune
-  ```
-
-- [ ] Gone: `sudo restic-home find --path /home '/home/todd/Windows/*'` finds nothing, and `sudo restic-home stats --mode raw-data` is
-  back near its size before.
-- [ ] The next daily run succeeds and `~/Windows` holds the marker.
 
 ## If the TPM stops unlocking
 
