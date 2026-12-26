@@ -12,8 +12,8 @@ machine polls `main` and switches to it: **a merge is a live deployment**.
 
 Nothing has to be read before starting. [docs/README.md](docs/README.md) is the index; look up only the section a task needs.
 `docs/servers/README.md` and `docs/servers/nas.md` are very long, mostly the record of a finished move: list the headings
-(`grep -n '^#' <page>`) and read one section, never the whole page. Two plans are open: installing andys-desktop
-(`docs/migration/README.md`) and encrypting todds-desktop's disk (`docs/migration/disk-encryption.md`).
+(`grep -n '^#' <page>`) and read one section, never the whole page. One plan is open: installing andys-desktop
+(`docs/migration/README.md`).
 
 ## Project conventions
 

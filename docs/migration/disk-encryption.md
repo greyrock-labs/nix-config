@@ -1,7 +1,7 @@
 # Encrypting todds-desktop's system disk
 
-The plan for encrypting the root partition in place with LUKS2, unlocked at boot by the TPM. Asked for by the owner on 2026-12-26.
-Status: backed up, encryption **not started**; nothing on the disk has changed. Each box below is ticked with the command and result that verified it.
+How the root partition was encrypted in place with LUKS2, unlocked at boot by the TPM. Asked for by the owner on 2026-12-26.
+Status: **done on 2026-12-26**. The desktop boots without a prompt. Each box below is ticked with the command and result that verified it.
 
 ## What it gives
 
@@ -18,7 +18,7 @@ Status: backed up, encryption **not started**; nothing on the disk has changed. 
 | --- | --- | --- | --- |
 | `Todds Desktop - Disk Recovery Key` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
 
-## Measured 2026-12-26
+## Measured 2026-12-26, before the encryption
 
 - System disk: the 2 TB Samsung 990 PRO, serial `S7KHNJ0L109592Y`. It was `nvme1n1` that day, and the Windows disk `nvme0n1`: use only
   the names under `/dev/disk/by-partlabel/`.
@@ -58,8 +58,8 @@ Done on 2026-12-26. If the encryption starts on a later day, run the two backup 
 ## 2. Prepare the new system
 
 - [x] The passphrase is in 1Password and opens on the owner's phone (the owner, 2026-12-26).
-- [ ] Pull request #237 marked ready (not merged), so that the owner only has to press merge in step 3.
-- [x] The branch `todds-desktop-luks` (draft pull request #237; CI built it) has this in `nixos/hosts/todds-desktop/disko.nix`, in place of the
+- [x] Pull request #237 marked ready (not merged), so that the owner only has to press merge in step 3.
+- [x] The branch `todds-desktop-luks` (pull request #237; CI built it) has this in `nixos/hosts/todds-desktop/disko.nix`, in place of the
   root partition's `content`:
 
   ```nix
@@ -76,19 +76,19 @@ Done on 2026-12-26. If the encryption starts on a later day, run the two backup 
   };
   ```
 
-  **Do not merge it yet**: comin would deploy it, and an unencrypted disk does not boot with it.
-- [ ] comin stopped, so it adds no generation on top, then the branch built as the next boot, from a checkout of it:
+  It was merged only in step 3: comin would have deployed it, and an unencrypted disk does not boot with it.
+- [x] The branch built and set as the next boot (generation 53) right before the reboot; comin kept running, since `main` did not change in
+  between. From a checkout of the branch:
 
   ```fish
-  sudo systemctl stop comin
   sudo nixos-rebuild boot --flake .#todds-desktop
   ```
 
-  To give up at this point, start comin and run `sudo nixos-rebuild boot --flake .#todds-desktop` from `main`.
+  To give up at this point, run `sudo nixos-rebuild boot --flake .#todds-desktop` from `main`.
 
 ## 3. Encrypt
 
-The owner types this at the desktop, with this page open on the phone; no agent takes part. The machine is unusable until it is done:
+Done by the owner on 2026-12-26, at the desktop with this page open on the phone; no agent took part. The machine is unusable until it is done:
 about an hour and a half, estimated from a rehearsal at 400 MB/s. The same commands were rehearsed on 2026-12-26 on a 2 GB image, and every file in it
 had the same SHA-256 afterwards. If a line does not show what is written here, stop there: nothing is lost by waiting.
 
@@ -144,25 +144,26 @@ had the same SHA-256 afterwards. If a line does not show what is written here, s
 From here an agent on the desktop can help again. Secure Boot must be on **before** the TPM is enrolled, because its state is what the key is
 bound to.
 
-- [ ] Booted with the passphrase; `bootctl status` shows `Secure Boot: enabled (user)` and `lsblk` shows `/` on `cryptroot`.
-- [ ] TPM enrolled (it asks for the passphrase):
+- [x] Booted with the passphrase; `bootctl status` shows `Secure Boot: enabled (user)` and `lsblk` shows `/` on `cryptroot`.
+- [x] TPM enrolled in key slot 1 (it asks for the passphrase, which shows that it still works in slot 0):
 
   ```fish
   sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 /dev/disk/by-partlabel/disk-system-root
   ```
 
-- [ ] A reboot unlocks without a prompt.
-- [ ] The passphrase still works: `sudo cryptsetup open --test-passphrase /dev/disk/by-partlabel/disk-system-root`.
-- [ ] A copy of the LUKS header in the backup, since a damaged header loses the whole disk:
+- [x] A reboot unlocks without a prompt (the owner; `systemd-cryptsetup@cryptroot` took a second). `cryptsetup open --token-only` cannot test this
+  here: it does not find systemd's TPM plugin and fails with `No usable token`. `systemd-cryptsetup attach` with `tpm2-device=auto` does.
+- [x] A copy of the LUKS header in the backup (snapshot `09be03e5`), since a damaged header loses the whole disk. After a change of a key
+  slot make a new one, with the old file moved away first, since the command does not overwrite it:
 
   ```fish
   sudo cryptsetup luksHeaderBackup /dev/disk/by-partlabel/disk-system-root --header-backup-file /root/luks-header.img
-  sudo restic-home backup /root
+  sudo restic-home backup /var/lib /etc /root
   ```
 
-- [ ] Face login, wallet unlock and Windows in the boot menu still work. Generations from before the encryption no longer boot; they leave the
-  menu as new ones arrive.
-- [ ] [install](install.md), [decisions](decisions.md) and the disk table updated to the encrypted layout.
+- [x] Face login and wallet unlock work (journal; `isOpen` on `kdewallet` is true), and `bootctl list` shows Windows; it was not started.
+  Generations from before the encryption no longer boot; they leave the menu as new ones arrive.
+- [x] [install](install.md) and [decisions](decisions.md) updated to the encrypted layout.
 
 ## If the TPM stops unlocking
 

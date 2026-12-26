@@ -81,7 +81,7 @@ lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE
 ls -l /dev/disk/by-id/ | grep <serial>
 ```
 
-Both must name the disk with the table's size, its partitions `vfat` and `btrfs` on the old system (`ext4` once
+Both must name the disk with the table's size, its partitions `vfat` and `btrfs` on the old system (`ext4`, or `crypto_LUKS` on todds-desktop, once
 reinstalled). Stop if another disk, or a disk with `ntfs` partitions, shows that serial.
 
 ## 2. Partition, format and mount
