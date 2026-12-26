@@ -24,15 +24,25 @@
           size = "100%";
           # One ext4 volume. No snapshots: Nix generations cover the system, and a backup (not a snapshot on the same
           # disk) is the plan for /home (decisions.md).
+          # LUKS2, encrypted in place (docs/migration/disk-encryption.md). The TPM unlocks it while the Secure Boot state is
+          # the enrolled one; otherwise the boot asks for the recovery passphrase.
           content = {
-            type = "filesystem";
-            format = "ext4";
-            extraArgs = [
-              "-L"
-              "nixos"
-            ];
-            mountpoint = "/";
-            mountOptions = [ "noatime" ];
+            type = "luks";
+            name = "cryptroot";
+            settings = {
+              allowDiscards = true;
+              crypttabExtraOpts = [ "tpm2-device=auto" ];
+            };
+            content = {
+              type = "filesystem";
+              format = "ext4";
+              extraArgs = [
+                "-L"
+                "nixos"
+              ];
+              mountpoint = "/";
+              mountOptions = [ "noatime" ];
+            };
           };
         };
       };

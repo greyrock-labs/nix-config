@@ -59,6 +59,7 @@ decide otherwise, which is then changed here.
   gains little on game data, and copy-on-write is the wrong default for Wine prefixes and databases. xfs has no
   advantage on one disk and cannot shrink. No snapshots: Nix generations roll back the system but not `/home`, and a
   snapshot on the same disk does not survive its failure, so `/home` is protected by a scheduled backup to the NAS
-  per machine instead (issue 32, [backup](../backup.md)).
+  per machine instead (issue 32, [backup](../backup.md)). On `todds-desktop` it is inside LUKS2 with TPM unlock, the owner's
+  choice on 2026-12-26 ([disk encryption](disk-encryption.md)); the other machines are not encrypted.
 - **Where the repository's CI runs.** Settled: on the Forgejo runners of the home cluster, the docs check on `ubuntu-latest`, the
   `Flake check` on the `nix` label ([cache](../cache.md)).
