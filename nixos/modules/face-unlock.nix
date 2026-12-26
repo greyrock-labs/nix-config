@@ -13,8 +13,8 @@ in
   };
 
   # Face unlock with gaze (https://gaze.gundulabs.com) for the Plasma lock screen, the login screen and polkit prompts (such as
-  # the 1Password unlock). The face is tried first; the password, and the fingerprint except at the login screen, stay as
-  # fallbacks. Faces are enrolled per user with `gaze add-face`, and stored in /var/lib/gaze encrypted with a key sealed in the
+  # the 1Password unlock). The face is tried first; the password, and on a machine with a reader the fingerprint except at the
+  # login screen, stay as fallbacks. Faces are enrolled per user with `gaze add-face`, and stored in /var/lib/gaze encrypted with a key sealed in the
   # TPM.
   config = lib.mkIf cfg.traits.faceUnlock {
     services.gaze = {

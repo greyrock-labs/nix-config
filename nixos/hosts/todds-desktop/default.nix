@@ -24,7 +24,6 @@
       desktop = true;
       gaming = true;
       ffxiv = true;
-      fingerprint = true;
       faceUnlock = true;
       coolercontrol = true;
       openrgb = true;

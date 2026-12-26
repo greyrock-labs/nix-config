@@ -19,6 +19,7 @@ decide otherwise, which is then changed here.
 | 2026-12-20 | SSH server with key-only logins for the primary user (trait `sshServer`); the owner's public key is committed as `nixos/keys/todd.pub` | Owner: the key can be in the repository. It is the file home-ops authorized on its hosts (`ansible/todd.pub`, removed in home-ops #1949) and the same key as the sudo approval key (equal hashes, checked 2026-12-20) |
 | 2026-12-21 | The agent's key (`nixos/keys/tank.pub`, tank's `ssh_private_key` in OpenBao) may log in as the primary user wherever `sshServer` is on | Owner's request. The same file home-ops authorized on its hosts (`ansible/tank.pub`, byte-identical, removed in home-ops #1949); the install and restore of the workstation needed it added by hand |
 | 2026-12-26 | Face unlock with [gaze](https://gaze.gundulabs.com) on the desktop (trait `faceUnlock`), at the login screen too, with KDE Wallet opened by a password stored encrypted with the TPM | Owner's request. Whoever passes as the owner at the login screen gets the wallet as well |
+| 2026-12-26 | No fingerprint reader on todds-desktop: the `fingerprint` trait is off there and the enrolled print deleted | Owner: face unlock replaces the reader, which gets unplugged |
 
 ## Chosen by an agent, in use
 
@@ -46,7 +47,7 @@ decide otherwise, which is then changed here.
   system's `/etc/security/authorized_keys` on 2026-12-20 and they are the same key). It is copied once into the root-owned
   `/etc/ssh/agent-auth-keys` after the first boot ([install](install.md#4-after-the-first-boot)). It is not synced
   into a file the user owns, because that would let any process of the user approve sudo. Until the file exists,
-  sudo takes the fingerprint or the password. Not in use since 2026-12-23: the owner chose passwordless sudo for
+  sudo takes the fingerprint (trait `fingerprint`) or the password. Not in use since 2026-12-23: the owner chose passwordless sudo for
   `todd` on every desktop (`security.sudo.wheelNeedsPassword = false` for the `desktop` trait in
   `nixos/modules/security.nix`), so sudo never asks and any process of the user can become root. The agent and
   fingerprint rules stay configured and apply again if that line is removed; polkit prompts still ask.
