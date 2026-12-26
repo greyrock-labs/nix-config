@@ -1,7 +1,9 @@
-# Encrypting todds-desktop's system disk
+# Encrypting the desktops' system disks
 
 How the root partition was encrypted in place with LUKS2, unlocked at boot by the TPM. Asked for by the owner on 2026-12-26.
-Status: **done on 2026-12-26**. The desktop boots without a prompt. Each box below is ticked with the command and result that verified it.
+Status: todds-desktop **done on 2026-12-26**, it boots without a prompt; todds-workstation **prepared, not encrypted yet**: its own numbers and
+steps are in [todds-workstation](#todds-workstation), and the numbered sections before it are the desktop's. Each box is ticked with the command
+and result that verified it.
 
 ## What it gives
 
@@ -17,6 +19,7 @@ Status: **done on 2026-12-26**. The desktop boots without a prompt. Each box bel
 | Secret | Issuer | Stored at | Used by |
 | --- | --- | --- | --- |
 | `Todds Desktop - Disk Recovery Key` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
+| `Todds Workstation - Disk Recovery Key` (LUKS passphrase, not the desktop's) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the workstation's boot prompt and in its steps |
 
 ## Measured 2026-12-26, before the encryption
 
@@ -174,3 +177,93 @@ sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 /dev/
 ```
 
 If nothing changed the firmware or the keys, find out why before enrolling: a changed Secure Boot state is what this guards against.
+
+## todds-workstation
+
+The same method as the desktop's, with this machine's numbers. It is on WiFi without a cable, so the installer boots from the owner's NixOS USB
+stick, not from the network. The steps need no network.
+
+### Measured 2026-12-26, before the encryption
+
+- System disk: the 1 TB WD_BLACK SN770, serial `22472N801099`, the machine's only disk. No Windows.
+- Root: `disk-system-root`, 995,908,124,672 bytes, ext4 filling it exactly (243,141,632 blocks of 4096), 83G used. Shrunk by 32 MiB it is
+  243,133,440 blocks.
+- Secure Boot on (`bootctl status`: `enabled (user)`), TPM 2.0 usable (`systemd-analyze has-tpm2`: yes).
+
+### Prepare
+
+- [x] Nextcloud holds `Documents` and `Downloads`: compared with its sync databases, none of the 328 files was missing or changed, and there were
+  no errors, conflicts or pending transfers.
+- [x] Backup of `/home` (snapshot `916d9010`) and of `/var/lib`, `/etc` and `/root` (`41db8ccd`), 2026-12-26 13:44.
+  `restic-home check --read-data` read all of it back without an error. If the encryption starts on a later day, run both again first.
+- [x] A restore tried: `/var/lib/sbctl`, `/etc/ssh`, this repository's checkout and `~/.config/fish`; `diff -r` found no difference.
+- [x] The configuration is in pull request #241 (branch `todds-workstation-luks`), CI green. It is merged only in step 6.
+- [ ] The passphrase is in 1Password and opens on the owner's phone.
+- [ ] The branch set as the next boot, right before the shutdown. Nothing else is merged to `main` between this and step 6, because comin
+  would deploy it over this:
+
+  ```fish
+  sudo nixos-rebuild boot --flake 'git+https://git.greyrock.io/greyrock-labs/nix-config?ref=todds-workstation-luks#todds-workstation'
+  ```
+
+  To give up at this point, run the same command with `ref=main`.
+
+### Encrypt
+
+The owner, at the workstation, with this page open on the phone. If a line does not show what is written here, stop there: nothing is lost by
+waiting.
+
+1. In the firmware, switch Secure Boot off. Do not clear or reset its keys. Then boot the NixOS USB stick.
+2. Become root and name the partition:
+
+   ```sh
+   sudo -i
+   P=/dev/disk/by-partlabel/disk-system-root
+   lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS $(readlink -f $P)
+   lsblk -dno SERIAL /dev/$(lsblk -no PKNAME $P)
+   ```
+
+   Expect one line with `927.5G`, `ext4` and no mount point, then the serial `22472N801099`. **Stop if either differs.**
+3. Check the filesystem, then shrink it by 32 MiB to make room for the encryption header:
+
+   ```sh
+   e2fsck -f $P
+   resize2fs $P 243133440
+   ```
+
+   `resize2fs` ends with `is now 243133440 (4k) blocks long`. Do not go on without that line.
+4. Encrypt:
+
+   ```sh
+   cryptsetup reencrypt --encrypt --type luks2 --reduce-device-size 32m $P
+   ```
+
+   It warns that it `will overwrite data ... irrevocably`: it means the unencrypted form. Answer `YES` in capitals, then type the workstation's
+   passphrase twice (nothing shows while typing). A progress line with the time left follows; it ends with `Finished`.
+
+   Interrupted, even by a power cut: boot the stick again, repeat step 2 (it now shows `crypto_LUKS`), and run
+   `cryptsetup reencrypt --resume-only $P`. Never start over, never format.
+5. Open it with the passphrase, check it, and let the filesystem use the whole space again:
+
+   ```sh
+   cryptsetup open $P cryptroot
+   e2fsck -f /dev/mapper/cryptroot
+   resize2fs /dev/mapper/cryptroot
+   mount -o ro /dev/mapper/cryptroot /mnt
+   ls /mnt/home/todd
+   umount /mnt
+   cryptsetup close cryptroot
+   ```
+
+   `ls` shows the home folder.
+6. Only now merge pull request #241 on the phone, before the reboot: comin starts at the next boot and must find the encrypted layout on `main`.
+7. `reboot`, pull the stick out, go into the firmware and switch Secure Boot back on. Then boot NixOS and type the passphrase at the prompt.
+
+### First boot and the TPM
+
+Secure Boot must be on **before** the TPM is enrolled, because its state is what the key is bound to.
+
+- [ ] Booted with the passphrase; `bootctl status` shows `Secure Boot: enabled (user)` and `lsblk` shows `/` on `cryptroot`.
+- [ ] TPM enrolled (the owner types the passphrase), with the `systemd-cryptenroll` command of [section 4](#4-first-boot-and-the-tpm).
+- [ ] A reboot unlocks without a prompt.
+- [ ] A copy of the LUKS header in the backup, with the two commands of section 4.
