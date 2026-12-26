@@ -142,6 +142,11 @@ machine boots the installer from the network again. Then `reboot`.
    `claude-sync status` shows no error once its config and age key are in place. After that, compare the six synced
    files with the old system's ([home](home.md)), as the status list says.
 3. Enrol a fingerprint: `fprintd-enroll`.
+   On a machine with the `faceUnlock` trait, enrol a face too: `gaze add-face default`, then `gaze test`; `gaze doctor` checks the
+   camera, the TPM and the PAM wiring. `gaze keyring --kwallet` stores the wallet's password, encrypted with the TPM, so a face at the
+   login screen (Enter on the empty password field) opens KDE Wallet too; run it again after the wallet's password changes.
+   `gazed` downloads its models to `/var/cache/gaze` at its first start, so it needs the internet then. If the infrared image stays dark, set `services.gaze.settings.cameras.emitter_enabled = true`. After a change of
+   `security.level` in `nixos/modules/face-unlock.nix`, enrol again: faces belong to the model that recorded them.
    Install the sudo approval key (root-owned on purpose: a file the user can write would let any process of the user
    approve sudo). sudo is passwordless on the desktops, so it is only used if that is turned off
    ([decisions](decisions.md#open)):

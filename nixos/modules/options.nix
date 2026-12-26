@@ -24,6 +24,7 @@
       gaming = lib.mkEnableOption "the gaming stack";
       ffxiv = lib.mkEnableOption "FFXIV: the launcher, its helper scripts and window rules (needs `gaming`)";
       fingerprint = lib.mkEnableOption "fingerprint login for sudo and polkit";
+      faceUnlock = lib.mkEnableOption "face unlock for the lock screen, the login screen and polkit (needs an infrared webcam, `mySystem.faceUnlock.camera`)";
       coolercontrol = lib.mkEnableOption "fan control with CoolerControl";
       openrgb = lib.mkEnableOption "OpenRGB lighting control";
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";

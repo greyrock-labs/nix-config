@@ -17,11 +17,15 @@
       it87.enable = true;
     };
 
+    # Lenovo 500: a colour and an infrared sensor
+    faceUnlock.camera = "usb:17ef:482f";
+
     traits = {
       desktop = true;
       gaming = true;
       ffxiv = true;
       fingerprint = true;
+      faceUnlock = true;
       coolercontrol = true;
       openrgb = true;
       onePassword = true;

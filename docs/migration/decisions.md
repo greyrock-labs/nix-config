@@ -18,6 +18,7 @@ decide otherwise, which is then changed here.
 | 2026-12-20 | No off-site copy of the machines' `/home` backup buckets ([backup](../backup.md)) | Owner's choice |
 | 2026-12-20 | SSH server with key-only logins for the primary user (trait `sshServer`); the owner's public key is committed as `nixos/keys/todd.pub` | Owner: the key can be in the repository. It is the file home-ops authorized on its hosts (`ansible/todd.pub`, removed in home-ops #1949) and the same key as the sudo approval key (equal hashes, checked 2026-12-20) |
 | 2026-12-21 | The agent's key (`nixos/keys/tank.pub`, tank's `ssh_private_key` in OpenBao) may log in as the primary user wherever `sshServer` is on | Owner's request. The same file home-ops authorized on its hosts (`ansible/tank.pub`, byte-identical, removed in home-ops #1949); the install and restore of the workstation needed it added by hand |
+| 2026-12-26 | Face unlock with [gaze](https://gaze.gundulabs.com) on the desktop (trait `faceUnlock`), at the login screen too, with KDE Wallet opened by a password stored encrypted with the TPM | Owner's request. Whoever passes as the owner at the login screen gets the wallet as well |
 
 ## Chosen by an agent, in use
 
@@ -30,6 +31,7 @@ decide otherwise, which is then changed here.
 | `nix-ld` and the Steam runtime for the downloaded game runtimes | See [ffxiv](ffxiv.md) |
 | A `nix flake check` run in a throwaway container as the validation step | It works on a machine without Nix, and CI runs the same scripts |
 | `/home` backup (issue 32): restic, as root, daily, to one bucket per machine on the NAS's S3 service; 7 daily, 4 weekly, 6 monthly snapshots; 1% of the data read back after each run ([backup](../backup.md)) | NixOS has a restic module with timers, pruning and checks; S3 on the NAS is where the cluster's backups already go, with one bucket and key per consumer; restic deduplicates, so daily runs upload only changes |
+| Colour and infrared must both match for face unlock (`security.level = "high"`, `nixos/modules/face-unlock.nix`), and sudo does not use it | A photo or a screen is a poor substitute for a face in infrared, and a face opens the session, KDE Wallet and, through polkit, 1Password; sudo never asks |
 
 ## Open, or settled without a table entry
 

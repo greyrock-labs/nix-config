@@ -41,6 +41,13 @@
       url = "github:sadjow/claude-code-nix/5b23ed7550e2d6bcb9eeac9d982f8a31a76b715c";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Face unlock (nixos/modules/face-unlock.nix); not in nixpkgs. It follows our nixpkgs, so CI builds it into our own cache
+    # and the machines need not trust upstream's.
+    gaze = {
+      url = "github:GunduLabs/gaze/v0.7.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -54,8 +61,8 @@
       system = "x86_64-linux";
 
       # Every machine gets the same base modules; a host directory only adds hardware and the list of features it
-      # enables. The kind decides the nixpkgs release and whether the desktop modules, which need home-manager and
-      # lanzaboote (both follow unstable), are there at all.
+      # enables. The kind decides the nixpkgs release and whether the desktop modules, which need home-manager,
+      # lanzaboote and gaze (all follow unstable), are there at all.
       mkSystem =
         release: modules:
         release.lib.nixosSystem {
@@ -80,6 +87,7 @@
             ./nixos/modules/desktop.nix
             home-manager.nixosModules.home-manager
             inputs.lanzaboote.nixosModules.lanzaboote
+            inputs.gaze.nixosModules.default
           ]
           ++ host hostname
         );

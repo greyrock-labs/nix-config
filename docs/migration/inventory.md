@@ -10,6 +10,7 @@ it becomes in this flake. Machine-readable parts are in [data/](data/).
 | GPU | NVIDIA RTX 5090 plus the AMD integrated GPU | NVIDIA open kernel module, 32-bit graphics for the game |
 | Fan/sensor chip | ITE IT8689 Super I/O | out-of-tree `it87` driver with `ignore_resource_conflict=1`, kernel parameter `acpi_enforce_resources=lax` |
 | Fingerprint reader | Digital Persona U.are.u 4500 | `fprintd`; prints are enrolled per user and are not tracked anywhere |
+| Webcam | Lenovo 500 (`17ef:482f`), a colour and an infrared sensor on separate USB interfaces | trait `faceUnlock`; faces are enrolled per user and are not tracked anywhere |
 | System disk | NVMe, btrfs with `@` subvolumes, 4 GB vfat `/boot` | wiped and reinstalled |
 | Second disk | NVMe with a Windows NTFS install | left alone |
 
@@ -119,6 +120,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | gaming | yes | no | game stack (Discord is not part of it: the workstation uses it too) |
 | ffxiv | yes | no | FFXIV launcher, helper scripts and window rules; needs gaming (its own trait since 2026-12-23) |
 | fingerprint | yes | yes | `fprintd`, PAM changes |
+| faceUnlock | yes (not Andy's) | no, it has no camera | face unlock with gaze for the lock screen, the login screen and polkit; a face login also opens KDE Wallet (`nixos/modules/face-unlock.nix`, [enrolling](install.md#4-after-the-first-boot)) |
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | comin | yes | yes | comin pulls `main` and switches to it, never reboots (`nixos/modules/comin.nix`, [dependencies](../dependencies.md#how-changes-reach-a-machine)) |
