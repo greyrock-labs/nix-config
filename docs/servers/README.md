@@ -259,10 +259,11 @@ systemctl restart openbao
 
 Replacing the static key takes two deployments. Store the new key in 1Password first.
 
-1. Make `static-<new>.key.cred`, set `staticKey` to the new number and `previousStaticKey` to the old one, merge, and restart
+1. Make `static-<new>.key.cred`, in the module set `staticKey` to the new number, add the old key's credential and
+   `previous_key_id` and `previous_key` beside the current ones, merge, and restart
    `openbao` once comin has deployed it: OpenBao opens its data with the old key and encrypts its root key again with the new one
    (`core.autoseal: upgrading recovery key` and `upgrading stored keys` in its log).
-2. Remove `previousStaticKey`, its two `previous_key` settings and its credential, merge, and restart `openbao`. When it
+2. Remove the two `previous_key` settings and the old key's credential, merge, and restart `openbao`. When it
    unseals with the new key alone, delete the old `.cred` file.
 
 ### Installing

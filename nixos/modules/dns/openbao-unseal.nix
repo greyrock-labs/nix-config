@@ -16,7 +16,6 @@ let
   credentials = "/run/credentials/openbao.service";
   # A new static key gets the next number, here and in its file's name (OpenBao requires a new id for a new key).
   staticKey = "2";
-  previousStaticKey = "1";
   # The NAS's VLAN 20 address: the only client of the API (its seal "transit" connects by address).
   nasAddress = (import ../../addresses.nix).nas;
   apiPort = 8200;
@@ -65,8 +64,6 @@ in
         seal.static = {
           current_key_id = "${host}-${staticKey}";
           current_key = "file://${credentials}/static-${staticKey}.key";
-          previous_key_id = "${host}-${previousStaticKey}";
-          previous_key = "file://${credentials}/static-${previousStaticKey}.key";
         };
 
         listener = {
@@ -106,7 +103,6 @@ in
       serviceConfig.LoadCredential = [ "tls.crt:${filesDir}/tls.crt" ];
       serviceConfig.LoadCredentialEncrypted = map (f: "${f}:${filesDir}/${f}.cred") [
         "static-${staticKey}.key"
-        "static-${previousStaticKey}.key"
         "tls.key"
       ];
     };
