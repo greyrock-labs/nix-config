@@ -7,6 +7,12 @@
         "code": 1,
         "space": "MSFT",
         "type": "uint32"
+      },
+      {
+        "name": "controller-addresses",
+        "code": 3,
+        "space": "RUCKUS",
+        "type": "string"
       }
     ],
     "client-classes": [
@@ -30,6 +36,30 @@
             "name": "netbios-options",
             "space": "MSFT",
             "data": "2",
+            "always-send": true
+          }
+        ]
+      },
+      {
+        "name": "RUCKUS",
+        "test": "substring(option[vendor-class-identifier].text, 0, 6) == 'Ruckus'",
+        "option-def": [
+          {
+            "name": "vendor-encapsulated-options",
+            "code": 43,
+            "type": "empty",
+            "encapsulate": "RUCKUS"
+          }
+        ],
+        "option-data": [
+          {
+            "name": "vendor-encapsulated-options",
+            "always-send": true
+          },
+          {
+            "name": "controller-addresses",
+            "space": "RUCKUS",
+            "data": "10.1.99.15\\,10.1.99.16",
             "always-send": true
           }
         ]
