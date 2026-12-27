@@ -43,7 +43,7 @@ The dotfiles give it only the `fingerprint` trait of the per-host ones; its clau
 
 ## Desktop
 
-- KDE Plasma 6 with Plasma Login Manager; colour scheme Catppuccin Mocha Mauve.
+- KDE Plasma 6 with Plasma Login Manager; the colour scheme is chosen in System Settings.
 - Enabled services, besides the Plasma and network basics: NetworkManager, systemd-resolved,
   systemd-timesyncd, avahi, bluetooth, ufw, systemd-oomd, `ananicy-cpp`, `coolercontrold`,
   `openrgb-resume`, snapper cleanup, fstrim. Full list: [data/enabled-units.txt](data/enabled-units.txt).
@@ -85,7 +85,7 @@ for most of the system, not only for files in the home directory:
 | NTP servers from DHCP | NetworkManager dispatcher writes a runtime drop-in for timesyncd | `networking.networkmanager.dispatcherScripts` |
 | Fan control | `it87` module (`ignore_resource_conflict=1`, loaded at boot), CoolerControl daemon with `config.toml` and `config-ui.json` in `/etc/coolercontrol` | `boot.extraModulePackages`, `programs.coolercontrol`, the two files |
 | RGB lighting | `i2c-dev` module, user service `openrgb.service`, system unit that restarts it 3 s after resume | `services.hardware.openrgb`, the unit below |
-| Plasma colour scheme | `plasma-apply-colorscheme CatppuccinMochaMauve` | plasma-manager |
+| Plasma colour scheme | `plasma-apply-colorscheme CatppuccinMochaMauve` | not declared, chosen in System Settings |
 | 1Password | desktop app, its SSH agent signs commits (and approved sudo until it became passwordless) | package plus `programs._1password-gui` |
 
 The resume unit, copied from the running system:

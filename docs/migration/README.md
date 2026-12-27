@@ -79,7 +79,7 @@ A box is ticked only when it was verified; the line says how.
   fingerprint; `it8689` reports six fan speeds and six temperatures with every PWM in manual mode under CoolerControl.
 - [x] Packages: every declared and installed package mapped to nixpkgs, replaced or dropped, and declared (2026-12-19):
   `nixos/modules/packages.nix` and `services.nix` (system tools, fonts, the options that replaced packages),
-  `nixos/home/packages.nix` (applications, development tools, Plasma applications, the Catppuccin theme), the
+  `nixos/home/packages.nix` (applications, development tools, Plasma applications), the
   gaming and ffxiv traits and `pkgs/xivlauncher-rb`. `docs/migration/tools/check_packages.py` proves all 324 names are declared,
   dropped, mapped to an option or listed with a reason in `data/package-exceptions.txt`; the home, system and font
   lists evaluate (93, 358 and 21 packages). `claude-desktop` is not in nixpkgs, so `pkgs/claude-desktop` builds it from Anthropic's Debian package ([dependencies](../dependencies.md)); `fluxer` is `fluxer-bin`, the stable
@@ -113,8 +113,8 @@ A box is ticked only when it was verified; the line says how.
 - [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
   Built and ShellCheck-clean; not yet run against OpenBao (the owner created `kv/workstation/dotfiles-private` on 2026-12-19;
   the first run is after install).
-- [x] Plasma settings that the dotfiles do not hold (see inventory) declared or restored: the colour scheme and the
-  cursor are declared (`nixos/home/plasma.nix`, plasma-manager); the rest (`kdeglobals`, `kwinrc`,
+- [x] Plasma settings that the dotfiles do not hold (see inventory) restored: theme, colour scheme, cursor
+  and wallpaper are not declared, they are chosen in System Settings; the configuration (`kdeglobals`, `kwinrc`,
   `kglobalshortcutsrc`, `plasma-org.kde.plasma.desktop-appletsrc`, `plasmashellrc`, `kcminputrc`, `ksplashrc`,
   `kwinoutputconfig.json`) is in the home archive (checked in the local copy on 2026-12-19) and comes back with the
   restore. Checked after install: panel layout, shortcuts, input and output settings.

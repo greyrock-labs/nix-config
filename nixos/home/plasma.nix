@@ -16,16 +16,9 @@ let
       '';
 in
 {
-  # Only what the old install set explicitly: the colour scheme and the cursor. The rest of the Plasma configuration
-  # (panels, shortcuts, power and input settings) comes back from the home archive, see
-  # docs/migration/backup-and-restore.md.
-  programs.plasma = {
-    enable = true;
-    workspace = {
-      colorScheme = "CatppuccinMochaMauve";
-      cursor.theme = "catppuccin-mocha-rosewater-cursors";
-    };
-  };
+  # No theme, colour scheme, cursor or wallpaper here: those are chosen in System Settings. plasma-manager stays enabled for
+  # the session setting in desktop.nix.
+  programs.plasma.enable = true;
 
   xdg.dataFile."plasma/plasmoids/com.github.k-donn.plasmoid-wunderground".source = wunderground;
 }

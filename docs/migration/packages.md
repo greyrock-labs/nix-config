@@ -58,15 +58,12 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `vulkan-icd-loader` | `hardware.graphics.enable32Bit` |
 | `vulkan-radeon` | `hardware.graphics.enable32Bit` |
 
-### Nixpkgs package (48)
+### Nixpkgs package (43)
 
 | Arch / source name | Target |
 | --- | --- |
 | `awesome-terminal-fonts` | `font-awesome` |
 | `bambustudio-bin` | `bambu-studio` |
-| `catppuccin-cursors-mocha` | `catppuccin-cursors.mochaRosewater` |
-| `catppuccin-gtk-theme-mocha` | `catppuccin-gtk` |
-| `catppuccin-plasma-colorscheme-mocha` | `catppuccin-kde` |
 | `dolphin` | `kdePackages.dolphin` |
 | `ffmpegthumbs` | `kdePackages.ffmpegthumbs` |
 | `filelight` | `kdePackages.filelight` |
@@ -87,7 +84,6 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `kcalc` | `kdePackages.kcalc` |
 | `kdialog` | `kdePackages.kdialog` |
 | `konsole` | `kdePackages.konsole` |
-| `kvantum-theme-catppuccin-git` | `catppuccin-kvantum` |
 | `kwalletmanager` | `kdePackages.kwalletmanager` |
 | `libva-nvidia-driver` | `nvidia-vaapi-driver`, which the NixOS NVIDIA module adds by itself (`hardware.nvidia.videoAcceleration`) |
 | `lmstudio-bin` | `lmstudio` |
@@ -95,7 +91,6 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `noto-fonts-cjk` | `noto-fonts-cjk-sans` |
 | `otf-monaspace-nerd` | `monaspace` |
 | `otf-monaspace-nerdfonts` | `monaspace` |
-| `papirus-folders-catppuccin-git` | `papirus-folders` |
 | `poppler-glib` | `poppler` |
 | `python-defusedxml` | `python3Packages.defusedxml` |
 | `python-packaging` | `python3Packages.packaging` |
@@ -155,7 +150,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `claude-desktop` | not in nixpkgs; pkgs/claude-desktop from Anthropic's Debian package, updated by Renovate |
 | `xivlauncher-rb` | AUR only; needs a derivation (docs/migration/ffxiv.md) |
 
-### Dropped (47)
+### Dropped (52)
 
 | Arch / source name | Target |
 | --- | --- |
@@ -186,11 +181,15 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `cachyos-v4-mirrorlist` | CachyOS distribution tooling, replaced by NixOS itself |
 | `cachyos-wallpapers` | CachyOS distribution tooling, replaced by NixOS itself |
 | `cachyos-zsh-config` | CachyOS distribution tooling, replaced by NixOS itself |
+| `catppuccin-cursors-mocha` | Catppuccin theme for Plasma, removed at the owner's request |
+| `catppuccin-gtk-theme-mocha` | Catppuccin theme for Plasma, removed at the owner's request |
+| `catppuccin-plasma-colorscheme-mocha` | Catppuccin theme for Plasma, removed at the owner's request |
 | `char-white` | CachyOS distribution tooling, replaced by NixOS itself |
 | `chwd` | CachyOS distribution tooling, replaced by NixOS itself |
 | `cpupower` | replaced by the NixOS kernel and boot options |
 | `device-mapper` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `hwdetect` | CachyOS distribution tooling, replaced by NixOS itself |
+| `kvantum-theme-catppuccin-git` | Catppuccin theme for Plasma, removed at the owner's request |
 | `limine-mkinitcpio-hook` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `limine-snapper-sync` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `linux-cachyos` | replaced by the NixOS kernel and boot options |
@@ -202,6 +201,7 @@ The starting set is the union of `data/pacman-explicit.txt` (explicitly installe
 | `mkinitcpio` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `netctl` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `pacman-contrib` | Arch packaging and boot tooling, no NixOS equivalent needed |
+| `papirus-folders-catppuccin-git` | Catppuccin theme for Plasma, removed at the owner's request |
 | `pkgfile` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `rebuild-detector` | Arch packaging and boot tooling, no NixOS equivalent needed |
 | `reflector` | Arch packaging and boot tooling, no NixOS equivalent needed |

@@ -152,16 +152,16 @@
     "target": "CachyOS distribution tooling, replaced by NixOS itself"
   },
   "catppuccin-cursors-mocha": {
-    "kind": "pkg",
-    "target": "catppuccin-cursors.mochaRosewater"
+    "kind": "drop",
+    "target": "Catppuccin theme for Plasma, removed at the owner's request"
   },
   "catppuccin-gtk-theme-mocha": {
-    "kind": "pkg",
-    "target": "catppuccin-gtk"
+    "kind": "drop",
+    "target": "Catppuccin theme for Plasma, removed at the owner's request"
   },
   "catppuccin-plasma-colorscheme-mocha": {
-    "kind": "pkg",
-    "target": "catppuccin-kde"
+    "kind": "drop",
+    "target": "Catppuccin theme for Plasma, removed at the owner's request"
   },
   "catppuccin.catppuccin-vsc": {
     "kind": "vsc-nixpkgs",
@@ -332,8 +332,8 @@
     "target": "services.desktopManager.plasma6.enable"
   },
   "kvantum-theme-catppuccin-git": {
-    "kind": "pkg",
-    "target": "catppuccin-kvantum"
+    "kind": "drop",
+    "target": "Catppuccin theme for Plasma, removed at the owner's request"
   },
   "kwallet-pam": {
     "kind": "opt",
@@ -496,8 +496,8 @@
     "target": "Arch packaging and boot tooling, no NixOS equivalent needed"
   },
   "papirus-folders-catppuccin-git": {
-    "kind": "pkg",
-    "target": "papirus-folders"
+    "kind": "drop",
+    "target": "Catppuccin theme for Plasma, removed at the owner's request"
   },
   "phonon-qt6-vlc": {
     "kind": "opt",

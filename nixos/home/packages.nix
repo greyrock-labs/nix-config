@@ -40,15 +40,5 @@
     shellcheck
     stern
     yq-go
-
-    # Theme: Catppuccin Mocha with the Mauve accent
-    catppuccin-cursors.mochaRosewater
-    catppuccin-gtk
-    (catppuccin-kde.override {
-      flavour = [ "mocha" ];
-      accents = [ "mauve" ];
-    })
-    catppuccin-kvantum
-    papirus-folders
   ];
 }
