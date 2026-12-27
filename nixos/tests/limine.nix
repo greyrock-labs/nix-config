@@ -1,16 +1,14 @@
-# Boots a machine through Limine as nixos/modules/limine.nix sets it up, with or without Secure Boot, and takes a picture of
-# the menu. CI only evaluates it. Run by hand on a machine with /dev/kvm; the pictures are in the result:
-#   nix build -L .#checks.x86_64-linux.limine-desktop   (Secure Boot, the desktops' nixpkgs)
-#   nix build -L .#checks.x86_64-linux.limine-server    (the servers' nixpkgs)
+# Boots a desktop through Limine as nixos/modules/limine.nix and secure-boot.nix set it up, with Secure Boot on, and takes a
+# picture of the menu. CI only evaluates it. Run by hand on a machine with /dev/kvm; the pictures are in the result:
+#   nix build -L .#checks.x86_64-linux.limine
 {
   pkgs,
   lib,
   modules,
   specialArgs,
-  secureBoot,
 }:
 pkgs.testers.runNixOSTest {
-  name = "limine-${if secureBoot then "desktop" else "server"}";
+  name = "limine";
   node = { inherit specialArgs; };
 
   nodes.machine = {
@@ -23,7 +21,7 @@ pkgs.testers.runNixOSTest {
 
     config = lib.mkMerge [
       {
-        mySystem.traits.${if secureBoot then "desktop" else "server"} = true;
+        mySystem.traits.desktop = true;
         mySystem.boot = {
           enable = true;
           loader = "limine";
@@ -36,7 +34,7 @@ pkgs.testers.runNixOSTest {
           efi.keepVariables = true;
         };
       }
-      (lib.optionalAttrs secureBoot {
+      {
         mySystem.boot.secureBoot.enable = true;
         # The machine's own keys, which a real one makes by hand (docs/migration/secure-boot.md).
         boot.loader.limine.secureBoot = {
@@ -46,7 +44,7 @@ pkgs.testers.runNixOSTest {
             extraArgs = [ "--yes-this-might-brick-my-machine" ];
           };
         };
-      })
+      }
     ];
   };
 
@@ -70,8 +68,7 @@ pkgs.testers.runNixOSTest {
         machine.shutdown()
         machine.start()
         machine.wait_for_unit("multi-user.target")
-  ''
-  + lib.optionalString secureBoot ''
+
     assert "enabled (user)" in machine.succeed("bootctl status 2>/dev/null")
   '';
 }

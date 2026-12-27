@@ -164,9 +164,8 @@
           specialArgs = { inherit inputs; };
         };
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
-        # Limine's menu and boot in a VM, on the nixpkgs of each kind of machine. Evaluated in CI; run by hand
-        # (nixos/tests/limine.nix).
-        limine-desktop = import ./nixos/tests/limine.nix {
+        # Limine's menu and boot in a VM. Evaluated in CI; run by hand (nixos/tests/limine.nix).
+        limine = import ./nixos/tests/limine.nix {
           pkgs = nixpkgs.legacyPackages.${system};
           inherit (nixpkgs) lib;
           modules = [
@@ -174,14 +173,6 @@
             inputs.lanzaboote.nixosModules.lanzaboote
           ];
           specialArgs = { inherit inputs; };
-          secureBoot = true;
-        };
-        limine-server = import ./nixos/tests/limine.nix {
-          pkgs = nixpkgs-stable.legacyPackages.${system};
-          inherit (nixpkgs-stable) lib;
-          modules = [ ];
-          specialArgs = { inherit inputs; };
-          secureBoot = false;
         };
       };
 

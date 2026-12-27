@@ -17,7 +17,7 @@ in
       ];
       default = "systemd-boot";
       description = ''
-        The boot loader. Machines move to Limine one at a time (docs/limine.md); it becomes the default once all have.
+        The boot loader. Limine is for desktops only, which move to it one at a time (docs/limine.md).
       '';
     };
     splash.enable = lib.mkEnableOption "the NixOS boot splash (Plymouth, the nixos-bgrt theme)";

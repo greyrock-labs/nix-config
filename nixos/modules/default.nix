@@ -3,7 +3,6 @@
   imports = [
     ./options.nix
     ./boot.nix
-    ./limine.nix
     ./disk-bios.nix
     ./server.nix
     ./users.nix
