@@ -29,7 +29,7 @@
     git
     google-cloud-sdk
     gum
-    helm
+    kubernetes-helm
     just
     lazygit
     libsecret
