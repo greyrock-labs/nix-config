@@ -38,6 +38,8 @@ entry again:
 - [x] todds-desktop (2026-12-27): the old systemd-boot, its images and the copy of Windows' boot files are off the ESP (`EFI/systemd`, `EFI/BOOT`,
   `EFI/Linux`, `EFI/nixos`, `EFI/Microsoft`, `loader`), and the three firmware entries for them are deleted. `find /boot -type f` lists only
   Limine, its configuration, the kernel and the initrd; their checksums match and `sbctl verify` shows Limine signed.
-- [ ] todds-workstation: configured; not booted through Limine yet.
+- [x] todds-workstation (2026-12-27): `bootctl status` shows `Secure Boot: enabled (user)` and Limine as the current boot loader, `efibootmgr` has
+  `BootCurrent` and the first of `BootOrder` on Limine, and the journal has the disk unlocked 0.6 seconds after the attempt began, by the TPM.
+- [ ] todds-workstation: the old systemd-boot and its images off the ESP.
 - [ ] andys-desktop: not installed yet.
 - [ ] Then: Limine as the default of `mySystem.boot.loader` on desktops, and lanzaboote out of the flake.
