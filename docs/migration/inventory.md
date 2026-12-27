@@ -24,7 +24,7 @@ Gathered from the running workstation (CachyOS) on 2026-12-20 over SSH; its host
 | Network | Intel I225-V wired, AX211 WiFi and Bluetooth | NetworkManager; the WiFi profile lives in `/etc` on CachyOS, not in the home archive, so it is joined again after install |
 | Disk | one 1 TB WD_BLACK SN770, btrfs, 4 GB vfat `/boot` | wiped and reinstalled (`disko.nix`) |
 | Fingerprint reader | Digital Persona U.are.U 4500 | trait `fingerprint`; prints are enrolled per user and are not tracked anywhere |
-| Boot | Limine, Secure Boot enabled with user keys | installed with Secure Boot off, then lanzaboote as on the desktop |
+| Boot | Limine, Secure Boot enabled with user keys | Limine again, Secure Boot on with the owner's keys ([Limine](../limine.md)) |
 | Keyboard | Wooting 80HE | no udev rules on CachyOS either, so none here (`hardware.wooting.enable` adds them if the web configurator is wanted) |
 
 Only on the workstation, besides the hardware packages above: `pam-u2f` in the `sudo` PAM stack (not carried over, the
@@ -38,7 +38,7 @@ The dotfiles give it only the `fingerprint` trait of the per-host ones; its clau
 - Today: Limine with `limine-snapper-sync`, Secure Boot enabled with user keys, `linux-cachyos`
   and an LTS kernel with the open NVIDIA module.
 - Kernel command line: `quiet nowatchdog splash` and `acpi_enforce_resources=lax`.
-- Target: systemd-boot through lanzaboote, Secure Boot on with the owner's keys (see [secure boot](secure-boot.md)). Snapshot boot entries
+- Target: Limine ([Limine](../limine.md)), Secure Boot on with the owner's keys (see [secure boot](secure-boot.md)). Snapshot boot entries
   and the CachyOS-specific tuning are dropped.
 
 ## Desktop
