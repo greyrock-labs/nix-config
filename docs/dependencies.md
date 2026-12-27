@@ -8,7 +8,7 @@ the branch prefix `renovate-`, labels and the timezone.
 
 | Dependency | Where | How |
 | --- | --- | --- |
-| Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, lanzaboote, comin, gaze) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
+| Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, lanzaboote, comin, gaze, catppuccin-limine) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
 | Claude Code (flake input `claude-code`, [sadjow/claude-code-nix](https://github.com/sadjow/claude-code-nix)) | the commit in its `url` in `flake.nix`, and `flake.lock` | Nix manager, in its own pull request that automerges (below) |
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
@@ -24,7 +24,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | Fluxer's server image (`ghcr.io/fluxerapp/fluxer`), run on fluxer in `virtualisation.oci-containers` | `image` in `nixos/modules/fluxer/default.nix` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest in `nixos/**/*.nix`; never automerges (`.renovate/autoMerge.json5`) |
 
 A flake input whose `url` names a tag (`comin`, `lanzaboote`, `gaze`) gets no updates: Renovate reads a version only for nixpkgs and a commit only when the `url` has one
-(`lib/modules/manager/nix/extract.ts`), and lock file maintenance stays on the tag. Move those by hand. A package that is only a flake input elsewhere and
+(`lib/modules/manager/nix/extract.ts`), and lock file maintenance stays on the tag. Move those by hand. `catppuccin-limine` (Limine's colours) has no tag, so lock file maintenance moves it. A package that is only a flake input elsewhere and
 should follow its releases goes in `pkgs/`, as garage-ui does. A package that only fetches a file of a GitHub release can have its hash updated too, as zot's is: write `tag` as GitHub has it and
 `sha256` in hex under the `# renovate:` comment.
 

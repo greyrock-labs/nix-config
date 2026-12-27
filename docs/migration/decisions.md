@@ -21,6 +21,7 @@ decide otherwise, which is then changed here.
 | 2026-12-26 | Face unlock with [gaze](https://gaze.gundulabs.com) on the desktop (trait `faceUnlock`), at the login screen too, with KDE Wallet opened by a password stored encrypted with the TPM | Owner's request. Whoever passes as the owner at the login screen gets the wallet as well |
 | 2026-12-26 | No fingerprint reader on todds-desktop: the `fingerprint` trait is off there and the enrolled print deleted | Owner: face unlock replaces the reader, which gets unplugged |
 | 2026-12-27 | andys-desktop: face unlock instead of the fingerprint, Secure Boot, an encrypted disk, and the fan settings from FanControl on its Windows partition | Owner |
+| 2026-12-27 | Limine with the Catppuccin theme as the boot loader of every machine, moved one at a time ([Limine](../limine.md)) | Owner |
 
 ## Chosen by an agent, in use
 

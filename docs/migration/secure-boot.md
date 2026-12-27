@@ -1,7 +1,12 @@
 # Secure Boot
 
-todds-desktop and todds-workstation boot through lanzaboote, andys-desktop will once it is installed (`mySystem.boot.secureBoot.enable`, `nixos/modules/secure-boot.nix`): it installs
-systemd-boot and signs it and every generation's unified kernel image with the owner's keys in `/var/lib/sbctl`.
+Secure Boot is on where `mySystem.boot.secureBoot.enable` is (`nixos/modules/secure-boot.nix`): todds-desktop and todds-workstation, and andys-desktop
+once it is installed. What is signed, with the owner's keys in `/var/lib/sbctl`, depends on the boot loader (`mySystem.boot.loader`):
+
+- `systemd-boot`: lanzaboote installs systemd-boot and signs it and every generation's unified kernel image.
+- `limine` ([Limine](../limine.md)): only `EFI/limine/BOOTX64.EFI` is signed. It carries the checksum of `limine.conf`, which has the checksums of
+  the kernels and initrds, and refuses to boot when one does not match. `sbctl verify` therefore lists the kernels as not signed.
+
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
 are enrolled beside them, so Windows and option ROMs (the desktop's graphics card, network boot) still start. Each machine
 has its own keys. A machine is installed with the option off and turned on afterwards with the steps below.
@@ -22,14 +27,14 @@ Done on the workstation (2026-12-21; it has no Windows, so the Windows section d
 The owner runs these on the machine, in order (`<host>` is the machine's name). Each step is safe to stop after: until Secure Boot is switched on in
 the firmware (step 5), the machine boots as before.
 
-1. Create the keys, once, before the first rebuild with lanzaboote (the rebuild fails without them and leaves the
+1. Create the keys, once, before the first rebuild with Secure Boot on (the rebuild fails without them and leaves the
    running system as it was; comin's automatic deploy fails the same way until they exist):
 
    ```fish
    sudo nix --extra-experimental-features 'nix-command flakes' run nixpkgs#sbctl -- create-keys
    ```
 
-2. Rebuild, then check that everything except the `kernel-*` files is signed:
+2. Rebuild, then check that the boot loader is signed (with systemd-boot, everything except the `kernel-*` files):
 
    ```fish
    cd ~/src/greyrock-labs/nix-config; and git pull; and sudo nixos-rebuild switch --flake .#<host>
@@ -53,6 +58,8 @@ the firmware (step 5), the machine boots as before.
    `Secure Boot: enabled (user)`.
 
 ## Windows in the boot menu
+
+With Limine, set `mySystem.boot.limine.windowsEsp`; nothing is copied. The rest of this section is for systemd-boot.
 
 Windows is on the second disk with its own ESP, which systemd-boot does not scan; it lists Windows by itself when the
 Windows boot manager is on its own ESP. Copying Windows' boot files there adds the entry; they are signed by

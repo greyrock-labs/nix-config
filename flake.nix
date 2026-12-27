@@ -22,7 +22,13 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    # Secure Boot (nixos/modules/boot.nix)
+    # Limine's colours (nixos/modules/limine.nix)
+    catppuccin-limine = {
+      url = "github:catppuccin/limine";
+      flake = false;
+    };
+
+    # Secure Boot with systemd-boot (nixos/modules/secure-boot.nix)
     lanzaboote = {
       url = "github:nix-community/lanzaboote/v1.2.0";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -158,6 +164,25 @@
           specialArgs = { inherit inputs; };
         };
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
+        # Limine's menu and boot in a VM, on the nixpkgs of each kind of machine. Evaluated in CI; run by hand
+        # (nixos/tests/limine.nix).
+        limine-desktop = import ./nixos/tests/limine.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          inherit (nixpkgs) lib;
+          modules = [
+            ./nixos/modules/secure-boot.nix
+            inputs.lanzaboote.nixosModules.lanzaboote
+          ];
+          specialArgs = { inherit inputs; };
+          secureBoot = true;
+        };
+        limine-server = import ./nixos/tests/limine.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          inherit (nixpkgs-stable) lib;
+          modules = [ ];
+          specialArgs = { inherit inputs; };
+          secureBoot = false;
+        };
       };
 
       nixosConfigurations =

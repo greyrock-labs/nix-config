@@ -20,7 +20,7 @@ libfprint: pulled in by services.fprintd
 libgsf: library, pulled in by the apps that need it
 libheif: library, pulled in by the apps that need it
 libopenraw: library, pulled in by the apps that need it
-limine: the boot loader is systemd-boot
+limine: the boot loader is a NixOS module (docs/limine.md)
 linux-firmware: hardware.enableRedistributableFirmware
 logrotate: services.logrotate, enabled by the services that need it
 lsb-release: not needed on NixOS
@@ -31,7 +31,7 @@ noto-fonts-emoji: declared as noto-fonts-color-emoji (renamed in nixpkgs)
 onlyoffice-bin: declared as onlyoffice-desktopeditors
 openrgb-plugin-effects: included in openrgb-with-all-plugins (nixos/modules/openrgb.nix)
 openssh: the client comes with programs.ssh, always present
-os-prober: the boot loader is systemd-boot; the Windows disk has its own boot entry
+os-prober: not used by the boot loader; the Windows disk has its own boot entry
 pam_ssh_agent_auth: security.pam.sshAgentAuth (nixos/modules/security.nix)
 paru: AUR helper, nothing to install on NixOS
 python-defusedxml: Python dependency of another package, pulled in by it

@@ -28,13 +28,14 @@ dotfiles. Start at [migration/README.md](migration/README.md).
 - [Backup and restore](migration/backup-and-restore.md)
 - [FFXIV](migration/ffxiv.md)
 - [Home environment](migration/home.md): how the dotfiles are ported and the parity check.
-- [Secure Boot](migration/secure-boot.md): turning it on for the desktop with lanzaboote and the owner's keys.
+- [Secure Boot](migration/secure-boot.md): turning it on for a desktop with the owner's keys.
 - [Disk encryption](migration/disk-encryption.md): how the disks of todds-desktop and todds-workstation were encrypted with TPM unlock, how the install encrypts that of andys-desktop, and what to do when the TPM stops unlocking it.
 - [Install](migration/install.md): the desktops' disk layouts and install commands, run by the owner or, on his request, by an agent over SSH.
 - [Package mapping](migration/packages.md): every package on the old install and where it goes here.
 
 ## Maintenance
 
+- [Limine](limine.md): the boot loader every machine moves to, its theme, and which machine has moved.
 - [Dependency updates](dependencies.md): what Renovate manages here and the automerge policy.
 - [Binary cache](cache.md): where builds are pushed and read, and how CI authenticates to it.
 - [Scheduled /home backup](backup.md): the daily restic backup of each desktop to the NAS, its setup and restore.
