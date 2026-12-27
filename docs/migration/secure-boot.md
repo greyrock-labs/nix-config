@@ -14,7 +14,6 @@ has its own keys. A machine is installed with the option off and turned on after
 Done on the desktop (2026-12-20): keys created, `sbctl verify` showed systemd-boot, `BOOTX64.EFI` and every
 generation's image signed (only the `kernel-*` file unsigned, as expected), `sbctl status` showed setup mode before
 `sbctl enroll-keys --microsoft`, and after switching it on `bootctl status` shows `Secure Boot: enabled (user)`.
-The Windows entry below is in place (`auto-windows` in systemd-boot's menu, checked 2026-12-21).
 
 Done on the workstation (2026-12-21; it has no Windows, so the Windows section does not apply): keys created,
 `sbctl verify` after the rebuild showed `BOOTX64.EFI`, systemd-boot and the three generations' images signed (only the
@@ -59,16 +58,5 @@ the firmware (step 5), the machine boots as before.
 
 ## Windows in the boot menu
 
-With Limine, set `mySystem.boot.limine.windowsEsp`; nothing is copied. The rest of this section is for systemd-boot.
-
-Windows is on the second disk with its own ESP, which systemd-boot does not scan; it lists Windows by itself when the
-Windows boot manager is on its own ESP. Copying Windows' boot files there adds the entry; they are signed by
-Microsoft, so they boot with Secure Boot on. The copy does not follow Windows updates to its own ESP; repeat it if
-the Windows entry stops working.
-
-```fish
-sudo mkdir -p /mnt/win-esp
-sudo mount -o ro /dev/disk/by-partuuid/62bed647-8ec0-4cf1-afa5-5283f4406fa7 /mnt/win-esp
-sudo cp -r /mnt/win-esp/EFI/Microsoft /boot/EFI/
-sudo umount /mnt/win-esp
-```
+Set `mySystem.boot.limine.windowsEsp` to the partition UUID of Windows' own ESP ([Limine](../limine.md)). Its boot manager is signed by Microsoft, whose
+keys are enrolled, so it starts with Secure Boot on; nothing is copied.

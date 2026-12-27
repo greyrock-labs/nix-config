@@ -21,15 +21,22 @@ Machines move one at a time with `mySystem.boot.loader = "limine"` in their host
 2. Check on the machine: `efibootmgr` has `Limine` first in `BootOrder`, and with Secure Boot `sudo sbctl verify` shows `BOOTX64.EFI` in
    `EFI/limine` signed.
 3. Reboot with someone at the screen or a remote console, and on an encrypted desktop with the recovery passphrase at hand.
-4. If it does not start, choose `Linux Boot Manager` in the firmware's boot menu: that is the old systemd-boot with the generations from before.
+4. If it does not start and the old loader is still there, choose `Linux Boot Manager` in the firmware's boot menu: that is the old systemd-boot with the generations from before.
 5. After a boot through Limine, `bootctl status` names it as the current boot loader. Remove the old loader from the ESP and its firmware entry only
    after that.
+
+Without the old loader only the firmware's `Limine` entry starts the machine: there is no `EFI/BOOT/BOOTX64.EFI` for a firmware that lost its entries.
+Then boot a NixOS installer, find the NixOS ESP's disk and partition number (`lsblk -o NAME,SIZE,PARTTYPENAME,PARTN`; Windows has an ESP too) and add the
+entry again:
+`efibootmgr -c -d <disk> -p <partition> -L Limine -l '\efi\limine\BOOTX64.EFI'`.
 
 ## Status
 
 - [x] todds-desktop (2026-12-27): `bootctl status` shows `Secure Boot: enabled (user)` and Limine as the current boot loader, `efibootmgr` has
   `BootCurrent` and the first of `BootOrder` on Limine, and the owner saw no passphrase prompt. The Windows entry is not tried yet.
-- [ ] todds-desktop: the old systemd-boot, its entries and the copy of Windows' boot files off the ESP.
+- [x] todds-desktop (2026-12-27): the old systemd-boot, its images and the copy of Windows' boot files are off the ESP (`EFI/systemd`, `EFI/BOOT`,
+  `EFI/Linux`, `EFI/nixos`, `EFI/Microsoft`, `loader`), and the three firmware entries for them are deleted. `find /boot -type f` lists only
+  Limine, its configuration, the kernel and the initrd; their checksums match and `sbctl verify` shows Limine signed.
 - [ ] todds-workstation: when the owner is at it.
 - [ ] andys-desktop: not installed yet.
 - [ ] Then: Limine as the default of `mySystem.boot.loader` on desktops, and lanzaboote out of the flake.

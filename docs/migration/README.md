@@ -131,7 +131,7 @@ A box is ticked only when it was verified; the line says how.
   keys, enrolled with Microsoft's; `bootctl status` shows `Secure Boot: enabled (user)` (2026-12-20).
 - [x] Windows in the desktop's boot menu: copy its boot files to the NixOS ESP ([secure boot](secure-boot.md#windows-in-the-boot-menu)).
   Checked 2026-12-21: systemd-boot's `LoaderEntries` variable lists `auto-windows`, and `efibootmgr` has a Windows Boot
-  Manager entry on the NixOS ESP's partition.
+  Manager entry on the NixOS ESP's partition. Since 2026-12-27 [Limine](../limine.md) starts Windows from its own ESP and the copy is gone.
 - [x] Hosts named after their owner, so a later `andys-desktop` is not confused with this one: the desktop's configuration
   and hostname are `todds-desktop` (`nixos/hosts/todds-desktop`), the workstation's `todds-workstation`. Checked
   2026-12-21: the desktop's `hostname` is `todds-desktop`, its running system is `nixos-system-todds-desktop-…` and
