@@ -34,6 +34,7 @@
       sshServer = true;
       wakeOnLan = true;
       keychron = true;
+      videoWallpaper = true;
     };
   };
 

@@ -129,6 +129,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
 | firefoxAutostart | no | yes | Firefox starts at login |
 | keychron | yes (not Andy's) | yes | udev access for configuring a Keychron keyboard with [Keychron Launcher](https://launcher.keychron.com) in Chrome (`nixos/modules/keychron.nix`) |
+| videoWallpaper | yes (not Andy's) | no | the wallpaper type Smart Video Wallpaper Reborn for the desktop and the lock screen (`nixos/modules/video-wallpaper.nix`, [video wallpaper](home.md#video-wallpaper)) |
 
 ## Packages
 

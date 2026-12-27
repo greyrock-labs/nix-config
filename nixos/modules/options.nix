@@ -35,6 +35,7 @@
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";
       firefoxAutostart = lib.mkEnableOption "starting Firefox at login";
       keychron = lib.mkEnableOption "configuring a Keychron keyboard with Keychron Launcher in Chrome";
+      videoWallpaper = lib.mkEnableOption "videos as the wallpaper of the desktop and the lock screen (needs `mySystem.desktop.plasma`)";
     };
   };
 
@@ -42,6 +43,10 @@
     {
       assertion = config.mySystem.traits.ffxiv -> config.mySystem.traits.gaming;
       message = "mySystem.traits.ffxiv needs mySystem.traits.gaming (nix-ld's libraries, Steam and umu).";
+    }
+    {
+      assertion = config.mySystem.traits.videoWallpaper -> config.mySystem.desktop.plasma.enable;
+      message = "mySystem.traits.videoWallpaper needs mySystem.desktop.plasma.enable (it is a Plasma wallpaper plugin).";
     }
     {
       assertion = config.mySystem.traits.desktop != config.mySystem.traits.server;

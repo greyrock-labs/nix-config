@@ -122,6 +122,9 @@
         in
         {
           claude-desktop = desktop.callPackage ./pkgs/claude-desktop/package.nix { };
+          smart-video-wallpaper-reborn =
+            desktop.callPackage ./pkgs/smart-video-wallpaper-reborn/package.nix
+              { };
           xivlauncher-rb = desktop.callPackage ./pkgs/xivlauncher-rb/package.nix { };
           caddy-cloudflare = server.callPackage ./pkgs/caddy-cloudflare/package.nix { };
           caddy-l4 = server.callPackage ./pkgs/caddy-l4/package.nix { };

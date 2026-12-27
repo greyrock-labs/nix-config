@@ -160,3 +160,26 @@ version and hash, and linked as `~/.local/share/plasma/plasmoids/com.github.k-do
 files identical). A new release means a new version and hash in that file; Renovate does not track it. Putting the
 widget on a panel and its station settings are Plasma settings, not files, and belong to the open Plasma settings
 item in the [status list](README.md#status).
+
+## Video wallpaper
+
+The trait `videoWallpaper` (`nixos/modules/video-wallpaper.nix`) installs
+[Smart Video Wallpaper Reborn](https://github.com/luisbocanegra/plasma-smart-video-wallpaper-reborn), a Plasma wallpaper type that plays videos,
+built from source in `pkgs/smart-video-wallpaper-reborn`. To give it to another desktop, set `videoWallpaper = true;` in its traits and log out
+and in once after the deployment. The videos and the settings are each user's own, not in this repository:
+
+- Desktop: right-click it, Desktop and Wallpaper, wallpaper type "Smart Video Wallpaper Reborn", add the videos.
+- Lock screen: System Settings, Screen Locking, Configure Appearance, the same type; it has its own list of videos.
+
+On todds-desktop the processor's AMD graphics decode the video and the NVIDIA card only displays it, without any setting: Qt takes the first
+VA-API device, which is the AMD one. Measured 2026-12-26 with a 4K HEVC video at 30 fps on the lock screen: the AMD decoder was busy 23% of the
+time (the same as with `LIBVA_DRIVER_NAME=radeonsi` forced), NVIDIA's decoder 0%, one CPU core 7%. The NVIDIA card drew about 14 W more than
+without a video, for displaying it.
+
+NVIDIA cannot import the frames the AMD graphics decoded, so on a machine with NVIDIA graphics the module sets
+`QT_DISABLE_HW_TEXTURES_CONVERSION=1`: without it Qt logged `eglCreateImage failed for plane 0` for every frame and fell back to copying the
+frame, with the same picture and CPU use.
+
+Verified 2026-12-26 on todds-desktop before the merge, in a virtual KWin session with its own home, against the built system: an H.264 test
+video played on the desktop (two screenshots three seconds apart show different frames) and on the lock screen (`kscreenlocker_greet
+--testing`). That setting took the EGL errors in a 16-second run from 489 to 0. Not tested: the settings dialog and the workstation's Intel graphics.

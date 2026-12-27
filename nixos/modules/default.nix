@@ -49,5 +49,6 @@
     ./ssh.nix
     ./wakeonlan.nix
     ./keychron.nix
+    ./video-wallpaper.nix
   ];
 }
