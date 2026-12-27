@@ -40,6 +40,7 @@ entry again:
   Limine, its configuration, the kernel and the initrd; their checksums match and `sbctl verify` shows Limine signed.
 - [x] todds-workstation (2026-12-27): `bootctl status` shows `Secure Boot: enabled (user)` and Limine as the current boot loader, `efibootmgr` has
   `BootCurrent` and the first of `BootOrder` on Limine, and the journal has the disk unlocked 0.6 seconds after the attempt began, by the TPM.
-- [ ] todds-workstation: the old systemd-boot and its images off the ESP.
+- [x] todds-workstation (2026-12-27): the old systemd-boot, its images and its two firmware entries are gone, as on todds-desktop, with the same
+  checks and results.
 - [ ] andys-desktop: not installed yet.
 - [ ] Then: Limine as the default of `mySystem.boot.loader` on desktops, and lanzaboote out of the flake.
