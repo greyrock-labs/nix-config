@@ -17,18 +17,21 @@
     desktop.plasma.enable = true;
     hardware.nvidia.enable = true;
 
-    # A copy of todds-desktop's settings to start from. The fans are on other headers and the graphics card differs, so set
-    # them right in the UI after the install and copy /etc/coolercontrol/config.toml and config-ui.json back here.
+    # A copy of todds-desktop's settings, only a stand-in: his fans are on other headers and the graphics card differs. After
+    # the install they are replaced by the settings of FanControl on his Windows partition (docs/migration/README.md).
     coolercontrol = {
       settingsDir = ./coolercontrol;
       it87.enable = true;
     };
 
+    # Assumed to be the Lenovo 500 of todds-desktop; check with `lsusb` at the install. Until the id fits, only the password works.
+    faceUnlock.camera = "usb:17ef:482f";
+
     traits = {
       desktop = true;
       gaming = true;
       ffxiv = true;
-      fingerprint = true;
+      faceUnlock = true;
       coolercontrol = true;
       openrgb = true;
       onePassword = true;

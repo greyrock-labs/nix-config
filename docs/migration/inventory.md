@@ -118,8 +118,8 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | workstation (runs the 1Password app) | yes | yes | 1Password config and agent |
 | gaming | yes | no | game stack (Discord is not part of it: the workstation uses it too) |
 | ffxiv | yes | no | FFXIV launcher, helper scripts and window rules; needs gaming (its own trait since 2026-12-23) |
-| fingerprint | no, face unlock replaced it (Andy's: yes) | yes | `fprintd`, PAM changes |
-| faceUnlock | yes (not Andy's) | no, it has no camera | face unlock with gaze for the lock screen, the login screen and polkit; a face login also opens KDE Wallet (`nixos/modules/face-unlock.nix`, [enrolling](install.md#4-after-the-first-boot)) |
+| fingerprint | no, face unlock replaced it | yes | `fprintd`, PAM changes |
+| faceUnlock | yes | no, it has no camera | face unlock with gaze for the lock screen, the login screen and polkit; a face login also opens KDE Wallet (`nixos/modules/face-unlock.nix`, [enrolling](install.md#4-after-the-first-boot)) |
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | comin | yes | yes | comin pulls `main` and switches to it, never reboots (`nixos/modules/comin.nix`, [dependencies](../dependencies.md#how-changes-reach-a-machine)) |

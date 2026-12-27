@@ -1,7 +1,8 @@
 # Encrypting the desktops' system disks
 
 How the root partition was encrypted in place with LUKS2, unlocked at boot by the TPM. Asked for by the owner on 2026-12-26.
-Status: todds-desktop and todds-workstation **done on 2026-12-26**; both boot without a prompt. The workstation's own numbers and steps are in
+Status: todds-desktop and todds-workstation **done on 2026-12-26**; both boot without a prompt. [andys-desktop](#andys-desktop) is not installed yet and
+gets encrypted by its install. The workstation's own numbers and steps are in
 [todds-workstation](#todds-workstation), and the numbered sections before it are the desktop's. Each box is ticked with the command
 and result that verified it.
 
@@ -20,6 +21,7 @@ and result that verified it.
 | --- | --- | --- | --- |
 | `Todds Desktop - Disk Recovery Key` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
 | `Todds Workstation - Disk Recovery Key` (LUKS passphrase, not the desktop's) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the workstation's boot prompt and in its steps |
+| `Andys Desktop - Disk Recovery Key` (LUKS passphrase, his machine's own; **not made yet**) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the install, the boot prompt and the TPM enrolment |
 
 ## Measured 2026-12-26, before the encryption
 
@@ -257,3 +259,16 @@ Secure Boot must be on **before** the TPM is enrolled, because its state is what
   [section 4](#4-first-boot-and-the-tpm).
 - [x] A reboot unlocks without a prompt (`systemd-cryptsetup@cryptroot` took 0.6 seconds); the login opened KDE Wallet (`isOpen` is true).
 - [x] A copy of the LUKS header in the backup (snapshot `95a9c96e`), with the two commands of section 4; restored, it is identical.
+
+## andys-desktop
+
+Not done yet. It is a new install, so nothing is encrypted in place: `disko.nix` declares the LUKS2 layout and the install creates it.
+The order matters, because the TPM key is bound to the Secure Boot state.
+
+- [ ] The owner makes the passphrase in 1Password (the name is in the table above) and checks that it opens on the phone.
+- [ ] Step 2 of the [install](install.md#2-partition-format-and-mount) asks for it; the owner types it. Afterwards `findmnt /mnt` shows
+  `/dev/mapper/cryptroot`.
+- [ ] The first boot asks for it, and so does every boot until the TPM is enrolled.
+- [ ] Secure Boot turned on ([steps](secure-boot.md#turning-it-on)); `bootctl status` shows `Secure Boot: enabled (user)`.
+- [ ] TPM enrolled, a reboot without a prompt, and a copy of the LUKS header in the backup, with the commands of
+  [section 4](#4-first-boot-and-the-tpm). The backup needs `/etc/restic/home.env` first.

@@ -1,6 +1,6 @@
 # Secure Boot
 
-Both machines boot through lanzaboote (`mySystem.boot.secureBoot.enable`, `nixos/modules/secure-boot.nix`): it installs
+todds-desktop and todds-workstation boot through lanzaboote, andys-desktop will once it is installed (`mySystem.boot.secureBoot.enable`, `nixos/modules/secure-boot.nix`): it installs
 systemd-boot and signs it and every generation's unified kernel image with the owner's keys in `/var/lib/sbctl`.
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
 are enrolled beside them, so Windows and option ROMs (the desktop's graphics card, network boot) still start. Each machine
@@ -19,7 +19,7 @@ Done on the workstation (2026-12-21; it has no Windows, so the Windows section d
 
 ## Turning it on
 
-The owner runs these on the machine, in order (`<host>` is `todds-desktop` or `todds-workstation`). Each step is safe to stop after: until Secure Boot is switched on in
+The owner runs these on the machine, in order (`<host>` is the machine's name). Each step is safe to stop after: until Secure Boot is switched on in
 the firmware (step 5), the machine boots as before.
 
 1. Create the keys, once, before the first rebuild with lanzaboote (the rebuild fails without them and leaves the

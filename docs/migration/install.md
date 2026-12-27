@@ -10,7 +10,7 @@ shows the owner the disk check and waits for a go (`AGENTS.md`). The backup must
 
 Each host's `disko.nix` declares its system disk: an EFI partition mounted at `/boot` (4 GB on the desktops, 1 GB on
 tailscale-exit-01) and one ext4 volume
-labelled `nixos` mounted at `/` with `noatime` (`/home` and `/nix` are directories on it). On `todds-desktop` and `todds-workstation` that volume is inside
+labelled `nixos` mounted at `/` with `noatime` (`/home` and `/nix` are directories on it). On the desktops that volume is inside
 LUKS2, opened as `cryptroot` by the TPM ([disk encryption](disk-encryption.md)); a reinstall asks for a passphrase and needs the TPM enrolled again. Swap is zram, no
 partition. The disk is named by its stable by-id path, so check it by serial number (below), never by its
 `nvmeXn1` name.
@@ -94,7 +94,7 @@ nix --extra-experimental-features 'nix-command flakes' build --no-link --print-o
 sudo <the printed path>
 ```
 
-It destroys, formats and mounts the disk under `/mnt`. Check with `findmnt -R /mnt`.
+It destroys, formats and mounts the disk under `/mnt`; on a desktop it asks for the disk's recovery passphrase, which the owner types. Check with `findmnt -R /mnt`.
 
 ## 3. Install
 
@@ -157,8 +157,8 @@ machine boots the installer from the network again. Then `reboot`.
    Wayland session. The desktop also: the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and resume;
    NVIDIA (`nvidia-smi`); FFXIV launches and logs in. The workstation also: VA-API on the Intel GPU (`vainfo`, from
    `nix shell nixpkgs#libva-utils`, lists the `iHD` driver).
-5. Secure Boot: the workstation is installed with it off (`boot.secureBoot.enable = false` in its host); turn it on as
-   in [secure boot](secure-boot.md#turning-it-on), with `todds-workstation` in the rebuild, then set the option to
-   `true` in a pull request.
+5. Secure Boot: a machine is installed with it off (`boot.secureBoot.enable = false` in its host); turn it on as
+   in [secure boot](secure-boot.md#turning-it-on). Then enrol the TPM for the disk ([disk encryption](disk-encryption.md#4-first-boot-and-the-tpm)); until
+   then every boot asks for the passphrase.
 6. The desktop: put anything the UI changed in CoolerControl back into `nixos/hosts/todds-desktop/coolercontrol/` (the daemon
    rewrites its own files).

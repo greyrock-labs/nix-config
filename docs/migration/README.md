@@ -138,16 +138,27 @@ A box is ticked only when it was verified; the line says how.
   its hourly `nixos-upgrade` last ended `Result=success`; the workstation's `hostname` is `todds-workstation`.
 - [ ] Andy's desktop (`nixos/hosts/andys-desktop`, [who has what](home.md#whose-is-what)): the same as todds-desktop with an RTX 4090 instead of
   the 5090 (owner). The host is declared, evaluated and built in CI (2026-12-23); nothing was read from the machine. Open, at the install:
-  - [ ] the system disk's by-id path in `disko.nix`; other disks and Windows noted in [install](install.md);
-  - [ ] hardware compared with `hardware.nix` (`nixos-generate-config --show-hardware-config`), the fan chip with `it87` and the fingerprint reader:
-    drop the setting or trait for what it does not have;
+  - [ ] the system disk's by-id path in `disko.nix`; other disks and Windows noted in [install](install.md). The install wipes the whole
+    system disk: Windows must be on another one, since the fan settings are read from it afterwards. If it is on the same disk, stop and
+    copy FanControl's folder off first;
+  - [ ] the recovery passphrase made in the owner's 1Password, then the disk encrypted by the install itself
+    ([disk encryption](disk-encryption.md#andys-desktop));
+  - [ ] hardware compared with `hardware.nix` (`nixos-generate-config --show-hardware-config`), the fan chip with `it87`:
+    drop the setting for what it does not have;
+  - [ ] face unlock, no fingerprint (owner, 2026-12-27): the webcam's id from `lsusb` against `faceUnlock.camera`, which assumes todds-desktop's
+    Lenovo 500 (`17ef:482f`); then Andy's face enrolled ([install](install.md#4-after-the-first-boot), step 3);
   - [ ] Andy's data backed up first ([backup and restore](backup-and-restore.md)); passwords set for `andy`, and for `todd` if he should log in at the desk;
   - [ ] `/etc/restic/home.env` for `homeBackup`, from its own two OpenBao paths ([backup](../backup.md), step 4); the unit fails until then;
   - [ ] DHCP reservation and name `andys-desktop.internal.greyrock.io`, and the machine in home-ops' comin and node-exporter-desktops scrape configurations;
-  - [ ] Secure Boot keys, then `boot.secureBoot.enable`; then
-    every fan checked in CoolerControl: `nixos/hosts/andys-desktop/coolercontrol` starts as a copy of todds-desktop's, but his fans are on other
-    headers (owner) and the ids of a different graphics card do not match. Find the pump's header first: the copy runs
-    `fan6` on the pump's curve and the other headers on fan curves. Corrected in the UI and copied back.
+  - [ ] Secure Boot: keys made, `boot.secureBoot.enable = true` merged, keys enrolled, switched on in the firmware
+    ([secure boot](secure-boot.md#turning-it-on)); `bootctl status` shows `enabled (user)`;
+  - [ ] after Secure Boot, not before: the TPM enrolled, a boot without a prompt, and the LUKS header in the backup
+    ([disk encryption](disk-encryption.md#andys-desktop));
+  - [ ] fans, from his FanControl settings on the Windows partition (owner, 2026-12-27): mount it read-only, find FanControl's
+    `Configurations/*.json`, and carry its curves, sensors and header assignments over to CoolerControl; then copy
+    `/etc/coolercontrol/config.toml` and `config-ui.json` to `nixos/hosts/andys-desktop/coolercontrol`. Until then that directory is a copy
+    of todds-desktop's, whose headers and graphics card ids do not match his: it runs `fan6` on the pump's curve and the other headers on
+    fan curves, so do the pump's header first and check every fan's speed.
 - [x] Workstation host added (`nixos/hosts/todds-workstation`, [inventory](inventory.md#the-workstation)): Intel NUC,
   no NVIDIA (`mySystem.hardware.intel`: VA-API driver), traits `fingerprint`, `onePassword`,
   `autoUpgrade` (since replaced by `comin`, [servers](../servers/README.md) step 1), `homeBackup`, `sshServer`, `wakeOnLan`,
