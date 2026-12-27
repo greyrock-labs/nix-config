@@ -86,7 +86,7 @@ options) and the images in home-ops `docker/<host>/`.
 | zfs_exporter | nas | `services.prometheus.exporters.zfs` (`nixos/modules/monitoring.nix`, trait `zfsExporter`) | new with NixOS; [NAS](nas.md) |
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
 | OpenBao agent | every host with a secret | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
-| OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` (`nixos/modules/dns/openbao-unseal.nix`, trait `openbaoUnseal`) | its static key and TLS files come from the owner's 1Password at install ([dns-01](#dns-01)) |
+| OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` (`nixos/modules/dns/openbao-unseal.nix`, trait `openbaoUnseal`) | its static key and TLS key are encrypted to dns-01's TPM ([OpenBao unlocker keys](#openbao-unlocker-keys)) |
 | `dns-sync.py`, `kea-sync.py` | dns-sync on dns-01 only, kea-sync on both | systemd services with `python3`: `nixos/modules/dns/dns-sync.nix` (trait `dnsSync`) and `nixos/modules/dns` | the scripts and `kea-base.json` moved to `nixos/modules/dns/` |
 | rclone backup | dns-01 | systemd timer with `rclone` (`nixos/modules/dns/technitium-backup.nix`, trait `technitiumBackup`) | |
 | netboot.xyz | dns-01 | dnsmasq, TFTP only, single port (`nixos/modules/dns/netboot.nix`, trait `netboot`), serving `pkgs/netbootxyz-snponly` | nixpkgs' `netbootxyz-efi` is the release's `netboot.xyz.efi`, not the `netboot.xyz-snponly.efi` Kea hands out, so the package fetches that file from the same release (decision below) |
@@ -231,6 +231,39 @@ Fedora greenboot health check are host configuration, written as modules.
 - The OpenBao unseal server on dns-01 reads the break-glass vault: its three files come from the owner's 1Password,
   a step the owner runs ([Install (step 23)](#install-step-23), step 1). Until it is back, the NAS OpenBao cannot
   unseal itself after a restart, so dns-01 is converted while the NAS stays up.
+
+#### OpenBao unlocker keys
+
+The unlocker's static seal key and TLS key are on dns-01 only as `/var/lib/openbao-unseal/<name>.cred`, encrypted to its
+TPM 2.0 with `systemd-creds` and decrypted by systemd when `openbao` starts (`LoadCredentialEncrypted`,
+`nixos/modules/dns/openbao-unseal.nix`). The certificate beside them, `tls.crt`, is public. The originals are in the owner's
+1Password (home-ops `scripts/openbao/README.md`, "Break-glass items").
+
+- **Protects:** the disk away from dns-01 (stolen, copied, thrown away). Not the whole machine: Secure Boot is off, so
+  someone who has it can start another system and ask the TPM. Not against root on the running host.
+- **Not bound to the boot state** (`--tpm2-pcrs=`): a firmware or kernel update does not lock the keys out.
+- **A cleared TPM or a new mainboard** makes the `.cred` files useless. `openbao` then does not start; make the files again
+  from the originals.
+- **`openbao` is not restarted by a deployment** (nixpkgs sets `restartIfChanged = false`), so a new file or key number takes
+  effect at `systemctl restart openbao` or the next reboot. Put a new `.cred` file in place before merging a change that
+  names it: the host reboots itself.
+
+Making a file, as root on dns-01, with the original in `/run` (tmpfs), here `tls.key`. `--name` must be the credential's name,
+and a static key's file must have no trailing newline:
+
+```sh
+systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name=tls.key /run/unlocker/tls.key /var/lib/openbao-unseal/tls.key.cred
+systemd-creds decrypt --name=tls.key /var/lib/openbao-unseal/tls.key.cred - | cmp - /run/unlocker/tls.key && rm /run/unlocker/tls.key
+systemctl restart openbao
+```
+
+Replacing the static key takes two deployments. Store the new key in 1Password first.
+
+1. Make `static-<new>.key.cred`, set `staticKey` to the new number and `previousStaticKey` to the old one, merge, and restart
+   `openbao` once comin has deployed it: OpenBao opens its data with the old key and encrypts its root key again with the new one
+   (`core.autoseal: upgrading recovery key` and `upgrading stored keys` in its log).
+2. Remove `previousStaticKey`, its two `previous_key` settings and its credential, merge, and restart `openbao`. When it
+   unseals with the new key alone, delete the old `.cred` file.
 
 ### Installing
 
@@ -1150,6 +1183,8 @@ What the install (step 24, runbook [Install (step 23)](#install-step-23)) needs 
   to `/var/lib/private/openbao/`). Not carried over: `01-traefik_acme` (Caddy has its own account),
   `08-netbootxyz_config` and `_assets` (the boot file comes from the package), `05-kea_control`, `doco-cd_data` and
   the anonymous volume `c4372e68…`.
+- The unlocker's files are TPM-encrypted since 2026-12-27, so a reinstall makes them as in
+  [OpenBao unlocker keys](#openbao-unlocker-keys) and not as here.
 - The OpenBao unlocker's three files, from the owner's 1Password (vault `OpenBao`, which no agent reads), never from
   OpenBao: the owner writes them into the `--extra-files` tree on tmpfs at `var/lib/openbao-unseal/` (root, 0400,
   directory 0700), in one `op` call chain, then they are compared by hash with the Fedora host's
@@ -1186,6 +1221,11 @@ What the install (step 24, runbook [Install (step 23)](#install-step-23)) needs 
   added beside each A record and dexd's removed, with dexd stopped (step 4).
 
 #### Install (step 23)
+
+**A reinstall today differs from this record:** `openbao` loads the encrypted `.cred` files, not the plain `static.key` and
+`tls.key` steps 1 and 7 place. Put only `tls.crt` in the `--extra-files` tree. After the first boot, make a `.cred` file on
+dns-01 for each name in `LoadCredentialEncrypted` from the owner's 1Password originals, then start `openbao`
+([OpenBao unlocker keys](#openbao-unlocker-keys)). Until then the NAS must not restart.
 
 [Install (step 19)](#install-step-19) with dns-01's values (`10.1.20.23`, Kea `10.1.20.29`, the disk
 `/dev/disk/by-id/ata-INTEL_SSDSC2BB800G4_PHWL4343005F800RGN`, the JetKVM `kvm-dns-01`), Caddy from the start with its

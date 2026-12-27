@@ -7,11 +7,16 @@
 let
   cfg = config.mySystem.dns;
   host = config.networking.hostName;
-  # The three files from the owner's 1Password (vault OpenBao, documents `Unlocker <host> - static key`, `- TLS
-  # certificate`, `- TLS key`), placed at install with nixos-anywhere --extra-files, never from OpenBao: the NAS
-  # OpenBao unseals through this server, so it cannot depend on it. Root-only; systemd hands them to the service.
+  # The static key, the TLS key and the TLS certificate, never from OpenBao: the NAS OpenBao unseals through this server,
+  # so it cannot depend on it. Their originals are in the owner's 1Password (vault OpenBao, documents `Unlocker <host> -
+  # static key`, `- TLS key`, `- TLS certificate`). The two keys are here only as <name>.cred, encrypted to this host's TPM
+  # with systemd-creds, so the disk alone opens nothing; systemd decrypts them for the service at its start. Making the
+  # files: docs/servers/README.md, "OpenBao unlocker keys".
   filesDir = "/var/lib/openbao-unseal";
   credentials = "/run/credentials/openbao.service";
+  # A new static key gets the next number, here and in its file's name (OpenBao requires a new id for a new key).
+  staticKey = "2";
+  previousStaticKey = "1";
   # The NAS's VLAN 20 address: the only client of the API (its seal "transit" connects by address).
   nasAddress = (import ../../addresses.nix).nas;
   apiPort = 8200;
@@ -19,7 +24,7 @@ let
 in
 {
   # The OpenBao unlocker (dns-01 only): a one-node OpenBao that holds only the transit key nas-unseal, with which the
-  # NAS OpenBao unseals itself; it unseals itself with the static seal from a key file on this host, so after a power cut
+  # NAS OpenBao unseals itself; it unseals itself with the static seal from a key file encrypted to this host's TPM, so after a power cut
   # it comes up on its own and the NAS unseals through it. home-ops docker/dns-01/09-openbao-unseal (config.hcl),
   # README "OpenBao unlocker"; its tag `openbao-unseal` in ansible/dns/playbook.yaml placed the files. The Raft data
   # (/var/lib/private/openbao: the transit key, the policy and the NAS's token) is carried over from the Fedora host's
@@ -58,8 +63,10 @@ in
         };
 
         seal.static = {
-          current_key_id = "${host}-1";
-          current_key = "file://${credentials}/static.key";
+          current_key_id = "${host}-${staticKey}";
+          current_key = "file://${credentials}/static-${staticKey}.key";
+          previous_key_id = "${host}-${previousStaticKey}";
+          previous_key = "file://${credentials}/static-${previousStaticKey}.key";
         };
 
         listener = {
@@ -96,9 +103,10 @@ in
       # It binds the host's first address.
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
-      serviceConfig.LoadCredential = map (f: "${f}:${filesDir}/${f}") [
-        "static.key"
-        "tls.crt"
+      serviceConfig.LoadCredential = [ "tls.crt:${filesDir}/tls.crt" ];
+      serviceConfig.LoadCredentialEncrypted = map (f: "${f}:${filesDir}/${f}.cred") [
+        "static-${staticKey}.key"
+        "static-${previousStaticKey}.key"
         "tls.key"
       ];
     };
