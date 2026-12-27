@@ -34,6 +34,11 @@ in
       # initrds, and stops when one does not match.
       (lib.mkIf (cfg.loader == "limine") {
         boot.loader.limine.secureBoot.enable = true;
+        # Signs fwupd's EFI program into /run/fwupd-efi, which tmpfiles makes at boot. On the switch from lanzaboote its unit of
+        # the same name takes that directory away when it stops, and this one then failed, and the deployment with it.
+        systemd.services.fwupd-efi = lib.mkIf config.services.fwupd.enable {
+          serviceConfig.ExecStartPre = "${config.systemd.package}/bin/systemd-tmpfiles --create --prefix=/run/fwupd-efi";
+        };
       })
     ]
   );

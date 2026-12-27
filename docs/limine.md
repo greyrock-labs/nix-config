@@ -11,7 +11,7 @@ Machines move one at a time with `mySystem.boot.loader = "limine"` in their host
 - Windows (todds-desktop): `mySystem.boot.limine.windowsEsp` is the partition UUID of Windows' own ESP, and Limine starts it from there.
 - [Secure Boot](migration/secure-boot.md) uses the same keys as before. The TPM unlock of an [encrypted disk](migration/disk-encryption.md) is bound to
   PCR 7, and Limine measures only into PCRs 8 and 9. On todds-desktop the TPM's event log has the owner's certificate in PCR 7 once, although
-  it verified both systemd-boot and the kernel image, so Limine signed with it should give the same value.
+  it verified both systemd-boot and the kernel image, so Limine signed with it gives the same value: the disk unlocked without enrolling again.
 - `nixos/tests/limine.nix` boots it in a VM and takes a picture of the menu, with Secure Boot on. It passed on 2026-12-27.
 
 ## Moving a machine
@@ -27,7 +27,9 @@ Machines move one at a time with `mySystem.boot.loader = "limine"` in their host
 
 ## Status
 
-- [ ] todds-desktop: configured; not booted through Limine yet. The old systemd-boot and the copy of Windows' boot files are still on its ESP.
+- [x] todds-desktop (2026-12-27): `bootctl status` shows `Secure Boot: enabled (user)` and Limine as the current boot loader, `efibootmgr` has
+  `BootCurrent` and the first of `BootOrder` on Limine, and the owner saw no passphrase prompt. The Windows entry is not tried yet.
+- [ ] todds-desktop: the old systemd-boot, its entries and the copy of Windows' boot files off the ESP.
 - [ ] todds-workstation: when the owner is at it.
 - [ ] andys-desktop: not installed yet.
 - [ ] Then: Limine as the default of `mySystem.boot.loader` on desktops, and lanzaboote out of the flake.
