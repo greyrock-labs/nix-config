@@ -20,7 +20,7 @@ every machine: [servers/README.md](servers/README.md).
 
 ## Desktops
 
-The plan, status, decisions and inventory for the two desktops, which ran CachyOS before, and their
+The plan, status, decisions and inventory for the three desktops (andys-desktop is not installed yet; the other two ran CachyOS before) and their
 dotfiles. Start at [migration/README.md](migration/README.md).
 
 - [Inventory](migration/inventory.md)
@@ -29,7 +29,7 @@ dotfiles. Start at [migration/README.md](migration/README.md).
 - [FFXIV](migration/ffxiv.md)
 - [Home environment](migration/home.md): how the dotfiles are ported and the parity check.
 - [Secure Boot](migration/secure-boot.md): turning it on for the desktop with lanzaboote and the owner's keys.
-- [Disk encryption](migration/disk-encryption.md): how the disks of todds-desktop and todds-workstation were encrypted with TPM unlock, and what to do when the TPM stops unlocking it.
+- [Disk encryption](migration/disk-encryption.md): how the disks of todds-desktop and todds-workstation were encrypted with TPM unlock, how the install encrypts that of andys-desktop, and what to do when the TPM stops unlocking it.
 - [Install](migration/install.md): the desktops' disk layouts and install commands, run by the owner or, on his request, by an agent over SSH.
 - [Package mapping](migration/packages.md): every package on the old install and where it goes here.
 
