@@ -7,7 +7,6 @@
 
   mySystem = {
     boot.enable = true;
-    boot.loader = "limine";
     boot.splash.enable = true;
     # Installed with this off (Secure Boot needs the machine's own keys in /var/lib/sbctl, made after the first boot);
     # on since 2026-12-21, as on the desktop (docs/migration/secure-boot.md).

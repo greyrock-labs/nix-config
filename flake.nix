@@ -28,12 +28,6 @@
       flake = false;
     };
 
-    # Secure Boot with systemd-boot (nixos/modules/secure-boot.nix)
-    lanzaboote = {
-      url = "github:nix-community/lanzaboote/v1.2.0";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Pull deployment of main (nixos/modules/comin.nix); not in nixpkgs.
     comin = {
       url = "github:nlewo/comin/v0.15.0";
@@ -67,8 +61,8 @@
       system = "x86_64-linux";
 
       # Every machine gets the same base modules; a host directory only adds hardware and the list of features it
-      # enables. The kind decides the nixpkgs release and whether the desktop modules, which need home-manager,
-      # lanzaboote and gaze (all follow unstable), are there at all.
+      # enables. The kind decides the nixpkgs release and whether the desktop modules, which need home-manager and
+      # gaze (both follow unstable), are there at all.
       mkSystem =
         release: modules:
         release.lib.nixosSystem {
@@ -92,7 +86,6 @@
           [
             ./nixos/modules/desktop.nix
             home-manager.nixosModules.home-manager
-            inputs.lanzaboote.nixosModules.lanzaboote
             inputs.gaze.nixosModules.default
           ]
           ++ host hostname
@@ -170,7 +163,6 @@
           inherit (nixpkgs) lib;
           modules = [
             ./nixos/modules/secure-boot.nix
-            inputs.lanzaboote.nixosModules.lanzaboote
           ];
           specialArgs = { inherit inputs; };
         };

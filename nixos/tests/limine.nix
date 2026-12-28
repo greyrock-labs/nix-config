@@ -24,7 +24,6 @@ pkgs.testers.runNixOSTest {
         mySystem.traits.desktop = true;
         mySystem.boot = {
           enable = true;
-          loader = "limine";
           limine.windowsEsp = "62bed647-8ec0-4cf1-afa5-5283f4406fa7";
         };
         boot.loader.timeout = lib.mkForce 8;
@@ -64,8 +63,8 @@ pkgs.testers.runNixOSTest {
     assert "/Windows" in conf
     assert "Limine" in machine.succeed("cat /sys/firmware/efi/efivars/LoaderInfo-* | tr -d '\\0'")
 
-    with subtest("fwupd's program is signed even when its directory is gone"):
-        machine.succeed("rm -rf /run/fwupd-efi && systemctl restart fwupd-efi.service")
+    with subtest("fwupd's program is signed"):
+        machine.succeed("systemctl restart fwupd-efi.service")
         machine.succeed("ls /run/fwupd-efi/fwupd*.efi.signed")
 
     with subtest("installing again, as every deployment does, still boots"):

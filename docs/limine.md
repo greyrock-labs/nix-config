@@ -2,8 +2,7 @@
 
 The owner's decision (2026-12-27): the desktops boot through [Limine](https://github.com/limine-bootloader/limine) with the Catppuccin theme.
 The servers keep systemd-boot, the VPSs GRUB.
-Machines move one at a time with `mySystem.boot.loader = "limine"` in their host (`nixos/modules/limine.nix`); the others keep
-`systemd-boot` (the option's default) until then.
+`mySystem.boot.enable` gives a desktop Limine (`nixos/modules/limine.nix`) and a server systemd-boot (`nixos/modules/boot.nix`).
 
 - The menu lists the newest 10 generations of the system profile and, as a group of its own, those of comin's profile. The first entry is the
   system installed last. Generations are the only snapshots: the system disks are ext4.
@@ -14,18 +13,11 @@ Machines move one at a time with `mySystem.boot.loader = "limine"` in their host
   it verified both systemd-boot and the kernel image, so Limine signed with it gives the same value: the disk unlocked without enrolling again.
 - `nixos/tests/limine.nix` boots it in a VM and takes a picture of the menu, with Secure Boot on. It passed on 2026-12-27.
 
-## Moving a machine
+## When it does not start
 
-1. Set `boot.loader = "limine"` in the host and merge. The switch installs Limine beside the old boot loader and puts it first in the firmware's boot
-   order; it does not touch systemd-boot and its entries.
-2. Check on the machine: `efibootmgr` has `Limine` first in `BootOrder`, and with Secure Boot `sudo sbctl verify` shows `BOOTX64.EFI` in
-   `EFI/limine` signed.
-3. Reboot with someone at the screen or a remote console, and on an encrypted desktop with the recovery passphrase at hand.
-4. If it does not start and the old loader is still there, choose `Linux Boot Manager` in the firmware's boot menu: that is the old systemd-boot with the generations from before.
-5. After a boot through Limine, `bootctl status` names it as the current boot loader. Remove the old loader from the ESP and its firmware entry only
-   after that.
+A bad update: choose an older generation in Limine's menu.
 
-Without the old loader only the firmware's `Limine` entry starts the machine: there is no `EFI/BOOT/BOOTX64.EFI` for a firmware that lost its entries.
+Only the firmware's `Limine` entry starts the machine: there is no `EFI/BOOT/BOOTX64.EFI` for a firmware that lost its entries.
 Then boot a NixOS installer, find the NixOS ESP's disk and partition number (`lsblk -o NAME,SIZE,PARTTYPENAME,PARTN`; Windows has an ESP too) and add the
 entry again:
 `efibootmgr -c -d <disk> -p <partition> -L Limine -l '\efi\limine\BOOTX64.EFI'`.
@@ -43,4 +35,5 @@ entry again:
 - [x] todds-workstation (2026-12-27): the old systemd-boot, its images and its two firmware entries are gone, as on todds-desktop, with the same
   checks and results.
 - [ ] andys-desktop: configured, so the install puts Limine on it; not installed yet. Its Windows entry needs `windowsEsp`, read at the install.
-- [ ] Then: Limine as the default of `mySystem.boot.loader` on desktops, and lanzaboote out of the flake.
+- [x] Limine on every desktop without a setting in its host, and lanzaboote out of the flake (2026-12-27): all 11 systems evaluated to the same
+  store path before and after.

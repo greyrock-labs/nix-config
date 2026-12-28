@@ -1,15 +1,15 @@
 # Secure Boot
 
 Secure Boot is on where `mySystem.boot.secureBoot.enable` is (`nixos/modules/secure-boot.nix`): todds-desktop and todds-workstation, and andys-desktop
-once it is installed. What is signed, with the owner's keys in `/var/lib/sbctl`, depends on the boot loader (`mySystem.boot.loader`):
-
-- `systemd-boot`: lanzaboote installs systemd-boot and signs it and every generation's unified kernel image.
-- `limine` ([Limine](../limine.md)): only `EFI/limine/BOOTX64.EFI` is signed. It carries the checksum of `limine.conf`, which has the checksums of
-  the kernels and initrds, and refuses to boot when one does not match. `sbctl verify` therefore lists the kernels as not signed.
+once it is installed. Of [Limine](../limine.md) only `EFI/limine/BOOTX64.EFI` is signed, with the owner's keys in `/var/lib/sbctl`. It carries the
+checksum of `limine.conf`, which has the checksums of the kernels and initrds, and refuses to boot when one does not match. `sbctl verify`
+therefore lists the kernels as not signed.
 
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
 are enrolled beside them, so Windows and option ROMs (the desktop's graphics card, network boot) still start. Each machine
 has its own keys. A machine is installed with the option off and turned on afterwards with the steps below.
+
+Both desktops turned it on with lanzaboote and systemd-boot, which Limine replaced on 2026-12-27 with the same keys.
 
 Done on the desktop (2026-12-20): keys created, `sbctl verify` showed systemd-boot, `BOOTX64.EFI` and every
 generation's image signed (only the `kernel-*` file unsigned, as expected), `sbctl status` showed setup mode before
@@ -33,7 +33,7 @@ the firmware (step 5), the machine boots as before.
    sudo nix --extra-experimental-features 'nix-command flakes' run nixpkgs#sbctl -- create-keys
    ```
 
-2. Rebuild, then check that the boot loader is signed (with systemd-boot, everything except the `kernel-*` files):
+2. Rebuild, then check that `EFI/limine/BOOTX64.EFI` is signed:
 
    ```fish
    cd ~/src/greyrock-labs/nix-config; and git pull; and sudo nixos-rebuild switch --flake .#<host>

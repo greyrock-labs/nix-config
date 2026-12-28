@@ -7,8 +7,8 @@
 }:
 let
   # comin records a switch in its own profile, /nix/var/nix/profiles/system-profiles/comin (hard-coded in comin),
-  # while lanzaboote makes boot entries only from /nix/var/nix/profiles/system-*-link, so with Secure Boot a reboot
-  # went back to the last generation built by hand. After a deployment from main that switched the running system to
+  # and leaves the system profile at the last generation built by hand; a boot loader that reads only that one booted it after a
+  # reboot (lanzaboote, used until 2026-12-27). After a deployment from main that switched the running system to
   # what comin's profile points at, this sets the system profile to it too and installs the boot entries again, so the
   # deployed system is the default at the next boot. A testing-branch deployment (`test`, profile untouched), a failed
   # one, or one already in the system profile does nothing. comin passes no out path to the hook, hence the links.

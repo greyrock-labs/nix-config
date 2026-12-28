@@ -7,7 +7,6 @@
 
   mySystem = {
     boot.enable = true;
-    boot.loader = "limine";
     # Partition 1 of the Windows disk
     boot.limine.windowsEsp = "62bed647-8ec0-4cf1-afa5-5283f4406fa7";
     boot.splash.enable = true;

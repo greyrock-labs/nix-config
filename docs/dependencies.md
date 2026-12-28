@@ -8,7 +8,7 @@ the branch prefix `renovate-`, labels and the timezone.
 
 | Dependency | Where | How |
 | --- | --- | --- |
-| Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, lanzaboote, comin, gaze, catppuccin-limine) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
+| Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, comin, gaze, catppuccin-limine) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
 | Claude Code (flake input `claude-code`, [sadjow/claude-code-nix](https://github.com/sadjow/claude-code-nix)) | the commit in its `url` in `flake.nix`, and `flake.lock` | Nix manager, in its own pull request that automerges (below) |
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
@@ -23,7 +23,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | zot, the container registry, for the NAS (`pkgs/zot`) | `tag` and `sha256` in its `package.nix` | a regex manager of its own: datasource `github-release-attachments` (`project-zot/zot`) reads the release's `checksums.sha256.txt` and updates the hash with the tag, so nothing is filled in by hand |
 | Fluxer's server image (`ghcr.io/fluxerapp/fluxer`), run on fluxer in `virtualisation.oci-containers` | `image` in `nixos/modules/fluxer/default.nix` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest in `nixos/**/*.nix`; never automerges (`.renovate/autoMerge.json5`) |
 
-A flake input whose `url` names a tag (`comin`, `lanzaboote`, `gaze`) gets no updates: Renovate reads a version only for nixpkgs and a commit only when the `url` has one
+A flake input whose `url` names a tag (`comin`, `gaze`) gets no updates: Renovate reads a version only for nixpkgs and a commit only when the `url` has one
 (`lib/modules/manager/nix/extract.ts`), and lock file maintenance stays on the tag. Move those by hand. `catppuccin-limine` (Limine's colours) has no tag, so lock file maintenance moves it. A package that is only a flake input elsewhere and
 should follow its releases goes in `pkgs/`, as garage-ui does. A package that only fetches a file of a GitHub release can have its hash updated too, as zot's is: write `tag` as GitHub has it and
 `sha256` in hex under the `# renovate:` comment.
@@ -70,7 +70,7 @@ The commit is pushed with a token of its own: Forgejo starts no workflows for wh
 ## Two nixpkgs releases
 
 The desktops are built from `nixpkgs` (`nixos-unstable`), the servers from `nixpkgs-stable` (a release branch, `nixos-YY.MM`): `mkDesktop` and
-`mkServer` in `flake.nix`. home-manager, lanzaboote and gaze follow unstable, so the modules that need them (`nixos/modules/desktop.nix`) are imported on
+`mkServer` in `flake.nix`. home-manager and gaze follow unstable, so the modules that need them (`nixos/modules/desktop.nix`) are imported on
 desktops only. A module both kinds import has to evaluate on both releases, which the `Flake check` proves. Each package in the flake's `packages` is built
 from the release of the machines that use it.
 
@@ -88,7 +88,7 @@ minutes. It builds what `flake.lock` on `main` pins, mostly downloading it from 
 reboots: a new kernel or initrd takes effect at the next reboot, and `comin status` shows `Need to reboot: yes` until
 then. After a switch from `main`, comin's post-deployment hook also sets `/nix/var/nix/profiles/system` to the
 deployed system and runs its `switch-to-configuration boot`, because comin keeps its own profile
-(`system-profiles/comin`) and lanzaboote makes boot entries only from the system profile: without the hook a reboot
+(`system-profiles/comin`) and leaves the system profile behind: with lanzaboote, which read only that one, a reboot without the hook
 started the last generation built by hand (seen 2026-12-21: comin had deployed kernel 7.3.9, the reboot came up on
 6.18.68). The boot menu keeps the newest 10 generations. On a machine with a graphical session comin's desktop notifications
 (building, deployed, reboot needed) stay in Plasma's notification history, the bell in the system tray, until the next

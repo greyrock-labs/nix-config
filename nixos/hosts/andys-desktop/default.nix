@@ -11,7 +11,6 @@
     user.name = "andy";
 
     boot.enable = true;
-    boot.loader = "limine";
     # Windows is on another disk: `boot.limine.windowsEsp`, once its partition UUID is read at the install.
     boot.splash.enable = true;
     # Off until the machine has its own keys in /var/lib/sbctl, made after the first boot (docs/migration/secure-boot.md).
