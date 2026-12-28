@@ -23,14 +23,14 @@ Gathered from the running workstation (CachyOS) on 2026-12-20 over SSH; its host
 | GPU | Intel Iris Xe only (no NVIDIA) | `mySystem.hardware.intel`: VA-API (`intel-media-driver`), `vpl-gpu-rt`, 32-bit Mesa |
 | Network | Intel I225-V wired, AX211 WiFi and Bluetooth | NetworkManager; the WiFi profile lives in `/etc` on CachyOS, not in the home archive, so it is joined again after install |
 | Disk | one 1 TB WD_BLACK SN770, btrfs, 4 GB vfat `/boot` | wiped and reinstalled (`disko.nix`) |
-| Fingerprint reader | Digital Persona U.are.U 4500 | trait `fingerprint`; prints are enrolled per user and are not tracked anywhere |
+| Webcam | Lenovo Performance Camera (`17ef:4839`), a colour and an infrared sensor on separate USB interfaces; replaced the Digital Persona U.are.U 4500 fingerprint reader on 2026-12-28 | trait `faceUnlock`; faces are enrolled per user and are not tracked anywhere |
 | Boot | Limine, Secure Boot enabled with user keys | Limine again, Secure Boot on with the owner's keys ([Limine](../limine.md)) |
 | Keyboard | Wooting 80HE | no udev rules on CachyOS either, so none here (`hardware.wooting.enable` adds them if the web configurator is wanted) |
 
 Only on the workstation, besides the hardware packages above: `pam-u2f` in the `sudo` PAM stack (not carried over, the
 owner's decision 2026-12-20) and Firefox in the autostart list. Every application installed there is already declared
 for the desktop. Home folder: 41G, of which about 13G is backed up (the rest is Nextcloud, caches and toolchains).
-The dotfiles give it only the `fingerprint` trait of the per-host ones.
+The dotfiles gave it only the `fingerprint` trait of the per-host ones; face unlock has replaced that.
 
 ## Boot and kernel
 
@@ -80,7 +80,7 @@ for most of the system, not only for files in the home directory:
 | What | How it is done today | NixOS direction |
 | --- | --- | --- |
 | sudo approved by the SSH agent | `pam_ssh_agent_auth`, a root-owned `authorized_keys`, `SSH_AUTH_SOCK` kept by sudoers | `security.pam.sshAgentAuth`, sudo `env_keep` |
-| Fingerprint for sudo and polkit | `pam_fprintd` first in `sudo`, a full `polkit-1` PAM file | `services.fprintd`, `security.pam.services.<name>.fprintAuth`; sudo skips it over SSH |
+| Fingerprint for sudo and polkit | `pam_fprintd` first in `sudo`, a full `polkit-1` PAM file | not carried on: face unlock replaced it on every machine |
 | NTP servers from DHCP | NetworkManager dispatcher writes a runtime drop-in for timesyncd | `networking.networkmanager.dispatcherScripts` |
 | Fan control | `it87` module (`ignore_resource_conflict=1`, loaded at boot), CoolerControl daemon with `config.toml` and `config-ui.json` in `/etc/coolercontrol` | `boot.extraModulePackages`, `programs.coolercontrol`, the two files |
 | RGB lighting | `i2c-dev` module, user service `openrgb.service`, system unit that restarts it 3 s after resume | `services.hardware.openrgb`, the unit below |
@@ -117,8 +117,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | workstation (runs the 1Password app) | yes | yes | 1Password config and agent |
 | gaming | yes | no | game stack |
 | ffxiv | yes | no | FFXIV launcher, helper scripts and window rules; needs gaming (its own trait since 2026-12-23) |
-| fingerprint | no, face unlock replaced it | yes | `fprintd`, PAM changes |
-| faceUnlock | yes | no, it has no camera | face unlock with gaze for the lock screen, the login screen and polkit; a face login also opens KDE Wallet (`nixos/modules/face-unlock.nix`, [enrolling](install.md#4-after-the-first-boot)) |
+| faceUnlock | yes | yes | face unlock with gaze for the lock screen, the login screen and polkit; a face login also opens KDE Wallet (`nixos/modules/face-unlock.nix`, [enrolling](install.md#4-after-the-first-boot)) |
 | coolercontrol | yes | no | `it87`, CoolerControl, `/etc/coolercontrol` |
 | openrgb | yes | no | OpenRGB, user service, resume unit |
 | comin | yes | yes | comin pulls `main` and switches to it, never reboots (`nixos/modules/comin.nix`, [dependencies](../dependencies.md#how-changes-reach-a-machine)) |

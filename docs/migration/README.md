@@ -162,7 +162,7 @@ A box is ticked only when it was verified; the line says how.
     of todds-desktop's, whose headers and graphics card ids do not match his: it runs `fan6` on the pump's curve and the other headers on
     fan curves, so do the pump's header first and check every fan's speed.
 - [x] Workstation host added (`nixos/hosts/todds-workstation`, [inventory](inventory.md#the-workstation)): Intel NUC,
-  no NVIDIA (`mySystem.hardware.intel`: VA-API driver), traits `fingerprint`, `onePassword`,
+  no NVIDIA (`mySystem.hardware.intel`: VA-API driver), traits `fingerprint` (since replaced by `faceUnlock`), `onePassword`,
   `autoUpgrade` (since replaced by `comin`, [servers](../servers/README.md) step 1), `homeBackup`, `sshServer`, `wakeOnLan`,
   `firefoxAutostart`; Secure Boot off until after install.
   Its home folder and the dotfiles were compared with what the flake covers (2026-12-20, over SSH): every installed

@@ -23,6 +23,7 @@ decide otherwise, which is then changed here.
 | 2026-12-27 | andys-desktop: face unlock instead of the fingerprint, Secure Boot, an encrypted disk, and the fan settings from FanControl on its Windows partition | Owner |
 | 2026-12-27 | Limine with the Catppuccin theme as the boot loader of the desktops only, moved one at a time ([Limine](../limine.md)) | Owner |
 | 2026-12-27 | The desktops suspend after an hour without input at the login screen too (`login-screen-suspend` in `nixos/modules/plasma.nix`) | Owner: the workstation stayed awake after a reboot. KDE's power management runs only once somebody has logged in |
+| 2026-12-28 | todds-workstation: face unlock with a Lenovo Performance Camera instead of the fingerprint reader. No machine has a reader any more, so the `fingerprint` trait and its PAM rules are gone | Owner |
 
 ## Chosen by an agent, in use
 
@@ -50,10 +51,10 @@ decide otherwise, which is then changed here.
   system's `/etc/security/authorized_keys` on 2026-12-20 and they are the same key). It is copied once into the root-owned
   `/etc/ssh/agent-auth-keys` after the first boot ([install](install.md#4-after-the-first-boot)). It is not synced
   into a file the user owns, because that would let any process of the user approve sudo. Until the file exists,
-  sudo takes the fingerprint (trait `fingerprint`) or the password. Not in use since 2026-12-23: the owner chose passwordless sudo for
+  sudo takes the password. Not in use since 2026-12-23: the owner chose passwordless sudo for
   `todd` on every desktop (`security.sudo.wheelNeedsPassword = false` for the `desktop` trait in
-  `nixos/modules/security.nix`), so sudo never asks and any process of the user can become root. The agent and
-  fingerprint rules stay configured and apply again if that line is removed; polkit prompts still ask.
+  `nixos/modules/security.nix`), so sudo never asks and any process of the user can become root. The agent
+  rule stays configured and applies again if that line is removed; polkit prompts still ask.
 - **Kernel.** Decided: desktops boot the newest mainline kernel (`mySystem.boot.latestKernel`, `nixos/modules/boot.nix`),
   servers the NixOS default LTS one. A CachyOS-style kernel from a community flake was not chosen.
 - **`stateVersion`.** `26.11` in the desktop host and in the home configuration (2026-12-20: the latest stable

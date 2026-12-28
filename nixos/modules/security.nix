@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
@@ -32,12 +31,12 @@ in
 
   config = lib.mkMerge [
     # Passwordless sudo on the desktops for wheel: the primary user and the administrator (servers: server.nix). sudo
-    # then skips PAM authentication, so the agent and fingerprint rules for sudo below only matter with this off.
+    # then skips PAM authentication, so the agent rule for sudo below only matters with this off.
     (lib.mkIf cfg.traits.desktop {
       security.sudo.wheelNeedsPassword = false;
     })
 
-    # sudo approved by the SSH agent; the fingerprint and the password still work when the agent cannot sign. The
+    # sudo approved by the SSH agent; the password still works when the agent cannot sign. The
     # key file must stay root-owned: a file the user could write would let any process of the user add a key and
     # approve sudo.
     (lib.mkIf (cfg.security.sshAgentAuth.enable || keys != [ ]) {
@@ -49,34 +48,6 @@ in
     })
     (lib.mkIf (keys != [ ]) {
       environment.etc."ssh/agent-auth-keys".text = lib.concatStringsSep "\n" keys + "\n";
-    })
-
-    # A fingerprint is accepted first for sudo and for polkit prompts (such as the 1Password unlock); the KDE
-    # lock screen already has fingerprint support. fprintd turns it on for every PAM service by default, so `login`
-    # (which the Plasma login screen and the console use) opts out: a fingerprint match there ends authentication
-    # before pam_kwallet5 sees the password, and KDE Wallet stays locked for the session.
-    #
-    # Over SSH nobody is at the reader, so sudo skips the fingerprint when it runs in a remote logind session: the
-    # check exits 0 for such a session and `success=1` jumps over pam_fprintd, leaving the agent and the password.
-    # Local terminals run under the user manager, not in a session scope, and keep the fingerprint.
-    (lib.mkIf cfg.traits.fingerprint {
-      services.fprintd.enable = true;
-      security.pam.services.sudo.fprintAuth = true;
-      security.pam.services.sudo.rules.auth.fprintd-skip-remote = {
-        order = config.security.pam.services.sudo.rules.auth.fprintd.order - 10;
-        control = "[success=1 default=ignore]";
-        modulePath = "${config.security.pam.package}/lib/security/pam_exec.so";
-        args = [
-          "quiet"
-          "${pkgs.writeShellScript "pam-session-is-remote" ''
-            # pam_exec runs this as a child of sudo; find sudo's logind session from its cgroup.
-            [[ $(< /proc/$PPID/cgroup) =~ /session-([^/]+)\.scope ]] || exit 1
-            [[ $(${config.systemd.package}/bin/loginctl show-session "''${BASH_REMATCH[1]}" -p Remote --value) == yes ]]
-          ''}"
-        ];
-      };
-      security.pam.services.polkit-1.fprintAuth = true;
-      security.pam.services.login.fprintAuth = false;
     })
   ];
 }
