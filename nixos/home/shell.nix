@@ -12,7 +12,7 @@ in
 {
   config = {
     # The tools the shell and terminal files below call. Everything else the dotfiles used to start from mise
-    # (kubectl-switch, fjo, rcp and the other `github:` and `npm:` tools) stays with mise; see docs/migration/home.md.
+    # (kubectl-switch, rcp and the other `github:` and `npm:` tools) stays with mise; see docs/migration/home.md.
     home.packages = with pkgs; [
       atuin
       bat

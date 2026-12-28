@@ -73,14 +73,11 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above. Every machine shares one tank
   path (the owner's decision, 2026-12-20; the per-machine path of the desktop was deleted). The script reads the
   AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
-- `local/bin/claude-tank-setup` and `claude/ssh-identity-guard.sh`: two accounts since 2026-12-28, for the move to GitHub
-  (home-ops `docs/github-migration/plan.md`). `tgit` acts as `tank` on Forgejo, and as `greyrock-agent-smith` in any
-  checkout that has a remote on GitHub, where commits are unsigned and every `greyrock-labs` remote goes over HTTPS with the
-  token, also when its URL is an ssh one. `tgh` is `gh` as `greyrock-agent-smith`. The guard blocks plain `gh`, reads
-  included, because it has the owner's login. Verified: `tgh api user` answers `greyrock-agent-smith`; a dry-run push
-  to GitHub was refused by name for that account, which has no write access until a repository moves; the pull request
-  that added this was pushed as `tank`; `scripts/test-identity-guard.sh` passes (29 commands). Run that script after
-  every change to the guard.
+- `local/bin/claude-tank-setup` and `claude/ssh-identity-guard.sh`: GitHub only since 2026-12-28, when Forgejo was removed.
+  `tgit` is git as `greyrock-agent-smith`: commits are unsigned, and every `greyrock-labs` remote goes over HTTPS with the
+  token, also when its URL is an ssh one. `tgh` is `gh` as the same account. The `tank` key only logs in to the hosts. The guard
+  blocks plain `gh`, reads included, because it has the owner's login. Run `scripts/test-identity-guard.sh` after every change
+  to the guard.
 - `claude/ssh-identity-guard.sh`: one exception the dotfiles' copy lacked, the owner's decision (2026-12-21). An
   ssh, scp or sftp whose every target is network gear (the switches `*-c08zp`, `*-c08pf`, `*-crs309` and the router
   `office-gw`, with no jump host or proxy) may use the owner's login, because Claude has no key on them. Any other
@@ -140,7 +137,7 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   `programs.zoxide` (the zoxide.fish plugin wrapped `zoxide init`). `catppuccin/fish` only installed theme
   files; the chosen colours live in `fish_variables`, which the home archive restores.
 - The tools listed in `home.packages` come from nixpkgs. The mise-managed tools without a nixpkgs package
-  (`kubectl-switch`, `fjo`, `rcp` and others) keep coming from mise once its config is ported. They are
+  (`kubectl-switch`, `rcp` and others) keep coming from mise once its config is ported. They are
   prebuilt for generic Linux and start through `nix-ld`, which every desktop enables (`nixos/modules/packages.nix`).
 
 ## VS Code extensions

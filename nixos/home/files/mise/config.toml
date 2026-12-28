@@ -30,7 +30,6 @@ uv = "latest"
 wrangler = "latest"
 
 "aqua:brumhard/krewfile" = "latest"
-"github:perfectra1n/fjo" = "latest"
 "github:re-verse/rcp" = "latest"
 "npm:cf" = "latest"
 
@@ -50,4 +49,3 @@ rtk = "latest"
 "github:terror/just-lsp" = "latest"
 "github:mirceanton/kubectl-switch" = "latest"
 "github:mitsuhiko/minijinja" = "latest"
-"go:gitea.dev/tea" = "latest"

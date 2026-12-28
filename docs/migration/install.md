@@ -138,7 +138,7 @@ machine boots the installer from the network again. Then `reboot`.
    ```
 
    `home-secrets-sync` writes the git, ssh, sops and mise files from OpenBao, `mise install` installs
-   the tools that stay with mise (`fjo` and others, using the GitHub token the sync wrote). After that, compare the six synced
+   the tools that stay with mise (`rcp` and others, using the GitHub token the sync wrote). After that, compare the six synced
    files with the old system's ([home](home.md)), as the status list says.
 3. On a machine with the `faceUnlock` trait, enrol a face: `gaze add-face default`, then `gaze test`; `gaze doctor` checks the
    camera, the TPM and the PAM wiring. `gaze keyring --kwallet` stores the wallet's password, encrypted with the TPM, so a face at the
