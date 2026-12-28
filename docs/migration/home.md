@@ -40,6 +40,16 @@ them are written by one command, `home-secrets-sync`, which the owner runs after
 | `kv/admin/sops-age-keys` | `age_keys.txt` | `~/.config/sops/age/keys.txt` |
 | `kv/workstation/github-mise` | `password` | `~/.config/mise/secrets.env.toml` |
 
+`claude-tank-setup` reads Claude Code's own credentials with its AppRole login, not the owner's. Its GitHub one:
+
+| | |
+| --- | --- |
+| Name at the issuer | `claude-code-local`, a fine-grained token of the GitHub account `greyrock-agent-smith` |
+| Issuer | GitHub: that account's fine-grained tokens, or `greyrock-labs` → Settings → Personal access tokens |
+| Stored at | `kv/workstation/github-agent-smith#token` |
+| Used by | Claude Code's local sessions on the owner's machines (`tgit` and `tgh`) |
+| Expires | 2027-12-28. The owner regenerates it and stores it at the same path; the next session picks it up |
+
 `kv/workstation/dotfiles-private` is new and the same on every machine. Secret files are
 written with mode 600, replaced atomically. The script is checked with ShellCheck at build time.
 
@@ -63,6 +73,14 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above. Every machine shares one tank
   path (the owner's decision, 2026-12-20; the per-machine path of the desktop was deleted). The script reads the
   AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
+- `local/bin/claude-tank-setup` and `claude/ssh-identity-guard.sh`: two accounts since 2026-12-28, for the move to GitHub
+  (home-ops `docs/github-migration/plan.md`). `tgit` acts as `tank` on Forgejo, and as `greyrock-agent-smith` in any
+  checkout that has a remote on GitHub, where commits are unsigned and every `greyrock-labs` remote goes over HTTPS with the
+  token, also when its URL is an ssh one. `tgh` is `gh` as `greyrock-agent-smith`. The guard blocks plain `gh`, reads
+  included, because it has the owner's login. Verified: `tgh api user` answers `greyrock-agent-smith`; a dry-run push
+  to GitHub was refused by name for that account, which has no write access until a repository moves; the pull request
+  that added this was pushed as `tank`; `scripts/test-identity-guard.sh` passes (29 commands). Run that script after
+  every change to the guard.
 - `claude/ssh-identity-guard.sh`: one exception the dotfiles' copy lacked, the owner's decision (2026-12-21). An
   ssh, scp or sftp whose every target is network gear (the switches `*-c08zp`, `*-c08pf`, `*-crs309` and the router
   `office-gw`, with no jump host or proxy) may use the owner's login, because Claude has no key on them. Any other

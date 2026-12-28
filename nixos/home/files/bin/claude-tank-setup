@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------------------------------------------------
-# Rebuild Claude Code's own identity on this machine: the `tank` Forgejo account's SSH key, commit-signing key and
-# the `tgit` wrapper, in $XDG_RUNTIME_DIR/bao-claude-code (tmpfs, so gone after every reboot). Idempotent; a Claude Code
-# SessionStart hook runs it. The identity hook (~/.claude/hooks/ssh-identity-guard.sh) blocks plain git and ssh until
-# this has run.
+# Rebuild Claude Code's own identities on this machine, in $XDG_RUNTIME_DIR/bao-claude-code (tmpfs, so gone after every
+# reboot): the `tank` Forgejo account's SSH key and commit-signing key, the `greyrock-agent-smith` GitHub account's
+# token, and the wrappers `tgit` (git, as the account of the forge the checkout belongs to) and `tgh` (gh, as
+# greyrock-agent-smith). Idempotent; a Claude Code SessionStart hook runs it. The identity hook
+# (~/.claude/hooks/ssh-identity-guard.sh) blocks plain git, gh and ssh until this has run.
 #
 # Credentials: the AppRole role_id and secret_id of this machine are in the keyring (Secret Service, `secret-tool`,
 # service=openbao, account=claude-code-role-id / claude-code-secret-id), minted by the owner. The tank keys and token
 # come from the OpenBao path below, one path shared by all of the owner's machines (the owner's decision). Values are
-# never printed.
+# never printed. The GitHub token is read from OpenBao on every run, so a renewed one is picked up by the next session.
 # ---------------------------------------------------------------------------------------------------------------------
 set -Eeuo pipefail
 umask 077
 
 declare -r BAO_ADDRESS=https://bao.greyrock.io
 declare -r FORGEJO_HOST=git.greyrock.io
+declare -r GITHUB_USER=greyrock-agent-smith
+declare -r GITHUB_EMAIL=374776082+greyrock-agent-smith@users.noreply.github.com
+declare -r GITHUB_ORG=greyrock-labs
+declare -r GITHUB_KV_PATH=kv/workstation/github-agent-smith
 # The OpenBao path of the tank credentials (one path for every machine) is written by home-secrets-sync, so it is not
 # recorded in this repository.
 declare -r KV_PATH_FILE="${XDG_CONFIG_HOME:-${HOME}/.config}/home-private/tank-kv-path"
@@ -58,15 +63,65 @@ if ! fjo auth token --host "${FORGEJO_HOST}" --login tank &>/dev/null; then
   field token | fjo auth login --with-token --host "${FORGEJO_HOST}"
 fi
 
-# 4. git as tank: identity, signing key, tank's SSH key for ssh remotes, the fjo token for HTTPS
+# 4. The GitHub token. Without it everything for Forgejo and the hosts still works, so a failure is only reported here.
+github_ready=1
+if BAO_TOKEN="$(<"${dir}/token")" bao kv get -address="${BAO_ADDRESS}" -field=token "${GITHUB_KV_PATH}" \
+  >"${dir}/github_token.new" && [[ -s ${dir}/github_token.new ]]; then
+  mv "${dir}/github_token.new" "${dir}/github_token"
+else
+  rm -f "${dir}/github_token.new"
+  [[ -s ${dir}/github_token ]] || github_ready=0
+fi
+
+# 5. tgit: git as tank, or as greyrock-agent-smith in a checkout with a GitHub remote
 fjo_bin=$(command -v fjo)
+git_bin=$(command -v git)
+cat >"${dir}/github.gitconfig" <<EOF
+# Included by tgit when a remote of the checkout is on GitHub. Commits are not signed: GitHub signs the squash merge.
+[user]
+	name = ${GITHUB_USER}
+	email = ${GITHUB_EMAIL}
+[commit]
+	gpgsign = false
+[tag]
+	gpgsign = false
+	forceSignAnnotated = false
+EOF
+cat >"${dir}/github-credential" <<EOF
+#!/bin/sh
+# git credential helper for github.com, used by tgit only
+[ "\$1" = get ] || exit 0
+echo "username=${GITHUB_USER}"
+echo "password=\$(cat ${dir}/github_token)"
+EOF
 cat >"${dir}/tgit" <<EOF
 #!/bin/sh
-# git as tank, for Claude Code only: commits signed with tank's signing key, HTTPS with tank's fjo token,
-# and any ssh remote goes over tank's own key with the owner's agent and multiplexed connections bypassed.
+# git for Claude Code only. Forgejo: as tank, commits signed with tank's signing key, HTTPS with tank's fjo token, and
+# any ssh remote over tank's own key with the owner's agent and multiplexed connections bypassed. GitHub: as
+# ${GITHUB_USER}, always over HTTPS with its token (the url.* settings undo the owner's push-over-ssh rewrite).
 D=${dir}
-exec git -c user.name=tank -c user.email=tank@noreply.git.greyrock.io -c gpg.format=ssh -c user.signingkey=\$D/tank_signing -c gpg.ssh.program=ssh-keygen -c commit.gpgsign=true -c tag.gpgsign=true -c gpg.ssh.allowedSignersFile=\$D/allowed_signers -c "core.sshCommand=ssh -F /dev/null -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes -i \$D/tank_key" -c credential.helper= -c "credential.https://${FORGEJO_HOST}.helper=!FJO_USER=tank ${fjo_bin} auth git-credential" "\$@"
+G=https://github.com/${GITHUB_ORG}/
+exec ${git_bin} -c user.name=tank -c user.email=tank@noreply.git.greyrock.io -c gpg.format=ssh -c user.signingkey=\$D/tank_signing -c gpg.ssh.program=ssh-keygen -c commit.gpgsign=true -c tag.gpgsign=true -c gpg.ssh.allowedSignersFile=\$D/allowed_signers -c "core.sshCommand=ssh -F /dev/null -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes -i \$D/tank_key" -c credential.helper= -c "credential.https://${FORGEJO_HOST}.helper=!FJO_USER=tank ${fjo_bin} auth git-credential" -c "credential.https://github.com.helper=\$D/github-credential" -c "url.\$G.pushInsteadOf=\$G" -c "url.\$G.insteadOf=git@github.com:${GITHUB_ORG}/" -c "url.\$G.insteadOf=ssh://git@github.com/${GITHUB_ORG}/" -c "includeIf.hasconfig:remote.*.url:https://github.com/**.path=\$D/github.gitconfig" -c "includeIf.hasconfig:remote.*.url:ssh://git@github.com/**.path=\$D/github.gitconfig" -c "includeIf.hasconfig:remote.*.url:git@github.com:*/**.path=\$D/github.gitconfig" "\$@"
 EOF
-chmod 700 "${dir}/tgit"
+chmod 700 "${dir}/tgit" "${dir}/github-credential"
+
+# 6. tgh: gh as greyrock-agent-smith, with its own config directory (the owner's gh login is never read) and tgit as
+#    the git it calls
+install -d -m 700 "${dir}/gh-config" "${dir}/gh-bin"
+ln -sfn "${dir}/tgit" "${dir}/gh-bin/git"
+cat >"${dir}/tgh" <<EOF
+#!/bin/sh
+# gh as ${GITHUB_USER}, for Claude Code only
+D=${dir}
+[ -s "\$D/github_token" ] || { echo "tgh: no GitHub token; run claude-tank-setup" >&2; exit 1; }
+unset GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+GH_TOKEN=\$(cat "\$D/github_token") GH_CONFIG_DIR=\$D/gh-config GH_PROMPT_DISABLED=1 PATH=\$D/gh-bin:\$PATH exec gh "\$@"
+EOF
+chmod 700 "${dir}/tgh"
 
 echo "claude-tank-setup: tank identity ready in ${dir}"
+if ((github_ready)); then
+  echo "claude-tank-setup: ${GITHUB_USER} identity ready in ${dir}"
+else
+  echo "claude-tank-setup: no GitHub token from ${GITHUB_KV_PATH}; tgh and GitHub remotes will not work" >&2
+fi
