@@ -23,10 +23,10 @@ check() { # check <deny|allow> <command>
 B='/run/user/1000/bao-claude-code'
 FLAGS='-o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes'
 
-# git: writes and remotes only through tgit, whichever forge the remote is on
+# git: writes and remotes only through tgit, whichever host the remote is on
 check deny 'git push origin main'
 check deny 'git push https://github.com/greyrock-labs/home-ops.git main'
-check deny 'git push https://git.greyrock.io/greyrock-labs/home-ops.git main'
+check deny 'git push https://git.example.org/greyrock-labs/home-ops.git main'
 check deny 'git -C /tmp/x commit -m test'
 check deny 'cd /tmp && FOO=1 git fetch'
 check deny 'bash -c "git pull"'
