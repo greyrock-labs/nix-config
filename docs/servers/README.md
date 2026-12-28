@@ -135,8 +135,8 @@ Fedora greenboot health check are host configuration, written as modules.
   `main` moves past the testing branch (merge the change, then delete the branch). Order for risky changes:
   tailscale-exit-01, then one host of each pair (dns-02, resolver-02), then the rest.
 - Waves: `mySystem.comin.deployDelay` (`nixos/modules/comin.nix`; comin's `deployConfirmer`, mode `auto`) makes a host build a
-  new commit at once but switch to it later. tailscale-exit-01, dns-02, resolver-02 and the desktops have none; dns-01,
-  resolver-01, public-edge and fluxer wait 30 minutes, so a merge never restarts both hosts of a pair together. The NAS gets a
+  new commit at once but switch to it later. tailscale-exit-01, dns-02, resolver-02, public-edge, fluxer and the desktops
+  have none; dns-01 and resolver-01 wait 30 minutes, so a merge never restarts both hosts of a pair together. The NAS gets a
   longer wait than dns-01, whose unlocker its OpenBao needs to unseal. The wait is time to notice, not a gate: a failed first host does not
   stop the others. To stop them, merge a revert (a new commit starts the wait again) or run `sudo systemctl stop comin` on the host.
   `comin confirmation show` prints what is waiting and `comin confirmation accept` deploys it now. The testing branch waits too.
