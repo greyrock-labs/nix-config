@@ -22,6 +22,7 @@ decide otherwise, which is then changed here.
 | 2026-12-26 | No fingerprint reader on todds-desktop: the `fingerprint` trait is off there and the enrolled print deleted | Owner: face unlock replaces the reader, which gets unplugged |
 | 2026-12-27 | andys-desktop: face unlock instead of the fingerprint, Secure Boot, an encrypted disk, and the fan settings from FanControl on its Windows partition | Owner |
 | 2026-12-27 | Limine with the Catppuccin theme as the boot loader of the desktops only, moved one at a time ([Limine](../limine.md)) | Owner |
+| 2026-12-27 | The desktops suspend after an hour without input at the login screen too (`login-screen-suspend` in `nixos/modules/plasma.nix`) | Owner: the workstation stayed awake after a reboot. KDE's power management runs only once somebody has logged in |
 
 ## Chosen by an agent, in use
 
