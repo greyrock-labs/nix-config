@@ -11,7 +11,7 @@ Last updated: 2026-12-24.
 - The seven hosts that home-ops runs with Ansible and doco-cd become NixOS machines built from this
   flake. Their services run as NixOS modules from nixpkgs, not containers, except where nixpkgs has no
   package (Fluxer).
-- Every machine, the two desktops included, deploys the same way: comin pulls `main` from Forgejo and
+- Every machine, the two desktops included, deploys the same way: comin pulls `main` from GitHub and
   switches to it. `system.autoUpgrade` goes away.
 - The NAS, which ran TrueNAS SCALE, moved too, as a separate item with its own page: [nas](nas.md).
 - Out of scope: the cluster nodes (they stay Talos).
@@ -166,8 +166,8 @@ Fedora greenboot health check are host configuration, written as modules.
   tunnel installs no routes, `Table = off`, so it needs the route too, `src 10.254.45.2`) and map the name:
   `networking.hosts."10.1.25.42" = [ "git.greyrock.io" "niks3.greyrock.io" ]`, since the records are only in the
   internal zone and the VPSs resolve with Quad9. The rule opens all of envoy-internal on 443 to the VPSs, not only
-  niks3: Envoy routes by name. comin on a VPS needs the tunnel too: Forgejo is served on envoy-internal only
-  (since 2026-12-24), so a VPS whose tunnel is down keeps running but gets no new commits.
+  niks3: Envoy routes by name. comin polls GitHub since 2026-12-28, so a VPS whose tunnel is down still
+  gets new commits, and builds what only niks3 has. `git.greyrock.io` in that list served comin's polls of Forgejo before.
   Evaluating the flake on a small VPS also needs memory: measure it on the first VPS.
 - comin has no mode that skips local evaluation yet (upstream pull request
   [#207](https://github.com/nlewo/comin/pull/207), unmerged when read).

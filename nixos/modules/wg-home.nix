@@ -61,7 +61,7 @@ in
       # The NAS OpenBao (bao.greyrock.io): the OpenBao agent logs in with the host's AppRole, which is bound to the
       # tunnel address (docs/servers/README.md, "Secrets").
       "${addresses.nasServices}/32"
-      # envoy-internal, which serves the binary cache niks3.greyrock.io and Forgejo, git.greyrock.io, which comin polls
+      # envoy-internal, which serves the binary cache niks3.greyrock.io and Forgejo, git.greyrock.io
       # (docs/servers/README.md, "Builds and the binary cache"; office-gw rule `… to niks3 on envoy-internal`).
       "${addresses.envoyInternal}/32"
     ];

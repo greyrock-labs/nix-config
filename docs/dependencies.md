@@ -99,7 +99,7 @@ without comparing the versions of what holds state (Technitium, Kea, OpenBao, Ca
 ## How changes reach a machine
 
 A host with the `comin` trait (`nixos/modules/comin.nix`) runs [comin](https://github.com/nlewo/comin), which polls
-`main` of `https://git.greyrock.io/greyrock-labs/nix-config.git` every minute and switches to the host's configuration
+`main` of `https://github.com/greyrock-labs/nix-config.git` every minute and switches to the host's configuration
 (`nixosConfigurations.<hostname>`) when it moves, so a merged pull request, including a Renovate one, is applied within
 minutes. It builds what `flake.lock` on `main` pins, mostly downloading it from the cache that CI fills, and never
 reboots: a new kernel or initrd takes effect at the next reboot, and `comin status` shows `Need to reboot: yes` until

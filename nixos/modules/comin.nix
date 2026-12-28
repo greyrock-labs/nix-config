@@ -63,7 +63,7 @@ in
 
   # The comin NixOS module itself comes from the comin flake input (flake.nix, mkSystem).
   config = lib.mkIf config.mySystem.traits.comin {
-    # Pulls main of the repository on Forgejo (public, so no token) every minute and switches to it: a merged pull
+    # Pulls main of the repository on GitHub (public, so no token) every minute and switches to it: a merged pull
     # request reaches the machine at its next poll, mostly as downloads, because CI builds the configuration and
     # pushes it to the cache (nixos/global.nix). It builds what flake.lock on main pins and never updates inputs
     # itself; those arrive through Renovate's pull requests. comin also polls `testing-<hostname>` (its default
@@ -77,7 +77,7 @@ in
       remotes = [
         {
           name = "origin";
-          url = "https://git.greyrock.io/greyrock-labs/nix-config.git";
+          url = "https://github.com/greyrock-labs/nix-config.git";
           branches.main.name = "main";
         }
       ];
