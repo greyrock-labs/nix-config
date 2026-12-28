@@ -65,5 +65,5 @@ decide otherwise, which is then changed here.
   snapshot on the same disk does not survive its failure, so `/home` is protected by a scheduled backup to the NAS
   per machine instead (issue 32, [backup](../backup.md)). On the desktops it is
   inside LUKS2 with TPM unlock, the owner's choice on 2026-12-26, for andys-desktop on 2026-12-27 ([disk encryption](disk-encryption.md)); the servers are not encrypted.
-- **Where the repository's CI runs.** Settled: on the Forgejo runners of the home cluster, the docs check on `ubuntu-latest`, the
-  `Flake check` on the `nix` label ([cache](../cache.md)).
+- **Where the repository's CI runs.** Settled: the `Flake check` on a runner in the home cluster, `nix-config-runner`, everything else on GitHub's
+  hosted runners ([cache](../cache.md)).

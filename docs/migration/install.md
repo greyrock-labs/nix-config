@@ -65,7 +65,7 @@ network and the cache, then clone with the `git` from nixpkgs:
 ```sh
 curl -s https://niks3.greyrock.io/nix-cache-info
 nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#git --command \
-  git clone https://git.greyrock.io/greyrock-labs/nix-config
+  git clone https://github.com/greyrock-labs/nix-config
 cd nix-config
 ```
 

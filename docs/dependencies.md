@@ -14,7 +14,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | Its recipe (flake input `nixpkgs-master`, temporary: [below](#discord-phoenix)) | `flake.lock` | lock file maintenance |
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
-| Actions used by CI | `.forgejo/workflows/` | the actions manager |
+| Actions used by CI | `.github/workflows/` | the actions manager |
 | The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (GitHub tags of `mholt/caddy-l4`); CI fills in `hash` ([below](#package-hashes)) |
 | The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); CI fills in `hash` ([below](#package-hashes)) |
 | Claude Desktop (`pkgs/claude-desktop`) | `version` in its `package.nix` | the same regex manager (`deb`, Anthropic's apt repository); CI fills in `hash` ([below](#package-hashes)) |
@@ -65,7 +65,7 @@ request that changes `flake.lock`. It is a notice and not a failing check, becau
 
 Renovate moves a package's `version` but cannot compute a Nix hash. The first step of the `Flake check` job
 (`scripts/ci-package-hashes.sh`) does: it runs `scripts/update-package-hashes.sh` and, when a hash changed, commits it to the pull
-request's branch as `keymaker`. The checks then run again on that commit, so the hash is part of the diff, and an update that automerges
+request's branch as the commit App. The checks then run again on that commit, so the hash is part of the diff, and an update that automerges
 does so without anyone touching it. To fill in hashes locally, run `scripts/update-package-hashes.sh` after changing a `version`.
 
 - It covers every `pkgs/*/package.nix` with a `# renovate:` comment directly above `version` and hashes written as `"sha256-..."`, so a new
@@ -74,15 +74,19 @@ does so without anyone touching it. To fill in hashes locally, run `scripts/upda
   `caddy.withPlugins`. A hash that stops matching for another reason, such as a release replaced upstream, still fails the build.
 - It puts a fake hash in first and reads the real one from Nix's error. An old hash is not a safe test: when the store still has the old
   download, Nix uses it for the new version and the build passes (reproduced 2026-12-25 with netboot.xyz: "3.0.2" built with 3.0.3's file).
-- `.renovaterc.json5` lists `keymaker@greyrock.io` in `gitIgnoredAuthors`; otherwise Renovate treats the branch as edited by hand and neither
+- `.renovaterc.json5` lists the App's address in `gitIgnoredAuthors`; otherwise Renovate treats the branch as edited by hand and neither
   rebases nor merges it (`isBranchModified`, `lib/util/git/index.ts`).
 
-The commit is pushed with a token of its own: Forgejo starts no workflows for what the automatic token does (`Doer.IsActions()` in
-`services/actions/notifier_helper.go`, checked in v17.0.4), so the required check would never run on it:
+Two scripts share the work: the step stages the change, and `scripts/ci-commit.sh` commits and pushes it. The push uses a token of
+the commit App, because GitHub starts no workflows for what the job's automatic token pushes, so the required check would never run on
+that commit. The [DNS records](dns-records.md) are committed the same way:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 | --- | --- | --- | --- |
-| `nix-config-package-hashes` | Forgejo account `keymaker` (`forgejo admin user generate-access-token` in the `forgejo` pod, scope `write:repository`) | OpenBao `kv/shared/forgejo-nix-config-package-hashes#token`, and the repository's Actions secret `PACKAGE_HASHES_TOKEN` | the package hashes step of nix-config's `Flake check` workflow |
+| `greyrock-nix-config-ci` | GitHub App of the organization `greyrock-labs` (Settings, Developer settings, GitHub Apps), installed on `nix-config` only, contents: write | this repository's Actions secret `COMMIT_APP_PRIVATE_KEY` and variable `COMMIT_APP_CLIENT_ID` | the commit step of the `Flake check` job |
+
+Any workflow on a branch of this repository can read an Actions secret, so the App may write contents and nothing else, and it is not
+on the bypass list of `main`'s ruleset.
 
 ## Two nixpkgs releases
 
@@ -130,7 +134,7 @@ moves past it. Other branches and local checkouts are not applied; test those wi
   is pinned in `flake.nix` (`lib/modules/manager/nix/extract.ts`: an input without `rev` gets only `lockedVersion`,
   moved by lock file maintenance), and with no branch named it follows the repository's default branch (`HEAD`,
   `getDigest` in `lib/modules/datasource/git-refs/index.ts`). So the `url` carries the commit; never drop it.
-- The `Docs check` job skips Renovate branches: a version bump documents nothing.
+- The `Docs check` workflow skips Renovate branches: a version bump documents nothing.
 
 ## Checking an update locally
 

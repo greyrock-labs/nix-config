@@ -17,14 +17,16 @@ Two ways to run it:
 
   docs_check.py --hook
       Claude Code PreToolUse hook. Reads the Bash tool call from stdin and,
-      for `git push` and `fjo`/`tea` pull request creation, denies the call
-      when the check fails. Everything else passes untouched.
+      for `git push` and creating a pull request (`gh pr create`, or `gh api`
+      on .../pulls with fields), denies the call when the check fails. `tgit`
+      and `tgh`, Claude Code's own git and gh, count too. Everything else passes untouched.
 """
 import argparse, json, re, shlex, subprocess, sys
 
 INFRA = re.compile(r"^nixos/|^flake\.nix$")
+PULLS = re.compile(r"^/?repos/[^/]+/[^/]+/pulls$")
 WAIVER = re.compile(r"^\s*Docs:\s*none\b\W*\w", re.IGNORECASE | re.MULTILINE)
-BASES = ("forgejo/main", "origin/main")
+BASE = "origin/main"
 
 
 def git(cwd, *args):
@@ -72,15 +74,21 @@ def is_gated(command):
         except ValueError:
             words = part.split()
         words = [w for w in words if w not in ("rtk",)]
-        if words[:1] == ["git"]:
+        program = words[0].rsplit("/", 1)[-1] if words else ""
+        if program in ("git", "tgit"):
             rest = words[1:]
             if rest[:1] == ["-C"]:
                 rest = rest[2:]
             if rest[:1] == ["push"] and not {"--delete", "-d", "--tags"} & set(rest):
                 return True
-        if words[:1] in (["fjo"], ["tea"]) and {"pr", "pulls"} & set(words[1:2]):
-            if "create" in words:
+        if program in ("gh", "tgh"):
+            if words[1:3] == ["pr", "create"]:
                 return True
+            if words[1:2] == ["api"] and any(PULLS.search(w) for w in words[2:]):
+                # Fields make it a POST, unless a method says otherwise; without them it only lists pull requests.
+                fields = any(re.match(r"-[fF]|--(raw-)?field|--input", w) for w in words[2:])
+                if fields and "GET" not in words:
+                    return True
     return False
 
 
@@ -94,13 +102,8 @@ def hook():
         branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD").strip()
         if branch.startswith("renovate-"):
             return 0
-        base = next(
-            b for b in BASES
-            if subprocess.run(["git", "rev-parse", "--verify", "-q", b], cwd=cwd,
-                              capture_output=True).returncode == 0
-        )
-        reason = check(cwd, base, "HEAD")
-    except (subprocess.CalledProcessError, StopIteration, FileNotFoundError):
+        reason = check(cwd, BASE, "HEAD")
+    except (subprocess.CalledProcessError, FileNotFoundError):
         return 0  # not a repository this check understands; don't block
     if reason:
         print(json.dumps({"hookSpecificOutput": {

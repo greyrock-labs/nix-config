@@ -20,6 +20,9 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - The repository is public: never commit credentials, keys, tokens, resolved secrets or personal data. Internal hostnames and
   private addresses are fine. Secrets come from OpenBao ([servers](docs/servers/README.md#secrets),
   [desktops](docs/migration/decisions.md)).
+- One credential, one consumer: a token, API key or other credential has exactly one app, host or purpose, unless the owner says
+  otherwise for that case. The pull request that starts using one records its name at the issuer, the issuer, where it is stored and
+  what uses it; never the value, a hash or a prefix.
 - No stale secrets: when a change leaves a secret without a reader, the same task revokes it where it was issued (Cloudflare
   tokens by the owner in the dashboard, Technitium tokens in its sessions), soft-deletes the OpenBao path (mandatory), checks that
   what used it stays healthy and records it. Never leave it as a leftover to mention. No hard delete: home-ops' CronJob
@@ -30,7 +33,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - Dependency reviews need upstream evidence (release notes, changelogs, source diffs). Report missing evidence as unverified;
   never invent tool results or compatibility claims.
 - Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same PR, including the checklist of an
-  open plan. A change to `nixos/` or `flake.nix` without Markdown is blocked (hook and `Docs check` job) unless a commit message or
+  open plan. A change to `nixos/` or `flake.nix` without Markdown is blocked (hook and `Docs check` workflow) unless a commit message or
   the PR description has `Docs: none - <reason>`. What stale means: `.agents/rules/docs-current.md`.
 - Docs are for the next agent: what is true, how it was verified, what is not done. Tick a checklist item only with the command
   and result that verified it; keep ticked items. State a version only when it is part of the fact ("fails before 1.1.0").
@@ -72,15 +75,31 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 
 ### Changes and pull requests
 
-- `main` is protected: every change goes through a Forgejo PR, squash merged, branch deleted. When the owner approved the change,
+- `main` is protected: every change goes through a pull request on GitHub, squash merged, branch deleted. When the owner approved the change,
   merge once CI passes and report it. Ask first only when the PR goes beyond what was approved, CI flags a problem, or it risks
   data loss.
 - Never force-merge past a failing or pending check, even as admin: only the owner overrides, per PR.
+- `Build Success` and `Docs updated` are the required checks. Kritika reviews too, but is not required: answer a finding that does not
+  apply on its thread, then ask for a new review with the comment `@greyrock-kritika review`.
+- `gh pr` does not work in cloud sessions. Use the API there:
+  - open: `gh api repos/greyrock-labs/nix-config/pulls -f title=... -f head=<branch> -f base=main -F body=@<file>`
+  - merge: `gh api -X PUT repos/greyrock-labs/nix-config/pulls/<n>/merge -f merge_method=squash`
 - Separate substantive changes go in separate PRs. Amend and force-push your own unmerged branch instead of adding fixups.
 - Before pushing, `git status` must be clean: evaluation reads the working tree, and a flake sees only files tracked by git, so
   `git add` new files before evaluating.
 - On a rename or replacement, fix every reference to the old name in the same change.
 - Tooling built for a task (generators, check scripts) is committed beside the docs it supports.
+
+### Identity
+
+- Agents act on GitHub only as `greyrock-agent-smith`: every commit, push, pull request, comment, merge and read. Never as the owner,
+  nor with the owner's `gh` login, git identity or keys. If that account fails, fix it or tell the owner; never fall back.
+- Commits have no `Co-Authored-By: Claude` line. GitHub would show the agent as two authors.
+- Local Claude Code sessions use the wrappers in `$XDG_RUNTIME_DIR/bao-claude-code/`: `tgit` for git and `tgh` for `gh`. Never change
+  the repository's or the global git config.
+- Cloud sessions have no wrappers. Before the first write there, `gh api user --jq .login` must answer `greyrock-agent-smith`; if it
+  answers anything else, stop.
+- Hosts: only the agent's own SSH key (`tank_key` beside the wrappers, `nixos/keys/tank.pub`).
 
 ### Renovate
 

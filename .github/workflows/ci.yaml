@@ -1,0 +1,149 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  # Only Markdown changed: no configuration reads a .md file, so the Nix job is skipped and its runner never starts.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      flake: ${{ steps.changes.outputs.flake }}
+    steps:
+      # A pull request is checked out as its merge commit, whose first parent is the base branch.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Look at the changed files
+        id: changes
+        run: |
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$changed"
+          if grep -qvE '\.md$' <<< "$changed"; then
+            echo "flake=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only Markdown changed: nothing to evaluate."
+            echo "flake=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Evaluates every configuration, builds every host and pushes them to the cache when the pull request changes what the
+  # builds read, and when it changes flake.lock posts each host's package changes on the pull request (scripts/ci-flake.sh).
+  flake-check:
+    name: Flake check
+    needs: changes
+    if: needs.changes.outputs.flake == 'true'
+    # The runner in the home cluster (home-ops, kubernetes/apps/actions-runner-system): it has a Docker daemon and the
+    # volume, memory and CPU the builds need.
+    runs-on: nix-config-runner
+    timeout-minutes: 90
+    # One Nix job at a time across the repository: the runner is sized for one. A push that supersedes an earlier one does
+    # not cancel it, because a job killed mid-write can break the store. Without `queue: max` GitHub keeps one waiting job
+    # and cancels the others, which would fail the required check of another pull request.
+    concurrency:
+      group: nix-builds
+      queue: max
+    permissions:
+      contents: read
+      # Lets the job request an ID token, which scripts/niks3-oidc-token.sh uses to push to the cache.
+      id-token: write
+      # For the comment with the package changes.
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The job compares the pull request with main to decide whether to build
+          fetch-depth: 0
+          persist-credentials: false
+          # The branch itself, not a merge with main: the next steps commit to it.
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      # Before the DNS records: a package fetched during evaluation (pkgs/garage-ui) can stop the evaluation on its hash.
+      # A step that changed something stages it and sets `message`; the App then commits it, and the rest is left to the run
+      # that commit starts.
+      - name: Update the package hashes
+        id: package-hashes
+        env:
+          CONTAINER_ENGINE: docker
+        run: scripts/ci-package-hashes.sh
+
+      - name: Update the DNS records
+        id: dns-records
+        if: steps.package-hashes.outputs.message == ''
+        env:
+          CONTAINER_ENGINE: docker
+        run: scripts/ci-dns-records.sh
+
+      # A fork gets no secrets and can't be pushed to, so there the author has to commit what the steps above printed.
+      - name: Get the commit App's token
+        id: app
+        if: steps.package-hashes.outputs.message != '' || steps.dns-records.outputs.message != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.COMMIT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.COMMIT_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Commit to the pull request
+        if: steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          PR_BRANCH: ${{ github.head_ref }}
+          MESSAGE: ${{ steps.package-hashes.outputs.message || steps.dns-records.outputs.message }}
+        run: scripts/ci-commit.sh "$PR_BRANCH" "$MESSAGE"
+
+      - name: Evaluate, and build when the build inputs changed
+        if: steps.app.outputs.token == ''
+        env:
+          CONTAINER_ENGINE: docker
+          # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
+          NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
+          # The runner's limits apply to the whole build, so the cap here keeps one build well inside them: 8 cores per
+          # build, 2 builds at once. Unset locally, where Nix uses every core.
+          NIX_BUILD_CORES: "8"
+          NIX_MAX_JOBS: "2"
+          # The runner keeps the store between jobs on a 120Gi volume (home-ops). Nix collects garbage itself when
+          # less than 20G is free, down to 40G free.
+          NIX_CONFIG: |
+            min-free = 20G
+            max-free = 40G
+          # Written only when the pull request changes flake.lock (scripts/flake-diff.sh).
+          CLOSURE_DIFF_OUT: /tmp/closure-diff.md
+        run: scripts/ci-flake.sh
+
+      # The token of a pull request from a fork can't comment.
+      - name: Post the package changes per host
+        if: steps.app.outputs.token == '' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s /tmp/closure-diff.md ]; then
+            python3 scripts/closure-diff-comment.py /tmp/closure-diff.md
+          else
+            echo "flake.lock unchanged: no package diff to post."
+          fi
+
+  # The check of this workflow that the ruleset on main requires. A skipped job counts as passed.
+  build-success:
+    name: Build Success
+    if: always()
+    needs:
+      - changes
+      - flake-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the other jobs
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

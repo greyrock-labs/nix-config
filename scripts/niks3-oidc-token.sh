@@ -1,7 +1,7 @@
 #!/bin/sh
-# Token script for `niks3 push --auth-token-script`: mints a short-lived Forgejo Actions ID token for
+# Token script for `niks3 push --auth-token-script`: mints a short-lived GitHub Actions ID token for
 # the cache and prints it as {"token", "expires_at"} JSON on stdout (logs go to stderr). Runs inside the
-# Nix container; the variables are set by the job when the workflow has `enable-openid-connect: true`.
+# Nix container; the variables are set by the job when it has the permission `id-token: write`.
 set -eu
 . "$(dirname "$0")/cache.env"
 

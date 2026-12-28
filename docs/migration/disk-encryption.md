@@ -205,7 +205,7 @@ stick, not from the network. An agent on the desktop ran the steps over SSH; the
   because comin would deploy it over this:
 
   ```fish
-  sudo nixos-rebuild boot --flake 'git+https://git.greyrock.io/greyrock-labs/nix-config?ref=todds-workstation-luks#todds-workstation'
+  sudo nixos-rebuild boot --flake 'git+https://github.com/greyrock-labs/nix-config?ref=todds-workstation-luks#todds-workstation'
   ```
 
   To give up at this point, run the same command with `ref=main`.

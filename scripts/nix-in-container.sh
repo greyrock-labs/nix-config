@@ -18,7 +18,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 engine="${CONTAINER_ENGINE:-podman}"
 
 # The arguments reach the container as "$@" of the inner shell, so nothing is re-parsed.
-# Forgejo Actions OIDC variables (set only in a job with `enable-openid-connect: true`) reach the container
+# GitHub Actions OIDC variables (set only in a job with `id-token: write`) reach the container
 # so scripts/niks3-oidc-token.sh can mint the cache push token; NIX_BUILD_CORES and NIX_MAX_JOBS reach it for the
 # builds scripts/closure-diff.sh runs inside. `-e NAME` forwards a variable only if set.
 cid="$("$engine" create -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e NIKS3_SERVER_URL \

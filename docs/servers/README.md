@@ -181,9 +181,9 @@ Fedora greenboot health check are host configuration, written as modules.
 - Fluxer's image is pinned with its tag and digest in `nixos/modules/fluxer/default.nix` after a `# renovate:` comment,
   read by the regex custom manager for `nixos/**/*.nix` in `.renovaterc.json5`; a package rule on
   `ghcr.io/fluxerapp/fluxer` in `.renovate/autoMerge.json5` sets `automerge: false`: the owner merges its updates.
-- CI capacity: the `Flake check` job builds every host in one job, one job at a time on the `nix` runner label
-  (home-ops `kubernetes/apps/forgejo-runner`: the Docker sidecar is limited to 12 CPUs and 40 GiB, the store is one
-  persistent 120 GiB claim on `k8s-02`). Checked 2026-12-21 before adding the workstation: the claim's 7-day peak
+- CI capacity: the `Flake check` job builds every host in one job, one job at a time on `nix-config-runner`
+  (home-ops `kubernetes/apps/actions-runner-system`: the Docker sidecar is limited to 12 CPUs and 40 GiB, the store is one
+  persistent 120 GiB claim on `k8s-02`). Checked 2026-12-21 on the Forgejo runner before it, before adding the workstation: the claim's 7-day peak
   use was 41 GiB (`kubelet_volume_stats_used_bytes`), the job's runs that built the desktop with a warm store took 28 to
   83 s (`fjo run list`, PRs #94 to #100). Servers have had their own nixpkgs release since 2026-12-23 and have no desktop
   environment, so each is expected to add little; measure as they are added. Look
@@ -378,7 +378,7 @@ from the first `systemctl stop` in step 1 until the first boot.
 3. Install, without the reboot (this wipes the disk):
 
    ```fish
-   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#tailscale-exit-01 --target-host todd@tailscale-exit-01.internal.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://github.com/greyrock-labs/nix-config#tailscale-exit-01 --target-host todd@tailscale-exit-01.internal.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
    ```
 
    If it cannot reach the host after the kexec, the installer took a pool address. `kea dns-01 lease4-get` shows who
@@ -556,7 +556,7 @@ system on `main` is in niks3.
 4. Install, without the reboot (this wipes the disk):
 
    ```fish
-   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#resolver-02 --target-host todd@resolver-02.vps.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://github.com/greyrock-labs/nix-config#resolver-02 --target-host todd@resolver-02.vps.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
    ```
 
    The kexec installer keeps `64.188.8.13` (static, written back). If it runs out of memory, run it again with
@@ -735,7 +735,7 @@ and `04-gatus_gatus-config` (`gatus.db` with `-wal` and `-shm`). Caddy's two pat
 4. Install, without the reboot (this wipes the disk):
 
    ```fish
-   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#resolver-01 --target-host todd@resolver-01.vps.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://github.com/greyrock-labs/nix-config#resolver-01 --target-host todd@resolver-01.vps.greyrock.io --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none
    ```
 
    The kexec installer keeps `192.210.150.84` (static, written back). If it runs out of memory, run it again with
@@ -1015,7 +1015,7 @@ with scope `dns-01`, dns-02 with none); dns-01's `/api/admin/cluster/state` show
 6. Install, without the reboot (this wipes the disk):
 
    ```fish
-   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#dns-02 --target-host todd@dns-02.internal.greyrock.io -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://github.com/greyrock-labs/nix-config#dns-02 --target-host todd@dns-02.internal.greyrock.io -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
    ```
 
    The kexec installer keeps `10.1.20.25` and `10.1.20.30` (static, written back). If the host does not answer after
@@ -1405,7 +1405,7 @@ stops it by name before anything else stops. `https://dns-01.greyrock.io/` serve
 7. Install, without the reboot (this wipes the disk):
 
    ```fish
-   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#dns-01 --target-host todd@dns-01.internal.greyrock.io -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://github.com/greyrock-labs/nix-config#dns-01 --target-host todd@dns-01.internal.greyrock.io -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
    ```
 
    It ends `installation finished!` with `85jm1f54…-nixos-system-dns-01` (or the system of a later `main`) from niks3.
@@ -1731,7 +1731,7 @@ reuses the machine and the key, so no registration changes).
    ```fish
    names | tee $XDG_RUNTIME_DIR/public-edge-names.before
    forge; gatus
-   set S (nix eval --raw git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.public-edge.config.system.build.toplevel.outPath)
+   set S (nix eval --raw git+https://github.com/greyrock-labs/nix-config#nixosConfigurations.public-edge.config.system.build.toplevel.outPath)
    echo $S; curl -sS -o /dev/null -w '%{http_code}\n' https://niks3.greyrock.io/(string sub -s 12 -l 32 $S).narinfo
    ```
 
@@ -1780,7 +1780,7 @@ reuses the machine and the key, so no registration changes).
    kexec, the installer's on 22 (`--post-kexec-ssh-port` defaults to 22); `--chown` hands the Caddy tree to `caddy`:
 
    ```fish
-   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#public-edge --target-host todd@public-edge.vps.greyrock.io --ssh-port 22222 -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --chown /var/lib/caddy 239:239 --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://github.com/greyrock-labs/nix-config#public-edge --target-host todd@public-edge.vps.greyrock.io --ssh-port 22222 -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --chown /var/lib/caddy 239:239 --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
    ```
 
    It ends `installation finished!` with `ygzkwr2y…-nixos-system-public-edge` (or the system of a later `main`) from
@@ -2142,9 +2142,9 @@ Evaluated on `main` (`601e23d`, `scripts/nix-in-container.sh`): the system is
 
    ```fish
    web | tee $XDG_RUNTIME_DIR/fluxer-web.before; gatus
-   set S (nix eval --raw git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.fluxer.config.system.build.toplevel.outPath)
+   set S (nix eval --raw git+https://github.com/greyrock-labs/nix-config#nixosConfigurations.fluxer.config.system.build.toplevel.outPath)
    echo $S; curl -sS -o /dev/null -w '%{http_code}\n' https://niks3.greyrock.io/(string sub -s 12 -l 32 $S).narinfo
-   nix eval --raw git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.fluxer.config.virtualisation.oci-containers.containers.fluxer.image; echo
+   nix eval --raw git+https://github.com/greyrock-labs/nix-config#nixosConfigurations.fluxer.config.virtualisation.oci-containers.containers.fluxer.image; echo
    echo 'sudo docker inspect -f "{{.Config.Image}}" fluxer; sudo docker stop doco-cd; sudo docker exec fluxer fluxerd backup; sleep 15; sudo journalctl -u fluxer-backup-sweep --since -2min --no-pager | grep -E "uploaded|rror"; sudo ls -A /var/lib/docker/volumes/fluxer-data/_data/backups; sudo rclone --config /etc/fluxer-backup/rclone.conf lsl r2:bonk-squad-fluxer/ | tail -1' | fx bash -s
    ```
 
@@ -2207,7 +2207,7 @@ Evaluated on `main` (`601e23d`, `scripts/nix-in-container.sh`): the system is
 7. Install, without the reboot (this wipes the disk):
 
    ```fish
-   nix run nixpkgs#nixos-anywhere -- --flake git+https://git.greyrock.io/greyrock-labs/nix-config#fluxer --target-host todd@fluxer.vps.greyrock.io --ssh-port 22 -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --chown /var/lib/fluxer 65532:65532 --chown /var/lib/caddy 239:239 --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
+   nix run nixpkgs#nixos-anywhere -- --flake git+https://github.com/greyrock-labs/nix-config#fluxer --target-host todd@fluxer.vps.greyrock.io --ssh-port 22 -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key --phases kexec,disko,install --extra-files $D --chown /var/lib/fluxer 65532:65532 --chown /var/lib/caddy 239:239 --ssh-option ControlMaster=no --ssh-option ControlPath=none --ssh-option IdentityAgent=none --ssh-option IdentitiesOnly=yes
    ```
 
    It ends `installation finished!` with step 4's system. The kexec installer keeps `192.3.55.67` (static, written back).

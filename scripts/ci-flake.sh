@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The CI job: evaluate every configuration, then, when the pull request changes anything the builds read, build every
+# The `Flake check` job: evaluate every configuration, then, when the pull request changes anything the builds read, build every
 # host's system closure and push them to the binary cache. When it also changes flake.lock, write each host's package
 # changes against main as Markdown to $CLOSURE_DIFF_OUT (if set), which the workflow posts on the pull request. One
 # job, one container host, so the Nix image and the evaluation are not paid for twice. A pull request that changes only
-# Markdown skips all of it: no configuration reads a .md file, and the Docs check job covers the docs.
+# Markdown skips all of it: no configuration reads a .md file, and the Docs check covers the docs. (In CI the workflow
+# does not start the job at all then.)
 # Usage: scripts/ci-flake.sh [base-ref]   (default origin/main)
 set -euo pipefail
 
@@ -16,7 +17,7 @@ if [ -n "$changed" ] && ! grep -v -q -E '\.md$' <<<"$changed"; then
   exit 0
 fi
 
-# The `nix` runner label keeps Docker's data between jobs, so remove containers a cancelled job left behind.
+# The runner keeps Docker's data between jobs, so remove containers a cancelled job left behind.
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
   "${CONTAINER_ENGINE:-podman}" container prune -f >/dev/null
 fi
@@ -25,7 +26,7 @@ fi
 
 # What the build reads: the flake, its lock, the modules, the packages and the build and cache scripts.
 inputs='^(flake\.nix|flake\.lock|nixos/|pkgs/|scripts/(nix-in-container|flake-build|flake-hosts|niks3-oidc-token|niks3-push)\.sh|scripts/cache\.env)'
-workflow=.forgejo/workflows/flake-check.yaml
+workflow=.github/workflows/ci.yaml
 
 # True when the pull request changes what the build reads. The workflow file counts only when a line other than a
 # comment changed (it sets the runner, the cache URL and the build limits), so a comment edit does not start a build.

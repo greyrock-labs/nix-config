@@ -705,8 +705,8 @@ Read 2026-12-24, before the install: one read-only script the owner ran on the N
 
    ```fish
    mkdir -p ~/nas-install; and cd ~/nas-install
-   nix build -o system 'git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.nas.config.system.build.toplevel'
-   nix build -o disko 'git+https://git.greyrock.io/greyrock-labs/nix-config#nixosConfigurations.nas.config.system.build.diskoScript'
+   nix build -o system 'git+https://github.com/greyrock-labs/nix-config#nixosConfigurations.nas.config.system.build.toplevel'
+   nix build -o disko 'git+https://github.com/greyrock-labs/nix-config#nixosConfigurations.nas.config.system.build.diskoScript'
    nix build -o nixos-anywhere nixpkgs#nixos-anywhere
    curl -fL -o nixos.iso https://releases.nixos.org/nixos/26.11/nixos-26.11.3468.a70507a5bf7d/nixos-minimal-26.11.3468.a70507a5bf7d-x86_64-linux.iso
    curl -fL -o truenas.iso https://download.sys.truenas.net/TrueNAS-27-RC/27.0.0-RC.1/TrueNAS-27.0.0-RC.1.iso

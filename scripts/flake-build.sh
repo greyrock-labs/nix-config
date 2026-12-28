@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build hosts' system closures and, in a Forgejo Actions job with OIDC enabled, push them to the binary cache.
+# Build hosts' system closures and, in a GitHub Actions job with `id-token: write`, push them to the binary cache.
 # Usage: scripts/flake-build.sh [host...]   (default: every configuration in nixosConfigurations and every package in
 # the flake's `packages`, so a package no host uses yet is built and cached too)
 # Heavier than flake-check.sh: it downloads the closures from the binary caches (cache.nixos.org and ours) and builds

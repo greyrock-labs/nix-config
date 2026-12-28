@@ -22,14 +22,14 @@ from it before building anything themselves.
 - The VPSs (`nixos/modules/wg-home.nix`) ask cache.nixos.org first and niks3 only for what it lacks (`?priority=50`), because they
   reach niks3 through the tunnel home. Measured on resolver-01 on 2026-12-23 with the kernel: 51 MB/s from cache.nixos.org,
   0.7 MB/s from niks3.
-- CI: the `Flake check` job (`.forgejo/workflows/flake-check.yaml`, which runs `scripts/ci-flake.sh`) builds every host's
+- CI: the `Flake check` job (`.github/workflows/ci.yaml`, which runs `scripts/ci-flake.sh`) builds every host's
   system closure (every name in `nixosConfigurations`) and every package in the flake's `packages`, in one `nix build`,
   so a package no host uses yet is cached too, with the cache as an extra substituter when a
   pull request changes what the build reads, then pushes them all, so each machine's comin mostly downloads.
-  A pull request that changes only Markdown skips the evaluation and the builds.
-  `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on the `nix` runner
-  label (defined in the home-ops repository), one at a time, capped at 8 cores and 2 parallel builds. The label keeps Docker's data, and with it the
-  `nix-store` and `nix-cache` volumes, on one persistent claim (home-ops `forgejo-runner` README), so a job fetches and
+  A pull request that changes only Markdown skips the job.
+  `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on
+  `nix-config-runner`, a runner in the home cluster (home-ops `kubernetes/apps/actions-runner-system`), one at a time, capped at 8 cores and 2 parallel builds. The runner keeps Docker's data, and with it the
+  `nix-store` and `nix-cache` volumes, on one persistent claim (its README there), so a job fetches and
   builds only what changed since the last one; the first job after the claim is created or deleted runs cold (a one-file
   change took 6 min 33 s cold: 34 GiB fetched, 711 derivations built). The workflow's `NIX_CONFIG` sets `min-free` and
   `max-free`, so Nix collects garbage on its own as the store fills. If the store breaks (a job killed mid-write), delete
@@ -45,11 +45,11 @@ Change them together.
 
 ## How CI authenticates
 
-The workflow sets `enable-openid-connect: true`, so the job can request a short-lived Forgejo ID
+The job has the permission `id-token: write`, so it can request a short-lived GitHub Actions ID
 token. `scripts/niks3-oidc-token.sh` requests one with the cache URL as audience and hands it to
-`niks3 push`. The server accepts tokens from the issuer `https://git.greyrock.io/api/actions` whose
+`niks3 push`. The server accepts tokens from the issuer `https://token.actions.githubusercontent.com` whose
 `repository` claim is `greyrock-labs/nix-config`, and grants only the `write` scope (no garbage
-collection, no deleting). No credential is stored in this repository or in Forgejo.
+collection, no deleting). No credential is stored in this repository or on GitHub.
 
 The script logs the token's non-secret claims (`iss`, `aud`, `sub`, `repository`,
 `repository_owner`) to the job log. If a push is rejected, compare those with the provider's

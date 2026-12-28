@@ -13,10 +13,10 @@
   lockFileMaintenance: {
     enabled: true,
   },
-  // The Flake check commits package hashes and DNS records to pull requests as keymaker (docs/dependencies.md). Without
+  // The Flake check commits package hashes and DNS records to pull requests as the commit App (docs/dependencies.md). Without
   // this Renovate takes such a branch for one edited by hand and stops rebasing and merging it. When it rebases, the
   // commit is lost and the check adds it again.
-  gitIgnoredAuthors: ["keymaker@greyrock.io"],
+  gitIgnoredAuthors: ["374853753+greyrock-nix-config-ci[bot]@users.noreply.github.com"],
   customDatasources: {
     // Discord's update feed for Phoenix: one object with the newest version, as an array of numbers, and its SHA-256.
     "discord-phoenix": {

@@ -4,8 +4,8 @@ earlier run of the same pull request posted (found by the marker on its first li
 that always describes its latest push.
 
 Usage: closure-diff-comment.py <markdown-file>
-Environment: FORGEJO_API (e.g. https://git.greyrock.io/api/v1), FORGEJO_REPOSITORY (owner/name), PR_NUMBER and
-FORGEJO_TOKEN (the job's automatic token).
+Environment: PR_NUMBER and GITHUB_TOKEN (the job's automatic token, with `pull-requests: write`); GITHUB_API_URL and
+GITHUB_REPOSITORY are set by the runner.
 """
 
 import json
@@ -14,15 +14,15 @@ import sys
 import urllib.request
 
 MARKER = "<!-- closure-diff -->"
-# Forgejo stores comment bodies as LONGTEXT, but a lock PR's diff is read by people: past this it is cut.
+# GitHub refuses a comment body over 65536 characters, so a longer diff is cut.
 LIMIT = 60000
 
 
 def call(method, url, token, body=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
-    req.add_header("Authorization", f"token {token}")
-    req.add_header("Accept", "application/json")
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/vnd.github+json")
     if data is not None:
         req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=30) as resp:
@@ -41,14 +41,19 @@ def main():
             cut += "\n```"
         text = cut + "\n\nCut here: the diff is longer than the comment limit. Run `scripts/flake-diff.sh` for all of it.\n"
 
-    api = os.environ["FORGEJO_API"].rstrip("/")
-    repo = os.environ["FORGEJO_REPOSITORY"]
+    api = os.environ["GITHUB_API_URL"].rstrip("/")
+    repo = os.environ["GITHUB_REPOSITORY"]
     pr = os.environ["PR_NUMBER"]
-    token = os.environ["FORGEJO_TOKEN"]
+    token = os.environ["GITHUB_TOKEN"]
 
-    # This endpoint is not paginated: it returns every comment of the pull request.
-    comments = call("GET", f"{api}/repos/{repo}/issues/{pr}/comments", token)
-    existing = next((c for c in comments if c.get("body", "").startswith(MARKER)), None)
+    existing = None
+    page = 1
+    while existing is None:
+        comments = call("GET", f"{api}/repos/{repo}/issues/{pr}/comments?per_page=100&page={page}", token)
+        existing = next((c for c in comments if (c.get("body") or "").startswith(MARKER)), None)
+        if len(comments) < 100:
+            break
+        page += 1
 
     if existing:
         call("PATCH", f"{api}/repos/{repo}/issues/comments/{existing['id']}", token, {"body": text})
