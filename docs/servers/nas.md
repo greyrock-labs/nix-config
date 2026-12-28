@@ -26,7 +26,6 @@ What it does now is under "Host configuration", and how to operate it in home-op
   - `kopiur`: cluster app backups (kopiur), mirrored to R2. On Garage since 2026-12-23.
   - `cnpg`: CloudNativePG backups, mirrored to R2 by `offsite-sync`. On Garage since 2026-12-23.
   - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable. On Garage since 2026-12-23.
-  - `claude-sync`: the desktops' Claude settings sync. On Garage since 2026-12-23.
   - `restic-todds-desktop`, `restic-todds-workstation`: each desktop's `/home` backup
     ([backup](../backup.md)). On Garage since 2026-12-23.
 - **doco-cd stacks** (`docker/nas/`):
@@ -36,7 +35,7 @@ What it does now is under "Host configuration", and how to operate it in home-op
   - `03-exporters`: node-exporter and smartctl-exporter.
   - `05-coolercontrol`: fan control.
   - `06-zot`: the container registry `registry.greyrock.io`.
-  - `04-garage`: Garage, the S3 service that replaces TrueNAS's ("S3" below); all six buckets are on it.
+  - `04-garage`: Garage, the S3 service that replaces TrueNAS's ("S3" below); all buckets are on it.
   - `07-openbao`: OpenBao `bao.greyrock.io`, unsealed through dns-01's unlocker (transit seal), with a
     nightly snapshot to R2.
 - **Configured in the TrueNAS UI, not in any repository:** everything under "Inventory from TrueNAS".
@@ -233,8 +232,6 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 
   | Name in Garage | Stored at | Used by | Grant when it moves |
   |---|---|---|---|
-  | `claude-sync-todds-desktop` | `kv/workstation/garage-s3-claude-sync-todds-desktop` | claude-sync on `todds-desktop` | read, write on `claude-sync` |
-  | `claude-sync-todds-workstation` | `kv/workstation/garage-s3-claude-sync-todds-workstation` | claude-sync on `todds-workstation` | read, write on `claude-sync` |
   | `restic-andys-desktop` | `kv/workstation/garage-s3-restic-andys-desktop` | restic on `andys-desktop` | read, write on `restic-andys-desktop` (made on Garage, nothing to move) |
   | `restic-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` | restic on `todds-desktop` | read, write on `restic-todds-desktop` |
   | `restic-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` | restic on `todds-workstation` | read, write on `restic-todds-workstation` |
@@ -242,8 +239,7 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 - **garage-ui** was not needed for the move; it comes with NixOS, at `garage.greyrock.io` ("garage-ui" below).
 
 Garage has no conditional writes (`If-None-Match`) and no object
-lock (its known-issues page): check whether a consumer needs either before it moves. claude-sync needs neither: its S3 client
-(`internal/storage/s3/s3.go`) only puts, gets, deletes (also in batches), lists and heads. niks3 needs neither: it puts, gets, heads,
+lock (its known-issues page): check whether a consumer needs either before it moves. niks3 needs neither: it puts, gets, heads,
 deletes (also in batches), presigns and makes multipart uploads, and its source expects Garage's answer to an abort. restic needs neither:
 it puts, gets (also ranges), heads, lists and deletes single objects and asks for the bucket's location; it would make a multipart upload only
 above 200 MiB (`internal/backend/s3/s3.go`), and its largest object in the two buckets is 24.3 MB. CloudNativePG's backup plugin
@@ -1305,3 +1301,10 @@ A box is ticked only when it was verified; the line says how. Each open item is 
   - then soft-deleted: `kv/hosts/nas/cloudflare-traefik`, `google-trust-services-eab`, `technitium-dexd` and `kv/ansible/nas/doco-cd`. Afterwards step 13's checks, the five names, a run of `openbao-backup` and every ExternalSecret were good;
   - kept, because NixOS reads them: `cloudflare-r2-openbao-backups`, `openbao-backups-age`, `zot`, `garage` and the new ones ("Credentials");
   - home-ops had no webhook to the NAS's doco-cd (owner).
+- [x] claude-sync removed, 2026-12-27 (owner: it does not work with the Claude desktop app; nix-config #263). First checked by decrypting all 1543 files of the bucket and comparing them with both
+  desktops: nothing existed only in the bucket. Then:
+  - bucket `claude-sync` emptied (1544 objects, each `204`) and deleted, keys `claude-sync-todds-desktop` and `claude-sync-todds-workstation` deleted; `garage bucket list` and `garage key list` show
+    neither, `garage status` lists the node as healthy;
+  - `kv/workstation/claude-sync-age` (all four versions) and `kv/workstation/garage-s3-claude-sync-<hostname>` of both desktops soft-deleted, after both ran the merge commit (`comin_deployment_info`),
+    whose `home-secrets-sync` no longer reads them;
+  - the mise tool, `~/.claude-sync` and the hooks in `~/.claude/settings.json` are gone from both. The entries above and "Moving the buckets" name the bucket as it was.

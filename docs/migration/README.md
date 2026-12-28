@@ -167,9 +167,9 @@ A box is ticked only when it was verified; the line says how.
   `firefoxAutostart`; Secure Boot off until after install.
   Its home folder and the dotfiles were compared with what the flake covers (2026-12-20, over SSH): every installed
   application was already declared; Discord moved out of the gaming trait, which the workstation lacks; `pam-u2f`
-  is not carried over (owner). `home-secrets-sync` now names the claude-sync path after the hostname (it read a
-  shared `host_id` that named the desktop). Evaluated on 2026-12-20: both hosts' `system.build.toplevel` evaluate,
-  and the workstation's rendered sync script has `host_id=todds-workstation`; built on the desktop with `nix build`:
+  is not carried over (owner). `home-secrets-sync` then named the claude-sync path after the hostname (it had read a
+  shared `host_id` that named the desktop); both went with claude-sync on 2026-12-27 (#263). Evaluated on 2026-12-20: both hosts' `system.build.toplevel` evaluate,
+  and the workstation's rendered sync script had `host_id=todds-workstation`; built on the desktop with `nix build`:
   the system closure, the home environment (ShellCheck of the sync script) and the disko script, which names only
   `/dev/disk/by-id/nvme-WD_BLACK_SN770_1TB_22472N801099`. Not booted yet.
 - [x] Workstation backed up before its wipe, into its own restic bucket, `check --read-data` clean and a restore test
@@ -199,7 +199,7 @@ A box is ticked only when it was verified; the line says how.
   `vainfo` uses the `iHD` driver. After the first boot (2026-12-21): `mise install` (all tools present, `mise ls
   --missing` empty; they start since nix-ld is on every machine, #65), `home-secrets-sync` wrote its eight files
   (owner's output), `/etc/restic/home.env` (root 600, four values) and `/etc/ssh/agent-auth-keys` (root 644) written,
-  `fprintd-list` shows `left-index-finger` and `sudo` took it, `claude-sync status` works (this agent session moved
+  `fprintd-list` shows `left-index-finger` and `sudo` took it, `claude-sync status` worked (removed since, #263; this agent session moved
   to the workstation through it). Secure Boot on (2026-12-21, [secure boot](secure-boot.md), #68): `bootctl status` shows
   `Secure Boot: enabled (user)`.
 - [x] SSH into the desktop with the owner's key (trait `sshServer`, `nixos/modules/ssh.nix`: key-only, no root login,
