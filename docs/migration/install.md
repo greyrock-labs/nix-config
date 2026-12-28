@@ -140,8 +140,7 @@ machine boots the installer from the network again. Then `reboot`.
    `home-secrets-sync` writes the git, ssh, sops and mise files from OpenBao, `mise install` installs
    the tools that stay with mise (`fjo` and others, using the GitHub token the sync wrote). After that, compare the six synced
    files with the old system's ([home](home.md)), as the status list says.
-3. On a machine with the `fingerprint` trait, enrol a fingerprint: `fprintd-enroll`.
-   On a machine with the `faceUnlock` trait, enrol a face: `gaze add-face default`, then `gaze test`; `gaze doctor` checks the
+3. On a machine with the `faceUnlock` trait, enrol a face: `gaze add-face default`, then `gaze test`; `gaze doctor` checks the
    camera, the TPM and the PAM wiring. `gaze keyring --kwallet` stores the wallet's password, encrypted with the TPM, so a face at the
    login screen (Enter on the empty password field) opens KDE Wallet too; run it again after the wallet's password changes.
    `gazed` downloads its models to `/var/cache/gaze` at its first start, so it needs the internet then. If the infrared image stays dark, set `services.gaze.settings.cameras.emitter_enabled = true`. After a change of
@@ -151,7 +150,7 @@ machine boots the installer from the network again. Then `reboot`.
    ([decisions](decisions.md#open)):
    `bao kv get -field=ssh_public_key kv/workstation/dotfiles-private | sudo install -D -m 644 -o root -g root /dev/stdin /etc/ssh/agent-auth-keys`.
 4. Test what could not be tested before, and tick it in the [status list](README.md#status) with the result:
-   sudo without a prompt (`sudo -k; sudo -n true`) and polkit with the fingerprint or the face; time servers from the DHCP lease (`timedatectl timesync-status`); a Plasma
+   sudo without a prompt (`sudo -k; sudo -n true`) and polkit with the face; time servers from the DHCP lease (`timedatectl timesync-status`); a Plasma
    Wayland session. The desktop also: the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and resume;
    NVIDIA (`nvidia-smi`); FFXIV launches and logs in. The workstation also: VA-API on the Intel GPU (`vainfo`, from
    `nix shell nixpkgs#libva-utils`, lists the `iHD` driver).

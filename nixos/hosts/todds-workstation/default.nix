@@ -14,9 +14,12 @@
     desktop.plasma.enable = true;
     hardware.intel.enable = true;
 
+    # Lenovo Performance Camera: a colour and an infrared sensor
+    faceUnlock.camera = "usb:17ef:4839";
+
     traits = {
       desktop = true;
-      fingerprint = true;
+      faceUnlock = true;
       onePassword = true;
       comin = true;
       nodeExporter = true;

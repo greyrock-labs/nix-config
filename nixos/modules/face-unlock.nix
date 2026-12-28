@@ -13,9 +13,8 @@ in
   };
 
   # Face unlock with gaze (https://gaze.gundulabs.com) for the Plasma lock screen, the login screen and polkit prompts (such as
-  # the 1Password unlock). The face is tried first; the password, and on a machine with a reader the fingerprint except at the
-  # login screen, stay as fallbacks. Faces are enrolled per user with `gaze add-face`, and stored in /var/lib/gaze encrypted with a key sealed in the
-  # TPM.
+  # the 1Password unlock). The face is tried first and the password stays as the fallback. Faces are enrolled per user with
+  # `gaze add-face`, and stored in /var/lib/gaze encrypted with a key sealed in the TPM.
   config = lib.mkIf cfg.traits.faceUnlock {
     services.gaze = {
       enable = true;
@@ -25,11 +24,10 @@ in
         # The login screen looks only after Enter on the empty password field.
         loginScreen = true;
         # A face gives KDE Wallet no password, so gaze hands it the one stored with `gaze keyring --kwallet`, encrypted with the
-        # TPM. The fingerprint has no such store, which is why `login` goes without it (security.nix).
+        # TPM.
         unlockKwallet = true;
       };
-      # Not sudo: it never asks on the desktops, and gaze's rule would get the same order as the one that skips the
-      # fingerprint over SSH, which jumps over exactly one rule.
+      # Not sudo: it never asks on the desktops.
       pam.defaultServices = [ "polkit-1" ];
 
       # /etc/gaze/config.toml comes from here only; the settings part of the System Settings page cannot save.
