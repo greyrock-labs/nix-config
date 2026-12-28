@@ -15,6 +15,11 @@ spec:
       recordType: A
       targets:
         - "10.1.25.21"
+    # dns-02
+    - dnsName: ci-test.greyrock.io
+      recordType: CNAME
+      targets:
+        - "dns-02.internal.greyrock.io"
     # nas
     - dnsName: coolercontrol.greyrock.io
       recordType: A
