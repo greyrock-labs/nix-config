@@ -32,7 +32,6 @@ wrangler = "latest"
 "aqua:brumhard/krewfile" = "latest"
 "github:perfectra1n/fjo" = "latest"
 "github:re-verse/rcp" = "latest"
-"github:tawanorg/claude-sync" = "latest"
 "npm:cf" = "latest"
 
 # Tools the pacman repos lack or ship far behind

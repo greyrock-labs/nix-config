@@ -135,12 +135,10 @@ machine boots the installer from the network again. Then `reboot`.
    bao-login
    home-secrets-sync
    mise install
-   claude-sync status
    ```
 
-   `home-secrets-sync` writes the git, ssh, sops, mise and `claude-sync` files from OpenBao, `mise install` installs
-   the tools that stay with mise (`claude-sync`, `fjo` and others, using the GitHub token the sync wrote), and
-   `claude-sync status` shows no error once its config and age key are in place. After that, compare the six synced
+   `home-secrets-sync` writes the git, ssh, sops and mise files from OpenBao, `mise install` installs
+   the tools that stay with mise (`fjo` and others, using the GitHub token the sync wrote). After that, compare the six synced
    files with the old system's ([home](home.md)), as the status list says.
 3. On a machine with the `fingerprint` trait, enrol a fingerprint: `fprintd-enroll`.
    On a machine with the `faceUnlock` trait, enrol a face: `gaze add-face default`, then `gaze test`; `gaze doctor` checks the

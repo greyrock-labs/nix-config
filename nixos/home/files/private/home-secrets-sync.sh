@@ -5,8 +5,6 @@
 #   kv/workstation/dotfiles-private                git_name, git_email, ssh_public_key, ssh_config, tank_kv_path
 #   kv/admin/sops-age-keys                         age_keys.txt
 #   kv/workstation/github-mise                     password
-#   kv/workstation/claude-sync-age                 age_key
-#   kv/workstation/garage-s3-claude-sync-<host_id> access_key_id, secret_access_key (host_id: the machine's hostname, set by private.nix)
 set -euo pipefail
 umask 077
 
@@ -51,11 +49,3 @@ field "$(doc kv/admin/sops-age-keys)" age_keys.txt | write "$HOME/.config/sops/a
 # mise
 token=$(field "$(doc kv/workstation/github-mise)" password)
 write "$HOME/.config/mise/secrets.env.toml" 600 <<<"MISE_GITHUB_TOKEN='$token'"
-
-# claude-sync
-field "$(doc kv/workstation/claude-sync-age)" age_key | write "$HOME/.claude-sync/age-key.txt" 600
-s3=$(doc "kv/workstation/garage-s3-claude-sync-$host_id")
-config=$(<"$claude_sync_template")
-config=${config//@ACCESS_KEY_ID@/$(field "$s3" access_key_id)}
-config=${config//@SECRET_ACCESS_KEY@/$(field "$s3" secret_access_key)}
-write "$HOME/.claude-sync/config.yaml" 600 <<<"$config"

@@ -254,7 +254,7 @@ through Kopia, which needs neither: `repo/blob/s3/s3_storage.go` puts with multi
 objects, and uses object lock only when a retention is configured, which it is not.
 
 A copy gives every object a new modification time. A consumer that compares it sees everything as new: claude-sync did, so each
-desktop pushed before its first pull ([home](../migration/home.md#claude-sync)). niks3 does not: its garbage
+desktop pushed before its first pull. niks3 does not: its garbage
 collection goes by its database. restic does not either: its backend reads only names and sizes (`FileInfo`), and the age of a lock is in
 the lock itself. Barman does not: retention goes by the times in `backup.info` and the WAL names. `offsite-sync` does not: it runs with `--size-only`.
 Kopia compares it in two places, and neither loses data: its maintenance (`pack_gc.go`, `cleanup_logs.go`, `epoch_manager.go`) deletes only what is old
