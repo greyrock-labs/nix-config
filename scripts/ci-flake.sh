@@ -8,6 +8,13 @@
 # Usage: scripts/ci-flake.sh [base-ref]   (default origin/main)
 set -euo pipefail
 
+# TEST, never to be merged: a build that wants more memory than the runner has.
+image="$(sed -n 's/^NIX_IMAGE="\(.*\)"$/\1/p' "$(dirname "${BASH_SOURCE[0]}")/nix-in-container.sh")"
+echo "memory test starts"; date
+docker run --rm "$image" sh -c 'tail /dev/zero' || echo "docker run ended with $?"
+date; echo "memory test: still alive"
+exit 1
+
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 base="${1:-origin/main}"
 
