@@ -49,7 +49,7 @@ the plugin's `version` and also when lock file maintenance moves nixpkgs to a ne
 ## Discord Phoenix
 
 The Electron client cannot switch to Phoenix here: nixpkgs builds `discord` with `disableUpdater`, and with `disableUpdates = false` it exits at
-startup with "Cannot find module 'discord_desktop_core'" (1.0.173, 2026-12-27). So Phoenix is a package of its own next to it.
+startup with "Cannot find module 'discord_desktop_core'" (1.0.173, 2026-12-27). So Phoenix is a package of its own, and each client has a trait (`discord`, `discordPhoenix`; `nixos/home/discord.nix`).
 
 A Phoenix build expires about two weeks after it was made: 2.0.101989, uploaded 2026-12-18, showed "This build expires in 4 days" on 2026-12-27. It has
 no updater in the Nix store, and nixpkgs' package reaches the desktops only with a lock file update that waits for the owner. `pkgs/discord-phoenix` therefore

@@ -115,7 +115,7 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | Trait | Desktop (Todd's, and Andy's to come) | Workstation | Effect |
 | --- | --- | --- | --- |
 | workstation (runs the 1Password app) | yes | yes | 1Password config and agent |
-| gaming | yes | no | game stack (Discord is not part of it: the workstation uses it too) |
+| gaming | yes | no | game stack |
 | ffxiv | yes | no | FFXIV launcher, helper scripts and window rules; needs gaming (its own trait since 2026-12-23) |
 | fingerprint | no, face unlock replaced it | yes | `fprintd`, PAM changes |
 | faceUnlock | yes | no, it has no camera | face unlock with gaze for the lock screen, the login screen and polkit; a face login also opens KDE Wallet (`nixos/modules/face-unlock.nix`, [enrolling](install.md#4-after-the-first-boot)) |
@@ -126,6 +126,8 @@ dotfiles repository; templates and scripts test the trait, never the hostname.
 | sshServer | yes | yes | key-only SSH logins for the administrator (`mySystem.admin.name`) with `nixos/keys/todd.pub` and the agent's `nixos/keys/tank.pub` (`nixos/modules/ssh.nix`) |
 | wakeOnLan | yes | yes | wake from a magic packet on the wired network (`nixos/modules/wakeonlan.nix`); needs the firmware setting too |
 | homeBackup | yes | yes, with its own bucket | daily restic backup of `/home` to the NAS ([backup](../backup.md)) |
+| discord | no (Andy's: yes) | no | Discord's Electron client, started at login (`nixos/home/discord.nix`) |
+| discordPhoenix | yes (not Andy's) | yes | Discord Phoenix, started at login (`nixos/home/discord.nix`, [updates](../dependencies.md#discord-phoenix)) |
 | firefoxAutostart | no | yes | Firefox starts at login |
 | keychron | yes (not Andy's) | yes | udev access for configuring a Keychron keyboard with [Keychron Launcher](https://launcher.keychron.com) in Chrome (`nixos/modules/keychron.nix`) |
 | videoWallpaper | yes (not Andy's) | no | the wallpaper type Smart Video Wallpaper Reborn for the desktop and the lock screen (`nixos/modules/video-wallpaper.nix`, [video wallpaper](home.md#video-wallpaper)) |

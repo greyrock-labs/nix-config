@@ -33,6 +33,8 @@
       sshServer = lib.mkEnableOption "key-only SSH logins for the administrator";
       wakeOnLan = lib.mkEnableOption "waking from a magic packet on the wired network";
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";
+      discord = lib.mkEnableOption "Discord's Electron client, started at login";
+      discordPhoenix = lib.mkEnableOption "Discord Phoenix, Discord's Rust client, started at login (early access needs Nitro)";
       firefoxAutostart = lib.mkEnableOption "starting Firefox at login";
       keychron = lib.mkEnableOption "configuring a Keychron keyboard with Keychron Launcher in Chrome";
       videoWallpaper = lib.mkEnableOption "videos as the wallpaper of the desktop and the lock screen (needs `mySystem.desktop.plasma`)";

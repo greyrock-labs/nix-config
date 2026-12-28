@@ -79,7 +79,7 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   crafted commands, all as expected.
 - The mise, sops and ssh files are written by `home-secrets-sync`, so the parity script listed them as
   not ported; they were compared by hash after a sync.
-- `autostart/`: Nextcloud, Fluxer, Discord, Signal (in the tray), 1Password (1Password trait) and Firefox (trait `firefoxAutostart`, the
+- `autostart/`: Nextcloud, Fluxer, Discord or Discord Phoenix (traits `discord` and `discordPhoenix`), Signal (in the tray), 1Password (1Password trait) and Firefox (trait `firefoxAutostart`, the
   workstation's old autostart list had it) start from entries this
   configuration writes, named `nix-*.desktop`, with the application's name and icon (`myHome.autostart`). One removed
   in System Settings comes back at the next boot or home-manager activation; remove it here instead. The applications' own entries came over in the restore pointing at

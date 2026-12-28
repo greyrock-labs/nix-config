@@ -59,11 +59,6 @@ in
         icon = "com.nextcloud.desktopclient.nextcloud";
         exec = "nextcloud --background";
       };
-      discord = {
-        name = "Discord";
-        icon = "discord";
-        exec = "discord";
-      };
       signal = {
         name = "Signal";
         icon = "signal-desktop";

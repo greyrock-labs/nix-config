@@ -3,6 +3,7 @@
   imports = [
     ./apps.nix
     ./desktop.nix
+    ./discord.nix
     ./ffxiv.nix
   ];
 

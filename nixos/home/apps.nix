@@ -32,7 +32,6 @@ in
       # Not in nixpkgs: pkgs/claude-desktop, kept current by Renovate (docs/dependencies.md)
       inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.claude-desktop
       chatgpt
-      discord
       google-chrome
       ffmpegthumbnailer
       haruna

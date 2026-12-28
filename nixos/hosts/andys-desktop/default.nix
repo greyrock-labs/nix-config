@@ -41,6 +41,7 @@
       homeBackup = true;
       sshServer = true;
       wakeOnLan = true;
+      discord = true;
     };
   };
 
