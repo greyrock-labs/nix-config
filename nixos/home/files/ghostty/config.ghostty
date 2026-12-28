@@ -2,10 +2,10 @@
 theme = catppuccin-mocha.conf
 
 # Fonts
-# Arch packages the Nerd Fonts build of Krypton as MonaspiceKr (otf-monaspace-nerd);
+# The Nerd Fonts build of Krypton in nixpkgs' monaspace (MonaspiceKr was its name on Arch);
 # fontconfig substitutes a missing family instead of failing, so a fallback line cannot work.
 # Ghostty finds the bold and italic faces in the family itself.
-font-family = MonaspiceKr Nerd Font
+font-family = Monaspace Krypton NF
 font-size = 12
 font-thicken = true
 
