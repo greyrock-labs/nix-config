@@ -15,6 +15,7 @@ in
   ];
 
   mySystem = {
+    dnsRecords.ci-test.cname = "dns-02.internal.greyrock.io";
     boot.enable = true;
 
     # Static, as Fedora's NetworkManager had it (home-ops ansible/dns/inventory.yaml and playbook.yaml, tag `network`;
