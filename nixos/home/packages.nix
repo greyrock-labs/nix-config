@@ -9,6 +9,9 @@
     alacritty
     bambu-studio
     bcompare
+    # Discord's Rust client, next to the Electron one (apps.nix); early access needs Nitro. Kept current by Renovate, because
+    # its builds expire (pkgs/discord-phoenix)
+    inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.discord-phoenix
     lmstudio
     meld
     fluxer-bin

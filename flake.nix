@@ -42,6 +42,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Only for discord-phoenix's recipe (packages below), merged into nixpkgs 2026-12-27 and not in nixos-unstable yet.
+    # Unused once `nixpkgs` has the package: lib.notices below then says to remove this input.
+    nixpkgs-master.url = "github:nixos/nixpkgs/master";
+
     # Face unlock (nixos/modules/face-unlock.nix); not in nixpkgs. It follows our nixpkgs, so CI builds it into our own cache
     # and the machines need not trust upstream's.
     gaze = {
@@ -121,6 +125,12 @@
         in
         {
           claude-desktop = desktop.callPackage ./pkgs/claude-desktop/package.nix { };
+          # Our nixpkgs' recipe as soon as it has one, until then nixpkgs master's
+          discord-phoenix = desktop.callPackage ./pkgs/discord-phoenix/package.nix {
+            recipe =
+              desktop.discord-phoenix
+                or (desktop.callPackage "${inputs.nixpkgs-master}/pkgs/by-name/di/discord-phoenix/package.nix" { });
+          };
           smart-video-wallpaper-reborn =
             desktop.callPackage ./pkgs/smart-video-wallpaper-reborn/package.nix
               { };
@@ -139,6 +149,14 @@
         inherit (nixpkgs) lib;
         configurations = inputs.self.nixosConfigurations;
       };
+
+      # Clean-ups that became possible, one Markdown line each. scripts/closure-diff.sh puts them on top of the comment CI
+      # posts on a pull request that changes flake.lock; they block nothing.
+      lib.notices = nixpkgs.lib.optional (nixpkgs.legacyPackages.${system} ? discord-phoenix) (
+        "`nixpkgs` now has `discord-phoenix` and our package uses its recipe. After this merges, remove the input "
+        + "`nixpkgs-master`, the fallback in `packages` and this notice (`flake.nix`), and the row and paragraph in "
+        + "`docs/dependencies.md`. `pkgs/discord-phoenix` stays while Discord's builds expire."
+      );
 
       checks.${system} = {
         # Fails at evaluation, so `nix flake check --no-build` (CI) catches a manifest that is out of date.

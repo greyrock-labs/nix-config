@@ -26,6 +26,11 @@ echo "<!-- closure-diff -->"
 echo "## Package changes per host"
 echo
 echo "Each host's system closure in this pull request against \`$(git rev-parse --short "$old")\`, where it leaves \`main\` (\`nvd diff\`)."
+# Clean-ups this lock file makes possible (lib.notices in flake.nix).
+notices="$(n eval --raw .#lib.notices --apply 'ns: builtins.concatStringsSep "\n" (map (t: "- " + t) ns)')"
+if [ -n "$notices" ]; then
+  printf '\n### To clean up\n\n%s\n' "$notices"
+fi
 for host in $new_hosts; do
   echo
   echo "### $host"

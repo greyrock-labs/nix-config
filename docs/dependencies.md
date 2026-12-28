@@ -10,6 +10,8 @@ the branch prefix `renovate-`, labels and the timezone.
 | --- | --- | --- |
 | Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, comin, gaze, catppuccin-limine) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
 | Claude Code (flake input `claude-code`, [sadjow/claude-code-nix](https://github.com/sadjow/claude-code-nix)) | the commit in its `url` in `flake.nix`, and `flake.lock` | Nix manager, in its own pull request that automerges (below) |
+| Discord Phoenix, Discord's Rust client (`pkgs/discord-phoenix`) | `tag` and `sha256` in its `package.nix` | zot's regex manager with a custom datasource (`customDatasources` in `.renovaterc.json5`) that reads version and hash from Discord's update feed; automerges ([below](#discord-phoenix)) |
+| Its recipe (flake input `nixpkgs-master`, temporary: [below](#discord-phoenix)) | `flake.lock` | lock file maintenance |
 | The whole lock file | `flake.lock` | lock file maintenance |
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.forgejo/workflows/` | the actions manager |
@@ -43,6 +45,21 @@ inherited that, loaded the package's older NSS and exited with "version `NSS_3.1
 Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (`pkgs/caddy-cloudflare`) are each nixpkgs'
 `caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
 the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release. CI fills it in either way.
+
+## Discord Phoenix
+
+The Electron client cannot switch to Phoenix here: nixpkgs builds `discord` with `disableUpdater`, and with `disableUpdates = false` it exits at
+startup with "Cannot find module 'discord_desktop_core'" (1.0.173, 2026-12-27). So Phoenix is a package of its own next to it.
+
+A Phoenix build expires about two weeks after it was made: 2.0.101989, uploaded 2026-12-18, showed "This build expires in 4 days" on 2026-12-27. It has
+no updater in the Nix store, and nixpkgs' package reaches the desktops only with a lock file update that waits for the owner. `pkgs/discord-phoenix` therefore
+takes nixpkgs' recipe and sets the version itself; Renovate moves it from the feed Discord's own updater reads, and the update automerges once the `Flake check`
+has built it. Drop `pkgs/discord-phoenix` for nixpkgs' package only when Discord's builds no longer expire.
+
+The recipe was merged into nixpkgs on 2026-12-27 and `nixos-unstable` did not have it yet, so it comes from the input `nixpkgs-master`, built with our own
+packages. `flake.nix` prefers our nixpkgs' recipe, so that switch happens by itself with the lock file update that brings it. Removing the input is then left:
+`lib.notices` in `flake.nix` has a line for it from that moment, and `scripts/closure-diff.sh` puts it under "To clean up" in the comment CI posts on every pull
+request that changes `flake.lock`. It is a notice and not a failing check, because a check would block the very update that brings the recipe.
 
 ## Package hashes
 

@@ -171,6 +171,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-master": {
+      "locked": {
+        "lastModified": 1798423201,
+        "narHash": "sha256-gKOWVMgp3FKhNd017149kIF1xfUAi3HuHORctAkmTao=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "77a4d7c2bae12e5c5eab203393129af9c8c362d5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "master",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-stable": {
       "locked": {
         "lastModified": 1797808816,
@@ -235,6 +251,7 @@
         "gaze": "gaze",
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs_2",
+        "nixpkgs-master": "nixpkgs-master",
         "nixpkgs-stable": "nixpkgs-stable",
         "plasma-manager": "plasma-manager"
       }

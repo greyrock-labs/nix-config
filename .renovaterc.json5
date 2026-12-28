@@ -17,6 +17,15 @@
   // this Renovate takes such a branch for one edited by hand and stops rebasing and merging it. When it rebases, the
   // commit is lost and the check adds it again.
   gitIgnoredAuthors: ["keymaker@greyrock.io"],
+  customDatasources: {
+    // Discord's update feed for Phoenix: one object with the newest version, as an array of numbers, and its SHA-256.
+    "discord-phoenix": {
+      defaultRegistryUrlTemplate: "https://updates.discord.com/distributions/phoenix/manifests/latest?channel=stable&platform=linux&arch=x64",
+      transformTemplates: [
+        '{"releases": [{"version": $join(full.host_version.$string(), "."), "digest": full.package_sha256}]}',
+      ],
+    },
+  },
   customManagers: [
     {
       description: "Container image pinned in scripts/*.sh after a `# renovate:` comment",
@@ -36,7 +45,7 @@
       extractVersionTemplate: "^v?(?<version>.+)$",
     },
     {
-      description: "Release binary in pkgs/*/package.nix after a `# renovate:` comment, with its SHA-256 (hex): datasource github-release-attachments updates both, so it needs the tag unchanged (no extractVersion)",
+      description: "Release binary in pkgs/*/package.nix after a `# renovate:` comment, with its SHA-256 (hex): datasource github-release-attachments (or custom.discord-phoenix above) updates both, so it needs the tag unchanged (no extractVersion)",
       customType: "regex",
       managerFilePatterns: ["/^pkgs/[^/]+/package\\.nix$/"],
       matchStrings: [
