@@ -42,5 +42,5 @@ entry again:
   `BootCurrent` and the first of `BootOrder` on Limine, and the journal has the disk unlocked 0.6 seconds after the attempt began, by the TPM.
 - [x] todds-workstation (2026-12-27): the old systemd-boot, its images and its two firmware entries are gone, as on todds-desktop, with the same
   checks and results.
-- [ ] andys-desktop: not installed yet.
+- [ ] andys-desktop: configured, so the install puts Limine on it; not installed yet. Its Windows entry needs `windowsEsp`, read at the install.
 - [ ] Then: Limine as the default of `mySystem.boot.loader` on desktops, and lanzaboote out of the flake.

@@ -143,6 +143,8 @@ A box is ticked only when it was verified; the line says how.
     copy FanControl's folder off first;
   - [ ] the recovery passphrase made in the owner's 1Password, then the disk encrypted by the install itself
     ([disk encryption](disk-encryption.md#andys-desktop));
+  - [ ] Windows in the boot menu: `mySystem.boot.limine.windowsEsp` set to the partition UUID of Windows' ESP on its own disk
+    (`lsblk -o NAME,SIZE,PARTTYPENAME,PARTUUID`; [Limine](../limine.md));
   - [ ] hardware compared with `hardware.nix` (`nixos-generate-config --show-hardware-config`), the fan chip with `it87`:
     drop the setting for what it does not have;
   - [ ] face unlock, no fingerprint (owner, 2026-12-27): the webcam's id from `lsusb` against `faceUnlock.camera`, which assumes todds-desktop's

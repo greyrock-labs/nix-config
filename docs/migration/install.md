@@ -118,7 +118,7 @@ Before you reboot, check that the firmware will start the new system:
 efibootmgr
 ```
 
-`Linux Boot Manager` must be first in `BootOrder`. If it is not, put it first with
+`Limine` must be first in `BootOrder`. If it is not, put it first with
 `sudo efibootmgr --bootorder <its number>,<the others>` (or choose it in the firmware's boot menu), or the
 machine boots the installer from the network again. Then `reboot`.
 
