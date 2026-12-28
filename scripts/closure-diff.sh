@@ -10,8 +10,11 @@ n() { nix --extra-experimental-features "nix-command flakes" "$@"; }
 hosts() {
   n eval --raw "$1#nixosConfigurations" --apply 'c: builtins.concatStringsSep " " (builtins.attrNames c)'
 }
+# Out-links in this container are garbage collector roots while it runs: without one, a collection that a later build
+# starts by itself (min-free) can delete a closure before it is compared.
+roots="$(mktemp -d)"
 build() {
-  n build --no-link --print-out-paths --option fallback true \
+  n build --out-link "$roots/$3" --print-out-paths --option fallback true \
     --cores "${NIX_BUILD_CORES:-0}" --max-jobs "${NIX_MAX_JOBS:-auto}" \
     --option extra-substituters "${NIKS3_SERVER_URL:-$NIKS3_URL}" \
     --option extra-trusted-public-keys "$CACHE_PUBLIC_KEY" \
@@ -42,8 +45,8 @@ for host in $new_hosts; do
       continue
       ;;
   esac
-  new_out="$(build . "$host")"
-  old_out="$(build "$oldref" "$host")"
+  new_out="$(build . "$host" "new-$host")"
+  old_out="$(build "$oldref" "$host" "old-$host")"
   echo '```'
   nvd --color never diff "$old_out" "$new_out"
   echo '```'
