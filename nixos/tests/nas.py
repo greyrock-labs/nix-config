@@ -75,7 +75,7 @@ with subtest("OpenBao data written by the release's own binary"):
         f"{R} bao kv put kv/hosts/nas/garage-ui-admin-token token=placeholder",
         f"{R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id=placeholder secret_access_key=placeholder",
         f"{R} bao kv put kv/hosts/nas/openbao-backups-age public_key={recipient}",
-        f"{R} bao kv put kv/hosts/nas/cloudflare-r2-openbao-backups access_key_id=r2key secret_access_key=r2secret endpoint=http://10.1.20.23:9000",
+        f"{R} bao kv put kv/hosts/nas/backblaze-b2-openbao-backups access_key_id=b2key secret_access_key=b2secret endpoint=http://10.1.20.23:9000 region=us-east-005",
         f"{R} bao kv put kv/hosts/nas/cloudflare-caddy password=x",
         f"{R} bao kv put kv/hosts/nas/google-trust-services-eab-caddy kid=x hmac=eA",
     )
@@ -172,7 +172,7 @@ with check("BGP"):
 
 with check("OpenBao snapshot"):
     nas.succeed("systemctl start openbao-backup")
-    peer.succeed("age -d -i /root/age.key /var/lib/r2/home-ops-openbao-backups/nas-*.snap.age | tar tz | grep state.bin")
+    peer.succeed("age -d -i /root/age.key /var/lib/b2/home-ops-openbao-backups/nas-*.snap.age | tar tz | grep state.bin")
     m = nas.succeed("curl -s http://10.1.20.12:9100/metrics")
     for k in ("openbao_snapshot_last_success_timestamp_seconds", "openbao_snapshot_last_size_bytes", "openbao_unseal_tls_not_after_seconds"):
         assert f"\n{k} " in m, k

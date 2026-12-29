@@ -23,8 +23,8 @@ What it does now is under "Host configuration", and how to operate it in home-op
   `nas.internal.greyrock.io`.
 - **S3** (`s3.greyrock.io`): Garage, in Docker behind Traefik. TrueNAS's built-in S3 service (unit `truenas_s3`, binary `s3d`,
   `10.1.20.12:9000`) still runs, without a bucket, a key or a route. Buckets and users:
-  - `kopiur`: cluster app backups (kopiur), mirrored to R2. On Garage since 2026-12-23.
-  - `cnpg`: CloudNativePG backups, mirrored to R2 by `offsite-sync`. On Garage since 2026-12-23.
+  - `kopiur`: cluster app backups (kopiur), mirrored to B2. On Garage since 2026-12-23.
+  - `cnpg`: CloudNativePG backups, mirrored to B2 by `offsite-sync`. On Garage since 2026-12-23.
   - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable. On Garage since 2026-12-23.
   - `restic-todds-desktop`, `restic-todds-workstation`: each desktop's `/home` backup
     ([backup](../backup.md)). On Garage since 2026-12-23.
@@ -37,7 +37,7 @@ What it does now is under "Host configuration", and how to operate it in home-op
   - `06-zot`: the container registry `registry.greyrock.io`.
   - `04-garage`: Garage, the S3 service that replaces TrueNAS's ("S3" below); all buckets are on it.
   - `07-openbao`: OpenBao `bao.greyrock.io`, unsealed through dns-01's unlocker (transit seal), with a
-    nightly snapshot to R2.
+    nightly snapshot to B2.
 - **Configured in the TrueNAS UI, not in any repository:** everything under "Inventory from TrueNAS".
 
 ## Inventory from TrueNAS
@@ -160,7 +160,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | none | `services.prometheus.exporters.zfs` (trait `zfsExporter`) | new, port 9134: space of each pool and dataset (used, free, by snapshots, compression) and pool fragmentation, for the Grafana dashboard "ZFS" in home-ops. It runs unprivileged |
 | CoolerControl | `programs.coolercontrol` (`nixos/modules/coolercontrol.nix`, trait `coolercontrol`) | settings per host in `mySystem.coolercontrol.settingsDir`; the NAS leaves `it87.enable` off, its fans are on the BMC: the container uses `ipmitool` and the script `fan` through a plugin (home-ops `docker/nas/05-coolercontrol`), which `nixos/modules/nas/fans.nix` (trait `bmcFans`) brings; the plugin is `pkgs/coolercontrol-custom-device` |
 | zot | `pkgs/zot` with a systemd unit of its own | not in nixpkgs, no NixOS module; same data, own user. See "zot" below |
-| OpenBao | `services.openbao` | same Raft data and transit seal config; nightly R2 snapshot as a systemd timer |
+| OpenBao | `services.openbao` | same Raft data and transit seal config; nightly B2 snapshot as a systemd timer |
 | doco-cd | not needed | comin deploys |
 
 ### S3
@@ -331,8 +331,8 @@ with it paused.
 1. Check that the Garage bucket is empty (`rclone lsf garage:<b>` prints nothing) and that the consumer's key has no
    permission on it yet: only the key rclone copies with can write there until step 4. Then copy while the consumer
    keeps running: `rclone copy --metadata s3d:<b> garage:<b>`.
-2. Stop the consumer; it stays stopped until it has its new key in step 4. For `cnpg` and `kopiur`, first suspend the R2 mirror as well (home-ops
-   `docs/backups/restore-from-r2.md` has the commands): `offsite-sync` runs `rclone sync`, which deletes from R2
+2. Stop the consumer; it stays stopped until it has its new key in step 4. For `cnpg` and `kopiur`, first suspend the R2 mirror (B2 since 2026-12-29) as well (home-ops
+   `docs/backups/restore-from-b2.md` has the commands): `offsite-sync` runs `rclone sync`, which deletes from R2
    what its source does not have, so it must never read a partly filled bucket.
 3. Final pass, only while the consumer has never written to Garage: `rclone sync --metadata --dry-run s3d:<b> garage:<b>` first,
    whose deletions may only be objects the consumer deleted from `s3d` since step 1, then the same without `--dry-run`,
@@ -361,7 +361,7 @@ with it paused.
    bucket at step 1. The R2 mirror resumes only when its source is the bucket the consumer writes to and is complete.
 
 All six have moved, and the old keys, buckets and datasets are gone ("Status"), so there is no way back to `s3d` (step 5): what is on Garage is the only
-copy on the NAS. `kopiur` and `cnpg` are also in R2; the two restic buckets have no other copy ([backup](../backup.md)).
+copy on the NAS. `kopiur` and `cnpg` are also in B2; the two restic buckets have no other copy ([backup](../backup.md)).
 
 ### zot
 
@@ -420,7 +420,7 @@ Two things the tests showed:
   while OpenBao is sealed waits too.
 
 The configuration runs in a VM test, `nixos/tests/nas.nix`: pools made with `altroot=/mnt`, OpenBao data written by the release's own binary, and a second machine as
-unlocker, cluster node, router, Pocket ID and R2. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
+unlocker, cluster node, router, Pocket ID and B2. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
 
 ```sh
 nix build -L path:.#checks.x86_64-linux.nas
@@ -442,7 +442,7 @@ Nothing was minted or stored for step 45. Kept, all of them exist:
 |---|---|---|---|
 | none (random value) | generated, not issued | `kv/hosts/nas/garage#rpc_secret` | Garage |
 | zot's three | see [zot](#zot) | `kv/hosts/nas/zot`, `kv/cluster-push/pocket-id-zot` | zot |
-| R2 token limited to the bucket `home-ops-openbao-backups` (its label is in the path's metadata or the Cloudflare dashboard, not read here) | Cloudflare | `kv/hosts/nas/cloudflare-r2-openbao-backups#access_key_id`, `#secret_access_key`, `#endpoint` | OpenBao's nightly snapshot |
+| `home-ops-openbao-backups`, limited to that bucket and without `deleteFiles` | Backblaze, B2 application keys | `kv/hosts/nas/backblaze-b2-openbao-backups#access_key_id`, `#secret_access_key`, `#endpoint`, `#region` | OpenBao's nightly snapshot |
 | none (age recipient; the private key is only in the owner's 1Password) | generated, not issued | `kv/hosts/nas/openbao-backups-age#public_key` | OpenBao's nightly snapshot |
 | token `openbao-snapshot` | OpenBao on `nas` | the file `/mnt/tank/apps/openbao/backup/snapshot-token`, which stays on the dataset | OpenBao's nightly snapshot |
 | seal token of the unlocker | OpenBao on `dns-01` | the owner's 1Password, `Unlocker dns-01 - seal token`; at the install `/var/lib/openbao-seal/seal-token`, root, `0400`, no trailing newline | OpenBao's seal |
