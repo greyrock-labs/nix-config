@@ -1,7 +1,7 @@
 # Repository instructions
 
 Canonical, agent-independent policy; `CLAUDE.md` is a symlink to this file. It is loaded in every session: keep it short, put
-detail in `docs/`. Conditional guidance goes in `.agents/instructions/`, review rules in `.agents/rules/`, workflows in
+detail in `docs/`. Conditional guidance goes in `.agents/instructions/`, workflows in
 `.agents/skills/`. Personal preferences, credentials and permissions belong in user-level config.
 
 A NixOS flake for three desktops (todds-desktop, todds-workstation, and andys-desktop, not installed yet; home-manager for each
@@ -34,7 +34,8 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   never invent tool results or compatibility claims.
 - Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same PR, including the checklist of an
   open plan. A change to `nixos/` or `flake.nix` without Markdown is blocked (hook and `Docs check` workflow) unless a commit message or
-  the PR description has `Docs: none - <reason>`. What stale means: `.agents/rules/docs-current.md`.
+  the PR description has `Docs: none - <reason>`. Nothing checks that the docs are
+  still true: read what describes the change before pushing.
 - Docs are for the next agent: what is true, how it was verified, what is not done. Tick a checklist item only with the command
   and result that verified it; keep ticked items. State a version only when it is part of the fact ("fails before 1.1.0").
 
@@ -79,8 +80,10 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   merge once CI passes and report it. Ask first only when the PR goes beyond what was approved, CI flags a problem, or it risks
   data loss.
 - Never force-merge past a failing or pending check, even as admin: only the owner overrides, per PR.
-- `Build Success` and `Docs updated` are the required checks. Kritika reviews too, but is not required: answer a finding that does not
-  apply on its thread, then ask for a new review with the comment `@greyrock-kritika review`.
+- `Build Success` and `Docs updated` are the required checks. Kritika reviews too, except changes to `docs/` alone, but is
+  not required. Answer all findings in one ordinary comment that does not mention the bot, because every reply in a thread starts
+  another model run. Then resolve only the threads that are fixed or do not apply: resolving one dismisses its finding. Do not ask
+  for a new review.
 - `gh pr` does not work in cloud sessions. Use the API there:
   - open: `gh api repos/greyrock-labs/nix-config/pulls -f title=... -f head=<branch> -f base=main -F body=@<file>`
   - merge: `gh api -X PUT repos/greyrock-labs/nix-config/pulls/<n>/merge -f merge_method=squash`
