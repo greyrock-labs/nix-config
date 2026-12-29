@@ -7,7 +7,8 @@
 # CONTAINER_ENGINE selects podman (default) or docker. The `nix-store` volume keeps downloads
 # between runs, and `nix-cache` keeps Nix's git cache, so flake inputs such as nixpkgs are unpacked
 # once, not on every run. NIX_CONFIG, if set, reaches the container (CI sets min-free/max-free
-# there). Renovate keeps the image below current.
+# there). NIX_KVM=1 gives the container /dev/kvm, for the VM tests (scripts/flake-vm-tests.sh).
+# Renovate keeps the image below current.
 set -euo pipefail
 
 # renovate: datasource=docker depName=docker.io/nixos/nix
@@ -17,13 +18,18 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 engine="${CONTAINER_ENGINE:-podman}"
 
+devices=()
+if [ "${NIX_KVM:-}" = 1 ]; then
+  devices=(--device /dev/kvm)
+fi
+
 # The arguments reach the container as "$@" of the inner shell, so nothing is re-parsed.
 # GitHub Actions OIDC variables (set only in a job with `id-token: write`) reach the container
 # so scripts/niks3-oidc-token.sh can mint the cache push token; NIX_BUILD_CORES and NIX_MAX_JOBS reach it for the
 # builds scripts/closure-diff.sh runs inside. `-e NAME` forwards a variable only if set.
 cid="$("$engine" create -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e NIKS3_SERVER_URL \
   -e NIX_BUILD_CORES -e NIX_MAX_JOBS \
-  -e NIX_CONFIG -v nix-store:/nix -v nix-cache:/root/.cache -w /src "$NIX_IMAGE" sh -c '
+  -e NIX_CONFIG "${devices[@]}" -v nix-store:/nix -v nix-cache:/root/.cache -w /src "$NIX_IMAGE" sh -c '
   git config --global --add safe.directory /src
   exec nix --extra-experimental-features "nix-command flakes" "$@"' sh "$@")"
 trap '"$engine" rm -f "$cid" >/dev/null' EXIT

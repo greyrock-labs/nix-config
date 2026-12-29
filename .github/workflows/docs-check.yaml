@@ -12,6 +12,12 @@ on:
       - synchronize
       - reopened
       - edited
+  # Required in the merge queue too, where the job is skipped: the pull request already passed it.
+  merge_group:
+    types:
+      - checks_requested
+    branches:
+      - main
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,7 +30,7 @@ jobs:
   docs-check:
     name: Docs updated
     # Renovate's dependency bumps change versions, not documented behaviour. A skipped job counts as passed.
-    if: ${{ !startsWith(github.head_ref, 'renovate-') }}
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'renovate-') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

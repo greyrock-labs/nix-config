@@ -1,0 +1,9 @@
+# actionlint's configuration (nixos/tests/lint.nix runs it).
+self-hosted-runner:
+  labels:
+    - nix-config-runner
+paths:
+  .github/workflows/ci.yaml:
+    ignore:
+      # GitHub has `queue`; actionlint 1.7.12 does not know it.
+      - 'unexpected key "queue" for "concurrency" section'

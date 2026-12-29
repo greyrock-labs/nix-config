@@ -37,5 +37,6 @@ dotfiles. Start at [migration/README.md](migration/README.md).
 
 - [Limine](limine.md): the boot loader of the desktops, its theme, and what to do when it does not start.
 - [Dependency updates](dependencies.md): what Renovate manages here and the automerge policy.
+- [CI](ci.md): what runs on a pull request, what is skipped, and the merge queue.
 - [Binary cache](cache.md): where builds are pushed and read, and how CI authenticates to it.
 - [Scheduled /home backup](backup.md): the daily restic backup of each desktop to the NAS, its setup and restore.

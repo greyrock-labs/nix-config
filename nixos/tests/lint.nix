@@ -1,0 +1,37 @@
+# Formatting, shell scripts, workflows and the scripts' own tests. CI builds it; locally: scripts/flake-lint.sh.
+# Not here: nixos/modules/nas/fan.sh and nixos/home/files/private/home-secrets-sync.sh. They have no shebang because
+# writeShellApplication adds it, and it runs shellcheck on them when it builds them.
+{ pkgs, src }:
+pkgs.runCommand "lint"
+  {
+    nativeBuildInputs = with pkgs; [
+      actionlint
+      git
+      jq
+      nixfmt
+      python3
+      shellcheck
+    ];
+  }
+  ''
+    export HOME=$TMPDIR
+    cd ${src}
+
+    echo "nixfmt"
+    find . -name '*.nix' -print0 | xargs -0 nixfmt --check
+
+    echo "shellcheck"
+    shellcheck -x -P SCRIPTDIR scripts/*.sh
+    # They source files that exist only on the machine (SC1091).
+    shellcheck -S warning -e SC1091 nixos/home/files/bin/claude-tank-setup nixos/home/files/claude/*.sh \
+      nixos/home/files/ffxiv/*.sh nixos/home/files/ffxiv/*.sh.in
+
+    echo "actionlint"
+    actionlint -config-file .github/actionlint.yaml .github/workflows/*.yaml
+
+    echo "the scripts' tests"
+    bash scripts/test-ci-changes.sh
+    bash scripts/test-identity-guard.sh
+
+    touch $out
+  ''

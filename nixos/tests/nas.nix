@@ -1,5 +1,5 @@
 # The NAS's configuration (nixos/hosts/nas) in a VM, on pools and OpenBao data made the way TrueNAS and Docker left them.
-# Throwaway data only. CI evaluates it (it is one of the flake's `checks`) and does not run it. To run it, on a machine with
+# Throwaway data only. CI runs it when something in it changed (scripts/flake-vm-tests.sh). To run it alone, on a machine with
 # /dev/kvm: nix build -L path:.#checks.x86_64-linux.nas
 #
 # Not covered: the real certificate (Caddy's internal CA stands in), the BMC (a stub ipmitool), SMART, comin, the boot loader.

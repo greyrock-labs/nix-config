@@ -24,9 +24,8 @@ from it before building anything themselves.
   0.7 MB/s from niks3.
 - CI: the `Flake check` job (`.github/workflows/ci.yaml`, which runs `scripts/ci-flake.sh`) builds every host's
   system closure (every name in `nixosConfigurations`) and every package in the flake's `packages`, in one `nix build`,
-  so a package no host uses yet is cached too, with the cache as an extra substituter when a
-  pull request changes what the build reads, then pushes them all, so each machine's comin mostly downloads.
-  A pull request that changes only Markdown skips the job.
+  so a package no host uses yet is cached too, with the cache as an extra substituter,
+  then pushes them all, so each machine's comin mostly downloads. What else the job does and when it is skipped: [CI](ci.md).
   `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on
   `nix-config-runner`, a runner in the home cluster (home-ops `kubernetes/apps/actions-runner-system`), one at a time, capped at 8 cores and 2 parallel builds. The runner keeps Docker's data, and with it the
   `nix-store` and `nix-cache` volumes, on one persistent claim (its README there), so a job fetches and

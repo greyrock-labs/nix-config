@@ -136,7 +136,8 @@ with check("Caddy: OpenBao with the client's address, zot"):
     code = peer.succeed(login)
     assert code != "200", "the NAS's AppRole works from another host"
     assert peer.succeed(login + " -H 'X-Forwarded-For: 10.1.25.21'") != "200", "a client can forge its address"
-    peer.succeed(f"{curl} https://registry.greyrock.io/v2/_catalog | grep repositories")
+    # The unit is up before zot listens.
+    peer.wait_until_succeeds(f"{curl} https://registry.greyrock.io/v2/_catalog | grep repositories", timeout=60)
     peer.fail("curl -s -m 3 http://10.1.25.21:8200/v1/sys/health")
     peer.succeed("curl -sf http://10.1.20.12:9201/v1/sys/metrics?format=prometheus | grep vault_core_unsealed")
 
@@ -193,8 +194,10 @@ with check("fans"):
     nas.wait_until_succeeds("systemctl is-active cc-plugin-custom-device", timeout=60)
     print(nas.succeed("journalctl -u coolercontrold -u cc-plugin-custom-device --no-pager | tail -n 60"))
     nas.wait_until_succeeds("journalctl -u coolercontrold | grep -q 38130835345f24d77ffcfffbf08825cf3518e7694ec494cd33ce00207cdf74b4", timeout=60)
-    nas.succeed("fan rpm 3 | grep -x 1300")
-    nas.succeed("fan set 2 50; fan duty 2 | grep -x 50")
+    # CoolerControl reads the fans too. A read of its own that overlaps the set puts the old duties back in the cache for 2 s.
+    nas.wait_until_succeeds("fan rpm 3 | grep -x 1300", timeout=30)
+    nas.succeed("fan set 2 50")
+    nas.wait_until_succeeds("fan duty 2 | grep -x 50", timeout=10)
     peer.succeed(f"{curl} https://coolercontrol.greyrock.io/ | grep -i '<html'")
 
 print(nas.succeed("systemctl --failed --no-pager || true"))

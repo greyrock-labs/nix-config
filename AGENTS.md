@@ -84,9 +84,13 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   not required. Answer all findings in one ordinary comment that does not mention the bot, because every reply in a thread starts
   another model run. Then resolve only the threads that are fixed or do not apply: resolving one dismisses its finding. Do not ask
   for a new review.
+- When the ruleset on `main` has the merge queue ([docs/ci.md](docs/ci.md#merge-queue)), `gh pr merge <n>` puts the pull request in the queue: it is
+  merged only once `gh pr view <n>` says so.
 - `gh pr` does not work in cloud sessions. Use the API there:
   - open: `gh api repos/greyrock-labs/nix-config/pulls -f title=... -f head=<branch> -f base=main -F body=@<file>`
   - merge: `gh api -X PUT repos/greyrock-labs/nix-config/pulls/<n>/merge -f merge_method=squash`
+  - with the merge queue on (not verified yet): `gh api graphql -f query='mutation($id:ID!,$sha:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$sha}){clientMutationId}}' -f id=<node_id> -f sha=<head sha>`,
+    with both values from `gh api repos/greyrock-labs/nix-config/pulls/<n>`
 - One PR per goal, not per step: every PR and every push that Kritika reviews uses up a limited plan. Follow-ups the owner asks for
   go into the same PR while it is open. Unrelated goals get their own PRs. Split one goal only when a part has to be live before the
   next, or when a risky change should be easy to undo by itself. The `docs/` split below is the exception to all of this.
@@ -130,10 +134,12 @@ What it manages and the automerge policy: [docs/dependencies.md](docs/dependenci
 
 - `scripts/flake-check.sh`: evaluates every configuration and the flake's `checks`.
 - `scripts/flake-build.sh [host...]`: builds the named hosts, or every host and package (heavy).
+- `scripts/flake-lint.sh`: formatting, shell scripts, workflows and the scripts' own tests.
+- `scripts/flake-vm-tests.sh`: boots the VM tests `limine` and `nas`; needs `/dev/kvm`.
 - `scripts/flake-diff.sh [base-ref]`: each host's package changes against `origin/main`.
 - `scripts/nix-in-container.sh <nix arguments>`: anything else. Update `flake.lock` as a separate run.
 
-The `Flake check` CI job runs the same scripts and builds only when the change affects a build ([docs/cache.md](docs/cache.md)).
+The `Flake check` CI job runs the same scripts; only Markdown and Renovate's configuration skip it ([docs/ci.md](docs/ci.md)).
 
 Report which checks ran and any gap; never claim an evaluation or build passed that did not run. A machine
 configuration that evaluates is not proof that it boots: only the owner's first boot is.

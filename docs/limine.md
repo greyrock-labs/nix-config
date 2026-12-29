@@ -11,7 +11,7 @@ The servers keep systemd-boot, the VPSs GRUB.
 - [Secure Boot](migration/secure-boot.md) uses the same keys as before. The TPM unlock of an [encrypted disk](migration/disk-encryption.md) is bound to
   PCR 7, and Limine measures only into PCRs 8 and 9. On todds-desktop the TPM's event log has the owner's certificate in PCR 7 once, although
   it verified both systemd-boot and the kernel image, so Limine signed with it gives the same value: the disk unlocked without enrolling again.
-- `nixos/tests/limine.nix` boots it in a VM and takes a picture of the menu, with Secure Boot on. It passed on 2026-12-27.
+- `nixos/tests/limine.nix` boots it in a VM and takes a picture of the menu, with Secure Boot on. CI runs it when something in it changed ([CI](ci.md)).
 
 ## When it does not start
 

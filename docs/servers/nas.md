@@ -420,7 +420,7 @@ Two things the tests showed:
   while OpenBao is sealed waits too.
 
 The configuration runs in a VM test, `nixos/tests/nas.nix`: pools made with `altroot=/mnt`, OpenBao data written by the release's own binary, and a second machine as
-unlocker, cluster node, router, Pocket ID and R2. CI evaluates it and does not run it. To run it, on a machine with `/dev/kvm`:
+unlocker, cluster node, router, Pocket ID and R2. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
 
 ```sh
 nix build -L path:.#checks.x86_64-linux.nas
