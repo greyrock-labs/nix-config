@@ -27,8 +27,8 @@ let
 in
 {
   # Caddy for a host's internal web pages, as <name>.greyrock.io on one address: the resolvers, the dns hosts and the
-  # NAS. One *.greyrock.io certificate from Google Trust Services (DNS challenge at Cloudflare, through the
-  # plugin in pkgs/caddy-cloudflare). TLS 1.3 only, hybrid post-quantum key exchange first, as Traefik had it on Fedora;
+  # NAS. One *.greyrock.io certificate from Google Trust Services (DNS challenge at deSEC, through the
+  # plugin in pkgs/caddy-desec). TLS 1.3 only, hybrid post-quantum key exchange first, as Traefik had it on Fedora;
   # HTTP/1.1 and HTTP/2 only (UDP 443 is not open). Any other name or path is aborted. Caddy keeps its ACME account and
   # certificate in /var/lib/caddy. A module sets its own sites, and each name's DNS record follows
   # (mySystem.dnsRecords, docs/dns-records.md); the firewall is the module's job.
@@ -87,30 +87,37 @@ in
 
     services.caddy = {
       enable = true;
-      package = pkgs.callPackage ../../pkgs/caddy-cloudflare/package.nix { };
-      environmentFile = secrets.caddy-env.path;
+      package = pkgs.callPackage ../../pkgs/caddy-desec/package.nix { };
+      environmentFile = secrets.caddy-desec-env.path;
       email = "acme@greyrock.io";
       acmeCA = "https://dv.acme-v02.api.pki.goog/directory";
-      # The EAB key binds to the first ACME account registered with it, so each host has its own (secret caddy-env).
+      # The EAB key binds to the first ACME account registered with it, so each host has its own
+      # (secret caddy-desec-env).
+      # {env.…} is resolved when Caddy runs, so the token stays out of the configuration it saves in its state
+      # directory.
       globalConfig = ''
         acme_eab {
           key_id {$GTS_EAB_KID}
           mac_key {$GTS_EAB_HMAC}
         }
         key_type p384
+        acme_dns desec {env.DESEC_TOKEN}
+        tls_resolvers 1.1.1.1 1.0.0.1
         default_bind ${cfg.address}
         ${lib.optionalString (!cfg.redirectHttp) "auto_https disable_redirects"}
         servers {
           protocols h1 h2
         }
       '';
+      # Only the wait, no propagation check (-1): the hosts share one challenge name, and a resolver can keep another
+      # host's answer for an hour. deSEC's servers all have a new record after about 95 seconds.
       extraConfig = ''
         *.${domain} {
           tls {
-            dns cloudflare {$CF_DNS_API_TOKEN}
-            resolvers 1.1.1.1 8.8.8.8
             protocols tls1.3
             curves x25519mlkem768 x25519 secp256r1
+            propagation_delay 5m
+            propagation_timeout -1
           }
 
           ${lib.concatStrings (lib.mapAttrsToList site cfg.sites)}
@@ -121,12 +128,13 @@ in
       '';
     };
 
-    # Read by systemd (EnvironmentFile), so root-only. The host's own Cloudflare token (Zone DNS edit on greyrock.io) and a
-    # Google Trust Services EAB key that no other ACME account has used, both under kv/hosts/<host>/, which the host's
-    # policy host-<host> allows.
-    mySystem.openbaoAgent.secrets.caddy-env = {
+    # Read by systemd (EnvironmentFile), so root-only. The host's own deSEC token (TXT _acme-challenge.greyrock.io) and
+    # a Google Trust Services EAB key that no other ACME account has used, both under kv/hosts/<host>/, which the host's
+    # policy host-<host> allows. A change of the variables needs a new secret name: Caddy waits only until the file
+    # exists, so under the old name it starts before the agent has written the new variables, and fails.
+    mySystem.openbaoAgent.secrets.caddy-desec-env = {
       template = ''
-        CF_DNS_API_TOKEN={{ with secret "kv/data/hosts/${host}/cloudflare-caddy" }}{{ .Data.data.password }}{{ end }}
+        DESEC_TOKEN={{ with secret "kv/data/hosts/${host}/desec-caddy" }}{{ .Data.data.token }}{{ end }}
         {{ with secret "kv/data/hosts/${host}/google-trust-services-eab-caddy" }}GTS_EAB_KID={{ .Data.data.kid }}
         GTS_EAB_HMAC={{ .Data.data.hmac }}{{ end }}
       '';

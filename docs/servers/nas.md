@@ -453,7 +453,7 @@ Made for the install on 2026-12-24:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
-| `caddy - nas` (DNS edit on the zone `greyrock.io`) | Cloudflare dashboard, API tokens | `kv/hosts/nas/cloudflare-caddy#password` | Caddy |
+| `caddy - nas` (TXT `_acme-challenge` in the zone `greyrock.io`; made 2026-12-29, replacing Cloudflare's) | deSEC, Token Management | `kv/hosts/nas/desec-caddy#token` | Caddy |
 | EAB key for a new ACME account (used by no other host) | Google Trust Services (`gcloud publicca external-account-keys create`) | `kv/hosts/nas/google-trust-services-eab-caddy#kid`, `#hmac` | Caddy |
 | garage-ui's three | see [garage-ui](#garage-ui) | `kv/hosts/nas/garage-ui-admin-token`, `kv/hosts/nas/garage-s3-garage-ui`, `kv/cluster-push/pocket-id-garage-ui` | garage-ui |
 | a new `secret_id` of the AppRole `nas` (bound to `10.1.25.21/32`, as today) | OpenBao on `nas` | `kv/admin/approle/nas`; at the install `/var/lib/openbao-agent/approle/` | the OpenBao agent |

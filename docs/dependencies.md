@@ -16,7 +16,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | The Nix container image used for checks and builds | `scripts/nix-in-container.sh` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest |
 | Actions used by CI | `.github/workflows/` | the actions manager |
 | The caddy-l4 plugin of Caddy with layer4 (`pkgs/caddy-l4`) | `version` in its `package.nix` | a regex manager that reads the `# renovate:` comment above `version` (GitHub tags of `mholt/caddy-l4`); CI fills in `hash` ([below](#package-hashes)) |
-| The Cloudflare DNS provider of Caddy (`pkgs/caddy-cloudflare`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/cloudflare`); CI fills in `hash` ([below](#package-hashes)) |
+| The deSEC DNS provider of Caddy (`pkgs/caddy-desec`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/desec`); CI fills in `hash` ([below](#package-hashes)) |
 | Claude Desktop (`pkgs/claude-desktop`) | `version` in its `package.nix` | the same regex manager (`deb`, Anthropic's apt repository); CI fills in `hash` ([below](#package-hashes)) |
 | netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); CI fills in `hash` (of the release's `netboot.xyz-snponly.efi`) ([below](#package-hashes)) |
 | garage-ui, Garage's web interface, for the NAS (`pkgs/garage-ui`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `Noooste/garage-ui`); CI fills in `sha256` (of the release's source) ([below](#package-hashes)) |
@@ -42,8 +42,8 @@ patch adds that directory (2026-12-25: a process started by the app finds `firef
 The libraries the app opens at run time are in its binaries' RUNPATH (`appendRunpaths`), never in `LD_LIBRARY_PATH` in the wrapper: Firefox
 inherited that, loaded the package's older NSS and exited with "version `NSS_3.126' not found" (2026-12-25).
 
-Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the Cloudflare DNS provider (`pkgs/caddy-cloudflare`) are each nixpkgs'
-`caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/cloudflare`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
+Caddy with layer4 (`pkgs/caddy-l4`) and Caddy with the deSEC DNS provider (`pkgs/caddy-desec`) are each nixpkgs'
+`caddy` built with `caddy.withPlugins` and one plugin pinned to a release (`caddy-l4`, `caddy-dns/desec`). Each one's `hash` covers the vendored source of Caddy and its plugin together, so it changes when Renovate moves
 the plugin's `version` and also when lock file maintenance moves nixpkgs to a new Caddy release. CI fills it in either way.
 
 ## Discord Phoenix

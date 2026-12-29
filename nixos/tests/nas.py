@@ -76,7 +76,7 @@ with subtest("OpenBao data written by the release's own binary"):
         f"{R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id=placeholder secret_access_key=placeholder",
         f"{R} bao kv put kv/hosts/nas/openbao-backups-age public_key={recipient}",
         f"{R} bao kv put kv/hosts/nas/backblaze-b2-openbao-backups access_key_id=b2key secret_access_key=b2secret endpoint=http://10.1.20.23:9000 region=us-east-005",
-        f"{R} bao kv put kv/hosts/nas/cloudflare-caddy password=x",
+        f"{R} bao kv put kv/hosts/nas/desec-caddy token=x",
         f"{R} bao kv put kv/hosts/nas/google-trust-services-eab-caddy kid=x hmac=eA",
     )
     paths = "".join(f'path "kv/data/{p}" {{ capabilities = ["read"] }}\n' for p in ("hosts/nas/*", "cluster-push/pocket-id-zot", "cluster-push/pocket-id-garage-ui"))
@@ -121,11 +121,27 @@ with subtest("OpenBao waits for the unlocker, then opens the old data"):
     nas.succeed(f"tail -n 10 {APPS}/openbao/audit/audit.log | grep -q pocket-id-zot")
 
 with subtest("the agent has every secret and the services run"):
-    for s in ("caddy-env", "garage-env", "garage-ui-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
+    for s in ("caddy-desec-env", "garage-env", "garage-ui-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
         nas.wait_until_succeeds(f"test -s /run/secrets/{s}", timeout=180)
     for s in ("garage", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
         nas.wait_for_unit(f"{s}.service", timeout=180)
     nas.succeed("stat -c '%U %a' /run/secrets/zot-oidc.json | grep -qx 'zot 400'")
+
+with check("Caddy: the deployed configuration asks deSEC for the challenge and does not hold the token"):
+    caddy = nas.succeed("systemctl show -p ExecStart --value caddy | grep -o '/nix/store/[^ ;]*/bin/caddy' | head -n 1").strip()
+    adapted = nas.succeed(
+        f"DESEC_TOKEN=secret-x GTS_EAB_KID=kid GTS_EAB_HMAC=eA {caddy} adapt --adapter caddyfile --config /etc/caddy-as-deployed 2>/dev/null"
+    )
+    assert "secret-x" not in adapted
+    policy = next(p for p in json.loads(adapted)["apps"]["tls"]["automation"]["policies"] if p.get("subjects") == ["*.greyrock.io"])
+    issuer = policy["issuers"][0]
+    assert issuer["ca"] == "https://dv.acme-v02.api.pki.goog/directory", issuer["ca"]
+    assert issuer["challenges"]["dns"] == {
+        "provider": {"name": "desec", "token": "{env.DESEC_TOKEN}"},
+        "resolvers": ["1.1.1.1", "1.0.0.1"],
+        "propagation_delay": 300 * 10**9,
+        "propagation_timeout": -1,
+    }, issuer["challenges"]
 
 curl = "curl -sk --resolve '*:443:10.1.25.21'"
 with check("Caddy: OpenBao with the client's address, zot"):

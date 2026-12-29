@@ -1,4 +1,4 @@
-# Caddy with the Cloudflare DNS provider (https://github.com/caddy-dns/cloudflare), for the ACME DNS challenge on hosts
+# Caddy with the deSEC DNS provider (https://github.com/caddy-dns/desec), for the ACME DNS challenge on hosts
 # that serve nothing publicly: the resolvers' Caddy listens on their tunnel address only (nixos/modules/resolver.nix),
 # the dns hosts' on their first address at home (nixos/modules/dns/default.nix).
 # Caddy itself is nixpkgs' `caddy`, moved by lock file maintenance.
@@ -9,10 +9,10 @@
 { caddy }:
 
 let
-  # renovate: datasource=github-tags depName=caddy-dns/cloudflare
-  version = "0.2.4";
+  # renovate: datasource=github-tags depName=caddy-dns/desec
+  version = "1.1.1";
 in
 caddy.withPlugins {
-  plugins = [ "github.com/caddy-dns/cloudflare@v${version}" ];
-  hash = "sha256-rpvV/CHi6aqTqJbMtoSDuOUIENkhOdXwbOiXtOkJEmw=";
+  plugins = [ "github.com/caddy-dns/desec@v${version}" ];
+  hash = "sha256-JjQtvwMulXmpRVPq+dg3FEeTE5X2OBlmWE7gwQsCkj0=";
 }

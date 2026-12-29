@@ -13,8 +13,8 @@ removes its name.
   ```
 
 The key is the part before `greyrock.io`. A machine's own name, `<host>.internal.greyrock.io`, does not belong here: it comes
-from NetBox through dns-sync. The public names at Cloudflare (`public-edge`, `fluxer`, the resolvers' `.vps` names) are still
-DNSEndpoints in home-ops, `kubernetes/apps/network/external-dns/cloudflare/`.
+from NetBox through dns-sync. The public names at deSEC (`public-edge`, `fluxer`, the resolvers' `.vps` names) are still
+DNSEndpoints in home-ops, `kubernetes/apps/network/external-dns/desec/`.
 
 ## Adding, changing or removing a name
 
