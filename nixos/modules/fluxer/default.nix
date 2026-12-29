@@ -162,13 +162,13 @@ in
         FLUXER_EDGE_TRUSTED_PROXIES = "127.0.0.1/32";
         # Voice and video bypass Caddy and connect straight to the host.
         FLUXER_LIVEKIT_NODE_IP = cfg.publicAddress;
-        # Cloudflare Email Sending as noreply@cadshosting.com; the token is in fluxer-env.
+        # SMTP2GO as noreply@cadshosting.com; the SMTP user's password is in fluxer-env.
         FLUXER_EMAIL_DELIVERY = "smtp";
         FLUXER_EMAIL_FROM_EMAIL = "noreply@cadshosting.com";
-        FLUXER_EMAIL_SMTP_HOST = "smtp.mx.cloudflare.net";
+        FLUXER_EMAIL_SMTP_HOST = "mail.smtp2go.com";
         FLUXER_EMAIL_SMTP_PORT = "465";
         FLUXER_EMAIL_SMTP_TLS_MODE = "implicit";
-        FLUXER_EMAIL_SMTP_USERNAME = "api_token";
+        FLUXER_EMAIL_SMTP_USERNAME = "cadshosting-fluxer";
         # Backups land unencrypted in backups/; fluxer-backup-sweep encrypts, uploads and deletes each. The hour is UTC.
         FLUXER_BACKUP_HOUR = "9";
         FLUXER_BACKUP_ON_UPGRADE = "true";
@@ -297,10 +297,10 @@ in
         '';
         units = [ "caddy.service" ];
       };
-      # Read by podman (--env-file) as root. Fluxer's own token for Cloudflare Email Sending.
+      # Read by podman (--env-file) as root. The password of Fluxer's own SMTP2GO user.
       fluxer-env = {
         template = ''
-          FLUXER_EMAIL_SMTP_PASSWORD={{ with secret "kv/data/hosts/${config.networking.hostName}/cloudflare-email" }}{{ .Data.data.credential }}{{ end }}
+          FLUXER_EMAIL_SMTP_PASSWORD={{ with secret "kv/data/hosts/${config.networking.hostName}/smtp2go" }}{{ .Data.data.password }}{{ end }}
         '';
         units = [ "${config.virtualisation.oci-containers.containers.fluxer.serviceName}.service" ];
       };
