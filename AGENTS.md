@@ -33,7 +33,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - Dependency reviews need upstream evidence (release notes, changelogs, source diffs). Report missing evidence as unverified;
   never invent tool results or compatibility claims.
 - Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same PR, including the checklist of an
-  open plan. A change to `nixos/` or `flake.nix` without Markdown is blocked (hook and `Docs check` workflow) unless a commit message or
+  open plan, except where the `docs/` split under "Changes and pull requests" applies. A change to `nixos/` or `flake.nix` without Markdown is blocked (hook and `Docs check` workflow) unless a commit message or
   the PR description has `Docs: none - <reason>`. Nothing checks that the docs are
   still true: read what describes the change before pushing.
 - Docs are for the next agent: what is true, how it was verified, what is not done. Tick a checklist item only with the command
@@ -89,10 +89,15 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   - merge: `gh api -X PUT repos/greyrock-labs/nix-config/pulls/<n>/merge -f merge_method=squash`
 - One PR per goal, not per step: every PR and every push that Kritika reviews uses up a limited plan. Follow-ups the owner asks for
   go into the same PR while it is open. Unrelated goals get their own PRs. Split one goal only when a part has to be live before the
-  next, or when a risky change should be easy to undo by itself.
+  next, or when a risky change should be easy to undo by itself. The `docs/` split below is the exception to all of this.
 - Push once: finish the change, docs included, and test it before opening the PR. After a review, push at most once more, with all
   fixes together, and only for real problems; minor points are answered in the comment or go into the next related PR. Amend and
   force-push your own unmerged branch instead of adding fixups.
+- While something is still being worked out, keep it on a branch: no PR yet, and no merging small pieces along the way.
+- Small `docs/` edits that a change makes necessary stay in its PR. Larger `docs/` work (new pages, rewrites, plans) and `docs/`
+  fixes found after the PR is open get their own PR that changes only `docs/`, which Kritika skips. When larger docs belong to a
+  change, open the docs PR first and, if the check needs it, name that PR in a `Docs: none - <reason>` line in a commit message
+  (the push hook does not read the PR description). If the open PR needs another push anyway, late `docs/` fixes go into that push.
 - Before pushing, `git status` must be clean: evaluation reads the working tree, and a flake sees only files tracked by git, so
   `git add` new files before evaluating.
 - On a rename or replacement, fix every reference to the old name in the same change.
