@@ -16,6 +16,20 @@ let
   fluxerPort = 8080;
   logDir = config.services.caddy.logDir;
 
+  # Caddy logs full URLs, and some of Fluxer's hold a secret: `?token=` in its e-mail links (password reset, verification, IP
+  # authorization, undoing a change of address; fluxerapp/fluxer#4972) and downloads, and the path of the reset check, of a
+  # login handoff and of a webhook. The logs get REDACTED in its place. A regexp and not the filter `query`, which writes
+  # the whole query anew: CrowdSec has to see the rest as it was sent.
+  redactSecrets = "regexp ([?&]token=)[^&#]*|(/auth/(?:reset|handoff)/|/webhooks/[0-9]+/)[^/?#]+ \${1}\${2}REDACTED";
+  logFormat = ''
+    format filter {
+      wrap json
+      request>uri ${redactSecrets}
+      request>headers>Referer ${redactSecrets}
+      resp_headers>Location ${redactSecrets}
+    }
+  '';
+
   # docker/fluxer/02-caddy/site/: the legal pages Fluxer's instance settings link to.
   site = ./site;
 
@@ -182,7 +196,7 @@ in
       acmeCA = "https://dv.acme-v02.api.pki.goog/directory";
       logFormat = ''
         output stdout
-        format json
+        ${logFormat}
       '';
       globalConfig = ''
         email {$CADDY_ACME_EMAIL}
@@ -205,7 +219,7 @@ in
               roll_size 10MiB
               roll_keep 5
             }
-            format json
+            ${logFormat}
           }
 
           @legal path /terms /privacy /guidelines
