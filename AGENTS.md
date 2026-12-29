@@ -77,8 +77,8 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 ### Changes and pull requests
 
 - `main` is protected: every change goes through a pull request on GitHub, squash merged, branch deleted. When the owner approved the change,
-  merge once CI passes and report it. Ask first only when the PR goes beyond what was approved, CI flags a problem, or it risks
-  data loss.
+  merge once CI passes and report it. Ask first only when the PR goes beyond what was approved, CI flags a problem,
+  small improvements from the review are still open (below), or it risks data loss.
 - Never force-merge past a failing or pending check, even as admin: only the owner overrides, per PR.
 - `Build Success` and `Docs updated` are the required checks. Kritika reviews too, except changes to `docs/` alone, but is
   not required. Answer all findings in one ordinary comment that does not mention the bot, because every reply in a thread starts
@@ -94,9 +94,18 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - One PR per goal, not per step: every PR and every push that Kritika reviews uses up a limited plan. Follow-ups the owner asks for
   go into the same PR while it is open. Unrelated goals get their own PRs. Split one goal only when a part has to be live before the
   next, or when a risky change should be easy to undo by itself. The `docs/` split below is the exception to all of this.
-- Push once: finish the change, docs included, and test it before opening the PR. After a review, push at most once more, with all
-  fixes together, and only for real problems; minor points are answered in the comment or go into the next related PR. Amend and
-  force-push your own unmerged branch instead of adding fixups.
+- Finish the change before the first push, docs included, and test it before opening the PR. Amend and force-push your own
+  unmerged branch instead of adding fixups.
+- Kritika reviews agents' code because it is a different model, so a real finding gets fixed and reviewed again before the merge.
+  A finding is real if leaving it would make something wrong: behavior, security, or a doc that is no longer true. A fix only in
+  `docs/` follows the `docs/` rule below. Anything else is minor, such as a small improvement, and never justifies another run by
+  itself. If a push is happening anyway, include it. If not, ask the owner before merging, with all the small improvements in one
+  question: make them now, in one push, or decline them in the comment with the reason. Nothing is left for a later PR. A finding
+  that is wrong or does not apply is neither real nor minor: decline it in the comment with the reason, without asking.
+- Before pushing a fix, check the whole diff for the same kind of problem, and put all fixes in one push. If the next review finds
+  the same problem again, or a new one caused by the fix, stop pushing and work out why. If the cause is not clear, or the fix
+  means changing the approach, bring it to the owner with the PR left open. If the next review also or only finds a new, real
+  problem unrelated to the fix, check with the owner before pushing again.
 - While something is still being worked out, keep it on a branch: no PR yet, and no merging small pieces along the way.
 - Small `docs/` edits that a change makes necessary stay in its PR. Larger `docs/` work (new pages, rewrites, plans) and `docs/`
   fixes found after the PR is open get their own PR that changes only `docs/`, which Kritika skips. When larger docs belong to a
