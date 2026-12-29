@@ -103,11 +103,13 @@ pkgs.testers.runNixOSTest {
       boot.zfs.devNodes = "/dev";
       security.pki.certificateFiles = [ "${certs}/ca.crt" ];
 
+      # The host's real configuration, only read by the test: the VM's Caddy issues its certificates itself.
+      environment.etc."caddy-as-deployed".source = nas.environment.etc."caddy/caddy_config".source;
       services.caddy.extraConfig = lib.mkForce (
         lib.replaceStrings
           [
-            "dns cloudflare {$CF_DNS_API_TOKEN}"
-            "resolvers 1.1.1.1 8.8.8.8"
+            "propagation_delay 5m"
+            "propagation_timeout -1"
           ]
           [
             "issuer internal"

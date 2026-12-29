@@ -75,7 +75,7 @@ options) and the images in home-ops `docker/<host>/`.
 |---|---|---|---|
 | Technitium DNS | dns, resolvers | `services.technitium-dns-server` | same version as deployed |
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
-| Caddy with the Cloudflare DNS provider | resolvers and dns (replacing Traefik, decisions above) | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`: `services.caddy`, its credentials and TLS settings, with each host's `sites` set in `nixos/modules/resolver.nix` and `nixos/modules/dns`), with `pkgs/caddy-cloudflare` (`caddy.withPlugins`, `caddy-dns/cloudflare` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
+| Caddy with the deSEC DNS provider | nas, resolvers and dns (replacing Traefik, decisions above) | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`: `services.caddy`, its credentials and TLS settings, with each host's `sites` set in `nixos/modules/resolver.nix`, `nixos/modules/dns`, and for the NAS `nixos/hosts/nas/default.nix` and `nixos/modules/nas`), with `pkgs/caddy-desec` (`caddy.withPlugins`, `caddy-dns/desec` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` (`nixos/modules/fluxer`, trait `fluxer`) | nixpkgs' Caddy; HTTP and TLS-ALPN challenges, so no DNS provider |
 | Caddy with the layer4 module | public-edge | `services.caddy` with `pkgs/caddy-l4` (`nixos/modules/public-edge.nix`, trait `publicEdge`) (`caddy.withPlugins`, `caddy-l4` pinned to a release) | the image home-ops ran built `caddy-l4` from its default branch, unpinned; its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | CrowdSec | resolvers, public-edge, fluxer | `services.crowdsec` | |
@@ -108,7 +108,7 @@ Fedora greenboot health check are host configuration, written as modules.
 - `kubernetes/dns/`: the hosts' service names as a DNSEndpoint, generated and applied by the home-ops cluster ([DNS records](../dns-records.md)).
 - `nixos/modules/`: one module per service or feature, switched on by host traits. dns-01/02 and
   resolver-01/02 share their modules and differ only in values.
-- `pkgs/`: Caddy with layer4, Caddy with the Cloudflare DNS provider, netboot.xyz's `netboot.xyz-snponly.efi`
+- `pkgs/`: Caddy with layer4, Caddy with the deSEC DNS provider, netboot.xyz's `netboot.xyz-snponly.efi`
   and anything else nixpkgs lacks.
 
 ### Deployment: comin
@@ -231,6 +231,21 @@ Fedora greenboot health check are host configuration, written as modules.
 - The OpenBao unseal server on dns-01 reads the break-glass vault: its three files come from the owner's 1Password,
   a step the owner runs ([Install (step 23)](#install-step-23), step 1). Until it is back, the NAS OpenBao cannot
   unseal itself after a restart, so dns-01 is converted while the NAS stays up.
+
+#### Caddy's deSEC tokens
+
+`greyrock.io` is hosted at deSEC. Caddy on nas, dns-01, dns-02, resolver-01 and resolver-02 gets its certificate with a DNS challenge
+there, each host with a token of its own. These replace the Cloudflare tokens `caddy - <host>` (`kv/hosts/<host>/cloudflare-caddy`)
+that the install steps below and in [nas](nas.md) name, and the secret `caddy-desec-env` replaces their `caddy-env`.
+
+| Name at the issuer | Issuer | Stored at | Used by |
+|---|---|---|---|
+| `caddy - <host>`, one per host | deSEC, Token Management | `kv/hosts/<host>/desec-caddy#token` | that host's Caddy (`nixos/modules/internal-caddy.nix`) |
+
+A token may write only the TXT records at `_acme-challenge.greyrock.io`. deSEC cannot limit reading, so it can read every zone of the
+account. The hosts share that one record set, and the plugin reads and rewrites it whole: two hosts that renew at the same moment
+can remove each other's challenge, and the one that fails tries again. Caddy waits 5 minutes (`propagation_delay`), because deSEC's
+servers do not all have a change at once, and then does not check: a resolver can still have another host's answer cached.
 
 #### OpenBao unlocker keys
 
