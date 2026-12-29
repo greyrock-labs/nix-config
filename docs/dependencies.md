@@ -125,9 +125,9 @@ moves past it. Other branches and local checkouts are not applied; test those wi
 - All flake inputs go into one pull request (`.renovate/groups.json5`): each one rewrites
   `flake.lock`, so separate pull requests would conflict.
 - Flake input and lock file updates never automerge (`.renovate/autoMerge.json5`), and neither does Fluxer's image. The `Flake check` CI
-  job evaluates the configuration and, because `flake.lock` changed, builds every host and comments on the pull
+  job builds every host, boots the NAS and a desktop's boot loader in VMs ([CI](ci.md)) and, because `flake.lock` changed, comments on the pull
   request with each host's package changes against `main` (`nvd diff`, one comment updated on each push); it does not
-  boot them, so the owner reviews these and decides. Other updates follow the shared preset (automerge once CI passes).
+  boot the hosts themselves, so the owner reviews these and decides. Other updates follow the shared preset (automerge once CI passes).
 - Claude Code is the exception to the two rules above: the input `claude-code` gets its own pull request, which automerges once the
   `Flake check` has built every host. It is one user package, and nixpkgs ships Anthropic's releases days after
   sadjow/claude-code-nix does, which is why the input exists. Renovate updates a single flake input only when its commit

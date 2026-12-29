@@ -166,7 +166,12 @@
           else
             throw "kubernetes/dns/dnsendpoint.yaml is out of date: run scripts/dns-records.sh and commit the result.";
         disk-bios-system = diskBiosCheck.config.system.build.toplevel;
-        # The NAS's services on throwaway pools. Evaluated in CI; run by hand (nixos/tests/nas.nix).
+        # Formatting, scripts and workflows (scripts/flake-lint.sh).
+        lint = import ./nixos/tests/lint.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          src = inputs.self;
+        };
+        # The NAS's services on throwaway pools (scripts/flake-vm-tests.sh).
         nas = import ./nixos/tests/nas.nix {
           pkgs = nixpkgs-stable.legacyPackages.${system};
           inherit (nixpkgs-stable) lib;
@@ -175,7 +180,7 @@
           specialArgs = { inherit inputs; };
         };
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
-        # Limine's menu and boot in a VM. Evaluated in CI; run by hand (nixos/tests/limine.nix).
+        # Limine's menu and boot in a VM (scripts/flake-vm-tests.sh).
         limine = import ./nixos/tests/limine.nix {
           pkgs = nixpkgs.legacyPackages.${system};
           inherit (nixpkgs) lib;

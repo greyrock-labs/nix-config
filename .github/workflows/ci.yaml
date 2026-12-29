@@ -5,19 +5,27 @@ on:
   pull_request:
     branches:
       - main
+  # The merge queue tests the result of the merge, which the pull request's own run does not (docs/ci.md).
+  merge_group:
+    types:
+      - checks_requested
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
-  # Only Markdown changed: no configuration reads a .md file, so the Nix job is skipped and its runner never starts.
+  # Decides whether the Nix job runs (scripts/ci-changes.sh). When it does not, its runner never starts.
   changes:
     name: changes
     runs-on: ubuntu-latest
     outputs:
       flake: ${{ steps.changes.outputs.flake }}
+      diff: ${{ steps.changes.outputs.diff }}
     steps:
-      # A pull request is checked out as its merge commit, whose first parent is the base branch.
+      # A pull request is checked out as its merge commit, whose first parent is the base branch. A merge group is one squashed
+      # commit on top of it.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,18 +34,20 @@ jobs:
 
       - name: Look at the changed files
         id: changes
+        env:
+          # Only in a merge group: refs/heads/gh-readonly-queue/main/pr-<number>-<commit>
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
         run: |
-          changed="$(git diff --name-only HEAD^1 HEAD)"
-          echo "$changed"
-          if grep -qvE '\.md$' <<< "$changed"; then
-            echo "flake=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Only Markdown changed: nothing to evaluate."
-            echo "flake=false" >> "$GITHUB_OUTPUT"
+          # The queue takes a pull request only when its checks passed, so its own commit is the tested one. Without it, everything runs.
+          tested=
+          if [[ "$MERGE_GROUP_REF" =~ /pr-([0-9]+)- ]] && git fetch -q --depth=1 origin "refs/pull/${BASH_REMATCH[1]}/head"; then
+            tested="$(git rev-parse FETCH_HEAD)"
           fi
+          # No pipe: a failure has to fail the job, or the Nix job would be skipped and count as passed.
+          scripts/ci-changes.sh HEAD^1 HEAD "$tested" >>"$GITHUB_OUTPUT"
 
-  # Evaluates every configuration, builds every host and pushes them to the cache when the pull request changes what the
-  # builds read, and when it changes flake.lock posts each host's package changes on the pull request (scripts/ci-flake.sh).
+  # Lints, evaluates every configuration, builds every host, pushes them to the cache and runs the VM tests. When flake.lock
+  # changes it also posts each host's package changes on the pull request. One job, because there is one runner.
   flake-check:
     name: Flake check
     needs: changes
@@ -58,31 +68,52 @@ jobs:
       id-token: write
       # For the comment with the package changes.
       pull-requests: write
+    env:
+      CONTAINER_ENGINE: docker
+      # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
+      NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
+      # The runner's limits apply to the whole build, so the cap here keeps one build well inside them: 8 cores per
+      # build, 2 builds at once. Unset locally, where Nix uses every core.
+      NIX_BUILD_CORES: "8"
+      NIX_MAX_JOBS: "2"
+      # The runner keeps the store between jobs on a 120Gi volume (home-ops). Nix collects garbage itself when
+      # less than 20G is free, down to 40G free.
+      NIX_CONFIG: |
+        min-free = 20G
+        max-free = 40G
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The job compares the pull request with main to decide whether to build
+          # The package hashes and the package changes are compared with main.
           fetch-depth: 0
           persist-credentials: false
-          # The branch itself, not a merge with main: the next steps commit to it.
+          # The branch itself, not a merge with main: the next steps commit to it. Empty in a merge group, which is then
+          # checked out itself.
           ref: ${{ github.event.pull_request.head.sha }}
+
+      # The runner keeps Docker's data between jobs.
+      - name: Remove containers a cancelled job left behind
+        run: docker container prune -f
 
       # Before the DNS records: a package fetched during evaluation (pkgs/garage-ui) can stop the evaluation on its hash.
       # A step that changed something stages it and sets `message`; the App then commits it, and the rest is left to the run
       # that commit starts.
       - name: Update the package hashes
         id: package-hashes
-        env:
-          CONTAINER_ENGINE: docker
         run: scripts/ci-package-hashes.sh
 
       - name: Update the DNS records
         id: dns-records
         if: steps.package-hashes.outputs.message == ''
-        env:
-          CONTAINER_ENGINE: docker
         run: scripts/ci-dns-records.sh
+
+      # The merge queue's branch can't be changed. This happens when main moved and the result differs from the pull request.
+      - name: Stop a merge group that needs a commit
+        if: github.event_name == 'merge_group' && (steps.package-hashes.outputs.message != '' || steps.dns-records.outputs.message != '')
+        run: |
+          echo "::error::Together with main this needs a new commit (see the steps above). Rebase the pull request; its own run makes the commit."
+          exit 1
 
       # A fork gets no secrets and can't be pushed to, so there the author has to commit what the steps above printed.
       - name: Get the commit App's token
@@ -103,22 +134,16 @@ jobs:
           MESSAGE: ${{ steps.package-hashes.outputs.message || steps.dns-records.outputs.message }}
         run: scripts/ci-commit.sh "$PR_BRANCH" "$MESSAGE"
 
-      - name: Evaluate, and build when the build inputs changed
+      - name: Lint
+        if: steps.app.outputs.token == ''
+        run: scripts/flake-lint.sh
+
+      - name: Evaluate and build
         if: steps.app.outputs.token == ''
         env:
-          CONTAINER_ENGINE: docker
-          # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
-          NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
-          # The runner's limits apply to the whole build, so the cap here keeps one build well inside them: 8 cores per
-          # build, 2 builds at once. Unset locally, where Nix uses every core.
-          NIX_BUILD_CORES: "8"
-          NIX_MAX_JOBS: "2"
-          # The runner keeps the store between jobs on a 120Gi volume (home-ops). Nix collects garbage itself when
-          # less than 20G is free, down to 40G free.
-          NIX_CONFIG: |
-            min-free = 20G
-            max-free = 40G
-          # Written only when the pull request changes flake.lock (scripts/flake-diff.sh).
+          # A merge group has no pull request to post the comparison on.
+          CI_DIFF: ${{ needs.changes.outputs.diff == 'true' && github.event_name == 'pull_request' }}
+          # Written only with CI_DIFF (scripts/flake-diff.sh).
           CLOSURE_DIFF_OUT: /tmp/closure-diff.md
         run: scripts/ci-flake.sh
 
@@ -134,6 +159,11 @@ jobs:
           else
             echo "flake.lock unchanged: no package diff to post."
           fi
+
+      # Last, so that the hosts are in the cache and the package changes are posted even when a test fails.
+      - name: Run the VM tests
+        if: steps.app.outputs.token == ''
+        run: scripts/flake-vm-tests.sh
 
   # The check of this workflow that the ruleset on main requires. A skipped job counts as passed.
   build-success:

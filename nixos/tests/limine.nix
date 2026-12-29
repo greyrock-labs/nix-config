@@ -1,5 +1,6 @@
 # Boots a desktop through Limine as nixos/modules/limine.nix and secure-boot.nix set it up, with Secure Boot on, and takes a
-# picture of the menu. CI only evaluates it. Run by hand on a machine with /dev/kvm; the pictures are in the result:
+# picture of the menu. CI runs it when something in it changed (scripts/flake-vm-tests.sh). Run it alone, on a machine with
+# /dev/kvm, for the pictures, which are in the result:
 #   nix build -L .#checks.x86_64-linux.limine
 {
   pkgs,
