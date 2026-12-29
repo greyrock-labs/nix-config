@@ -23,8 +23,8 @@ What it does now is under "Host configuration", and how to operate it in home-op
   `nas.internal.greyrock.io`.
 - **S3** (`s3.greyrock.io`): Garage, in Docker behind Traefik. TrueNAS's built-in S3 service (unit `truenas_s3`, binary `s3d`,
   `10.1.20.12:9000`) still runs, without a bucket, a key or a route. Buckets and users:
-  - `kopiur`: cluster app backups (kopiur), mirrored to B2. On Garage since 2026-12-23.
-  - `cnpg`: CloudNativePG backups, mirrored to B2 by `offsite-sync`. On Garage since 2026-12-23.
+  - `kopiur`: cluster app backups (kopiur), mirrored to R2. On Garage since 2026-12-23.
+  - `cnpg`: CloudNativePG backups, mirrored to R2 by `offsite-sync`. On Garage since 2026-12-23.
   - `niks3-cache`: this flake's binary cache; not mirrored, rebuildable. On Garage since 2026-12-23.
   - `restic-todds-desktop`, `restic-todds-workstation`: each desktop's `/home` backup
     ([backup](../backup.md)). On Garage since 2026-12-23.
@@ -37,7 +37,7 @@ What it does now is under "Host configuration", and how to operate it in home-op
   - `06-zot`: the container registry `registry.greyrock.io`.
   - `04-garage`: Garage, the S3 service that replaces TrueNAS's ("S3" below); all buckets are on it.
   - `07-openbao`: OpenBao `bao.greyrock.io`, unsealed through dns-01's unlocker (transit seal), with a
-    nightly snapshot to B2.
+    nightly snapshot to R2.
 - **Configured in the TrueNAS UI, not in any repository:** everything under "Inventory from TrueNAS".
 
 ## Inventory from TrueNAS
@@ -331,8 +331,8 @@ with it paused.
 1. Check that the Garage bucket is empty (`rclone lsf garage:<b>` prints nothing) and that the consumer's key has no
    permission on it yet: only the key rclone copies with can write there until step 4. Then copy while the consumer
    keeps running: `rclone copy --metadata s3d:<b> garage:<b>`.
-2. Stop the consumer; it stays stopped until it has its new key in step 4. For `cnpg` and `kopiur`, first suspend the R2 mirror (B2 since 2026-12-29) as well (home-ops
-   `docs/backups/restore-from-b2.md` has the commands): `offsite-sync` runs `rclone sync`, which deletes from R2
+2. Stop the consumer; it stays stopped until it has its new key in step 4. For `cnpg` and `kopiur`, first suspend the R2 mirror as well (home-ops
+   `docs/backups/restore-from-r2.md` at `36e2cd12` has the commands; the mirror goes to B2 since 2026-12-29): `offsite-sync` runs `rclone sync`, which deletes from R2
    what its source does not have, so it must never read a partly filled bucket.
 3. Final pass, only while the consumer has never written to Garage: `rclone sync --metadata --dry-run s3d:<b> garage:<b>` first,
    whose deletions may only be objects the consumer deleted from `s3d` since step 1, then the same without `--dry-run`,
@@ -420,7 +420,7 @@ Two things the tests showed:
   while OpenBao is sealed waits too.
 
 The configuration runs in a VM test, `nixos/tests/nas.nix`: pools made with `altroot=/mnt`, OpenBao data written by the release's own binary, and a second machine as
-unlocker, cluster node, router, Pocket ID and B2. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
+unlocker, cluster node, router, Pocket ID and an rclone S3 server in place of B2. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
 
 ```sh
 nix build -L path:.#checks.x86_64-linux.nas
