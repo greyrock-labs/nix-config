@@ -1962,7 +1962,7 @@ Secrets. The host's policy `host-fluxer` allows `kv/hosts/fluxer/*`, `kv/cluster
 | File (`/run/secrets/`) | Read by | From |
 |---|---|---|
 | `caddy-env` | `caddy.service` | `kv/shared/public-edge-acme` `username` (the ACME account's e-mail, also public-edge's; not a credential); `kv/hosts/fluxer/google-trust-services-eab` `kid`, `hmac` (the key fluxer's account registered with) |
-| `fluxer-env` | `podman-fluxer.service` | `kv/hosts/fluxer/cloudflare-email` `credential` (Fluxer's Cloudflare Email Sending token) |
+| `fluxer-env` | `podman-fluxer.service` | `kv/hosts/fluxer/smtp2go` `password`: Fluxer's own SMTP2GO user `cadshosting-fluxer` (issued and revoked in SMTP2GO, Sending > SMTP Users), for sending mail as `noreply@cadshosting.com` |
 | `fluxer-backup-rclone` | `fluxer-backup-sweep.service` | `kv/hosts/fluxer/cloudflare-r2-backups` `endpoint`, `access_key_id`, `secret_access_key`: the R2 token, recorded below |
 | `fluxer-backup-heartbeat` | `fluxer-backup-sweep.service` | `kv/cluster/gatus-fluxer-backup-heartbeat` `token` (the heartbeat's two ends: this sweep and the cluster's gatus-cadshosting, as with Ansible) |
 | `crowdsec-lapi`, `crowdsec-bouncer` | `crowdsec.service`, `crowdsec-firewall-bouncer.service` | `kv/cluster/crowdsec` `fluxer_machine_password`, `bouncer_key_fluxer` |
