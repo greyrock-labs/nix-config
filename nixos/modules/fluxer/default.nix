@@ -154,7 +154,7 @@ in
     # trusts. Its data (PostgreSQL, uploads, keys, backups) is fluxer-data, carried over to /var/lib/fluxer.
     virtualisation.oci-containers.containers.fluxer = {
       # renovate: datasource=docker depName=ghcr.io/fluxerapp/fluxer
-      image = "ghcr.io/fluxerapp/fluxer:2026.1221.184102@sha256:169505f5e5c8eb5452e33d3721950d498f12d9082ff9cb78b250367f35377ecf";
+      image = "ghcr.io/fluxerapp/fluxer:2026.1229.162338@sha256:78eb87fbfc9fdbf61e8054ea038c64f6b764ca24d5c09acef7c9214fd6feb648";
       environment = {
         FLUXER_INSTALL_METHOD = "compose";
         FLUXER_DOMAIN = cfg.domain;
