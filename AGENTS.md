@@ -87,7 +87,12 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - `gh pr` does not work in cloud sessions. Use the API there:
   - open: `gh api repos/greyrock-labs/nix-config/pulls -f title=... -f head=<branch> -f base=main -F body=@<file>`
   - merge: `gh api -X PUT repos/greyrock-labs/nix-config/pulls/<n>/merge -f merge_method=squash`
-- Separate substantive changes go in separate PRs. Amend and force-push your own unmerged branch instead of adding fixups.
+- One PR per goal, not per step: every PR and every push that Kritika reviews uses up a limited plan. Follow-ups the owner asks for
+  go into the same PR while it is open. Unrelated goals get their own PRs. Split one goal only when a part has to be live before the
+  next, or when a risky change should be easy to undo by itself.
+- Push once: finish the change, docs included, and test it before opening the PR. After a review, push at most once more, with all
+  fixes together, and only for real problems; minor points are answered in the comment or go into the next related PR. Amend and
+  force-push your own unmerged branch instead of adding fixups.
 - Before pushing, `git status` must be clean: evaluation reads the working tree, and a flake sees only files tracked by git, so
   `git add` new files before evaluating.
 - On a rename or replacement, fix every reference to the old name in the same change.
