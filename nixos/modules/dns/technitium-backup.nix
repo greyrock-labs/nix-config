@@ -39,11 +39,11 @@ let
       unzip -tq "''${work}/backup.zip" >/dev/null
 
       age --encrypt --recipient "''${AGE_RECIPIENT}" -o "''${work}/''${object}" "''${work}/backup.zip"
-      rclone copyto "''${work}/''${object}" "r2:${bucket}/''${object}"
+      rclone copyto "''${work}/''${object}" "b2:${bucket}/''${object}"
 
       size="$(stat -c %s "''${work}/backup.zip")"
       {
-        echo '# HELP technitium_backup_last_success_timestamp_seconds Time of the last Technitium backup uploaded to R2.'
+        echo '# HELP technitium_backup_last_success_timestamp_seconds Time of the last Technitium backup uploaded to B2.'
         echo '# TYPE technitium_backup_last_success_timestamp_seconds gauge'
         echo "technitium_backup_last_success_timestamp_seconds $(date +%s)"
         echo '# HELP technitium_backup_last_size_bytes Size of the last Technitium backup before encryption.'
@@ -56,12 +56,12 @@ let
   };
 in
 {
-  # The nightly Technitium backup to R2 (dns-01 only; dns-02 is a cluster copy, not a backup): home-ops
+  # The nightly Technitium backup to B2 (dns-01 only; dns-02 is a cluster copy, not a backup): home-ops
   # docker/dns-01/07-backup, README "Backups". Every night at 08:15 UTC a Technitium backup (settings, auth, cluster
   # config, zones, allowed and blocked zones, apps; no logs, query log database, stats or block list caches) is encrypted
-  # with age and uploaded to R2 as <host>-<UTC time>.zip.age; a night missed while the host was down runs at the next
+  # with age and uploaded to B2 as <host>-<UTC time>.zip.age; a night missed while the host was down runs at the next
   # boot. Run one now: `systemctl start technitium-backup`.
-  options.mySystem.traits.technitiumBackup = lib.mkEnableOption "the nightly encrypted Technitium backup to R2";
+  options.mySystem.traits.technitiumBackup = lib.mkEnableOption "the nightly encrypted Technitium backup to B2";
 
   config = lib.mkIf config.mySystem.traits.technitiumBackup {
     assertions = [
@@ -81,7 +81,7 @@ in
     services.prometheus.exporters.node.extraFlags = [ "--collector.textfile.directory=${metricsDir}" ];
 
     systemd.services.technitium-backup = {
-      description = "Technitium backup to R2";
+      description = "Technitium backup to B2";
       wants = [
         "network-online.target"
         "technitium-dns-server.service"
@@ -90,13 +90,11 @@ in
         "network-online.target"
         "technitium-dns-server.service"
       ];
-      # rclone reads its R2 remote from these and the secret's RCLONE_CONFIG_R2_* variables.
+      # rclone reads its B2 remote from these and the secret's RCLONE_CONFIG_B2_* variables.
       environment = {
-        RCLONE_CONFIG_R2_TYPE = "s3";
-        RCLONE_CONFIG_R2_PROVIDER = "Cloudflare";
-        RCLONE_CONFIG_R2_NO_CHECK_BUCKET = "true";
-        # R2 answers rclone's HEAD ?versionId= upload check with 501.
-        RCLONE_CONFIG_R2_NO_HEAD = "true";
+        RCLONE_CONFIG_B2_TYPE = "s3";
+        RCLONE_CONFIG_B2_PROVIDER = "Other";
+        RCLONE_CONFIG_B2_NO_CHECK_BUCKET = "true";
       };
       serviceConfig = {
         Type = "oneshot";
@@ -122,15 +120,16 @@ in
 
     # The paths home-ops docker/dns-01/.doco-cd.yaml read for the backup, all under kv/hosts/<host>/: the API token of the
     # Technitium user `backup` (Settings: View and Delete, which the backup API needs), the age recipient (the private
-    # key is only in the owner's 1Password), and the R2 token limited to the bucket. Read by systemd (EnvironmentFile),
+    # key is only in the owner's 1Password), and the B2 key limited to the bucket. Read by systemd (EnvironmentFile),
     # so root-only. The oneshot waits for the first render; try-restart leaves it alone when it is not running.
     mySystem.openbaoAgent.secrets.technitium-backup-env = {
       template = ''
         TECHNITIUM_TOKEN={{ with secret "kv/data/hosts/${host}/technitium-backup" }}{{ .Data.data.token }}{{ end }}
         AGE_RECIPIENT={{ with secret "kv/data/hosts/${host}/technitium-backups-age" }}{{ .Data.data.public_key }}{{ end }}
-        {{ with secret "kv/data/hosts/${host}/cloudflare-r2-technitium-backups" }}RCLONE_CONFIG_R2_ACCESS_KEY_ID={{ .Data.data.access_key_id }}
-        RCLONE_CONFIG_R2_SECRET_ACCESS_KEY={{ .Data.data.secret_access_key }}
-        RCLONE_CONFIG_R2_ENDPOINT={{ .Data.data.endpoint }}{{ end }}
+        {{ with secret "kv/data/hosts/${host}/backblaze-b2-technitium-backups" }}RCLONE_CONFIG_B2_ACCESS_KEY_ID={{ .Data.data.access_key_id }}
+        RCLONE_CONFIG_B2_SECRET_ACCESS_KEY={{ .Data.data.secret_access_key }}
+        RCLONE_CONFIG_B2_ENDPOINT={{ .Data.data.endpoint }}
+        RCLONE_CONFIG_B2_REGION={{ .Data.data.region }}{{ end }}
       '';
       units = [ "technitium-backup.service" ];
     };

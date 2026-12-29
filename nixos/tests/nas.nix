@@ -132,7 +132,7 @@ pkgs.testers.runNixOSTest {
     };
 
   # Everything around the NAS: the unlocker (10.1.20.23), a cluster node (10.1.20.10), the router (10.1.20.1, BGP), Pocket
-  # ID's discovery document and R2.
+  # ID's discovery document and B2.
   nodes.peer =
     { ... }:
     {
@@ -204,13 +204,13 @@ pkgs.testers.runNixOSTest {
           }
         '';
       };
-      systemd.services.r2 = {
+      systemd.services.b2 = {
         wantedBy = [ "multi-user.target" ];
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         serviceConfig = {
-          StateDirectory = "r2/home-ops-openbao-backups";
-          ExecStart = "${lib.getExe pkgs.rclone} serve s3 --addr 10.1.20.23:9000 --auth-key r2key,r2secret /var/lib/r2";
+          StateDirectory = "b2/home-ops-openbao-backups";
+          ExecStart = "${lib.getExe pkgs.rclone} serve s3 --addr 10.1.20.23:9000 --auth-key b2key,b2secret /var/lib/b2";
           Restart = "always";
         };
       };

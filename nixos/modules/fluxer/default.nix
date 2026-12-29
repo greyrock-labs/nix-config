@@ -34,10 +34,9 @@ let
   site = ./site;
 
   # ansible/fluxer/templates/fluxer-backup-sweep.sh.j2 with the paths of this host: each finished archive Fluxer writes
-  # into its backups folder (scheduled, pre-upgrade or manual) is encrypted with age, uploaded to R2 and deleted, and the
+  # into its backups folder (scheduled, pre-upgrade or manual) is encrypted with age, uploaded to B2 and deleted, and the
   # cadshosting Gatus heartbeat `fluxer backup` is told. Fluxer writes <name>.tar.zst.partial and renames it when it is
-  # complete; a restore stages its archive under a dot name. The glob skips both. rclone checks a multipart upload with
-  # HEAD ?versionId=, which R2 answers with 501 although the object is stored; the raised cutoff sends one PUT instead.
+  # complete; a restore stages its archive under a dot name. The glob skips both.
   sweep = pkgs.writeShellApplication {
     name = "fluxer-backup-sweep";
     runtimeInputs = [
@@ -63,8 +62,8 @@ let
         for f in "''${files[@]}"; do
           object="$(basename "$f").age"
           age --encrypt --recipient ${lib.escapeShellArg cfg.backup.ageRecipient} "$f" \
-            | rclone --config ${secrets.fluxer-backup-rclone.path} rcat --streaming-upload-cutoff 1G \
-              "r2:${cfg.backup.bucket}/$object"
+            | rclone --config ${secrets.fluxer-backup-rclone.path} rcat \
+              "b2:${cfg.backup.bucket}/$object"
           rm -f -- "$f"
           echo "uploaded $object"
           heartbeat true
@@ -75,7 +74,7 @@ let
 in
 {
   # Fluxer for fluxer.cadshosting.com (fluxer): Fluxer's all-in-one image (PostgreSQL, the API, LiveKit and the rest
-  # inside) behind Caddy, and the sweep that moves Fluxer's own backups to R2 encrypted. Written from home-ops
+  # inside) behind Caddy, and the sweep that moves Fluxer's own backups to B2 encrypted. Written from home-ops
   # docker/fluxer/ (02-caddy, 03-fluxer) and ansible/fluxer/ (the backup sweep, the firewall, the UDP buffer). nixpkgs
   # has no Fluxer server (its fluxer-bin is the desktop client), so it runs in virtualisation.oci-containers. CrowdSec is
   # nixos/modules/crowdsec.nix (with Caddy's access log added here), the country blocks nixos/modules/geo-block.nix, the
@@ -97,7 +96,7 @@ in
       bucket = lib.mkOption {
         type = lib.types.str;
         default = "bonk-squad-fluxer";
-        description = "The R2 bucket the encrypted backups go to (R2 deletes objects after 30 days).";
+        description = "The B2 bucket the encrypted backups go to (its lifecycle rule deletes them after 30 days).";
       };
       ageRecipient = lib.mkOption {
         type = lib.types.str;
@@ -262,7 +261,7 @@ in
     # ansible/fluxer/templates/fluxer-backup-sweep.{path,service,timer}: the path unit fires when an archive is renamed
     # into place, and an hourly timer retries anything it missed.
     systemd.services.fluxer-backup-sweep = {
-      description = "Encrypt Fluxer backups and move them to R2";
+      description = "Encrypt Fluxer backups and move them to B2";
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       serviceConfig = {
@@ -304,20 +303,17 @@ in
         '';
         units = [ "${config.virtualisation.oci-containers.containers.fluxer.serviceName}.service" ];
       };
-      # The R2 token (Object Read & Write on the bucket, limited to the host's address). Host policies may not read
-      # kv/ansible/, where Ansible had it, so the token moves to kv/hosts/fluxer/ at the install (docs/servers/README.md,
-      # "fluxer").
+      # The B2 key, limited to the bucket and without deleteFiles (home-ops docs/backups/README.md).
       fluxer-backup-rclone = {
         template = ''
-          {{ with secret "kv/data/hosts/${config.networking.hostName}/cloudflare-r2-backups" }}[r2]
+          {{ with secret "kv/data/hosts/${config.networking.hostName}/backblaze-b2-backups" }}[b2]
           type = s3
-          provider = Cloudflare
+          provider = Other
           access_key_id = {{ .Data.data.access_key_id }}
           secret_access_key = {{ .Data.data.secret_access_key }}
           endpoint = {{ .Data.data.endpoint }}
-          acl = private
-          no_check_bucket = true
-          no_head = true{{ end }}
+          region = {{ .Data.data.region }}
+          no_check_bucket = true{{ end }}
         '';
         units = [ "fluxer-backup-sweep.service" ];
       };

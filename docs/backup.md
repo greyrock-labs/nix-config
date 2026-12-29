@@ -38,7 +38,7 @@ The fields are `repository` and `password` in the first path, `access_key_id` an
 path is never deleted, because the restic password is in it.
 
 No off-site copy of these buckets, by the owner's decision (2026-12-20), unlike the cluster's buckets, which home-ops
-mirrors to Cloudflare R2. Not done: a failed run is only visible as a failed unit, with no alert.
+mirrors to Backblaze B2. Not done: a failed run is only visible as a failed unit, with no alert.
 
 ## Setting up a machine
 

@@ -63,11 +63,11 @@ let
       gzip -t "''${work}/openbao.snap"
 
       age --encrypt --recipient "''${AGE_RECIPIENT}" -o "''${work}/''${object}" "''${work}/openbao.snap"
-      rclone copyto "''${work}/''${object}" "r2:${bucket}/''${object}"
+      rclone copyto "''${work}/''${object}" "b2:${bucket}/''${object}"
 
       size="$(stat -c %s "''${work}/openbao.snap")"
       {
-        echo '# HELP openbao_snapshot_last_success_timestamp_seconds Time of the last OpenBao snapshot uploaded to R2.'
+        echo '# HELP openbao_snapshot_last_success_timestamp_seconds Time of the last OpenBao snapshot uploaded to B2.'
         echo '# TYPE openbao_snapshot_last_success_timestamp_seconds gauge'
         echo "openbao_snapshot_last_success_timestamp_seconds $(date +%s)"
         echo '# HELP openbao_snapshot_last_size_bytes Size of the last OpenBao snapshot before encryption.'
@@ -82,8 +82,8 @@ in
 {
   # The main OpenBao, bao.greyrock.io (trait `openbaoServer`): one Raft node on the data it had in Docker on TrueNAS
   # (how it is operated is in home-ops docs/nas/README.md, "OpenBao"). It unseals with
-  # the transit key nas-unseal on dns-01 (nixos/modules/dns/openbao-unseal.nix). Every night a snapshot goes to R2.
-  options.mySystem.traits.openbaoServer = lib.mkEnableOption "the main OpenBao, with its nightly snapshot to R2";
+  # the transit key nas-unseal on dns-01 (nixos/modules/dns/openbao-unseal.nix). Every night a snapshot goes to B2.
+  options.mySystem.traits.openbaoServer = lib.mkEnableOption "the main OpenBao, with its nightly snapshot to B2";
 
   config = lib.mkIf config.mySystem.traits.openbaoServer {
     assertions = [
@@ -211,20 +211,18 @@ in
 
     # 08:45 UTC, after dns-01's Technitium backup. Run one now: `systemctl start openbao-backup`.
     systemd.services.openbao-backup = {
-      description = "OpenBao snapshot to R2";
+      description = "OpenBao snapshot to B2";
       wants = [ "network-online.target" ];
       after = [
         "network-online.target"
         "openbao.service"
       ];
       unitConfig.RequiresMountsFor = [ stateDir ];
-      # rclone reads its R2 remote from these and the secret's RCLONE_CONFIG_R2_* variables.
+      # rclone reads its B2 remote from these and the secret's RCLONE_CONFIG_B2_* variables.
       environment = {
-        RCLONE_CONFIG_R2_TYPE = "s3";
-        RCLONE_CONFIG_R2_PROVIDER = "Cloudflare";
-        RCLONE_CONFIG_R2_NO_CHECK_BUCKET = "true";
-        # R2 answers rclone's HEAD ?versionId= upload check with 501.
-        RCLONE_CONFIG_R2_NO_HEAD = "true";
+        RCLONE_CONFIG_B2_TYPE = "s3";
+        RCLONE_CONFIG_B2_PROVIDER = "Other";
+        RCLONE_CONFIG_B2_NO_CHECK_BUCKET = "true";
       };
       serviceConfig = {
         Type = "oneshot";
@@ -262,13 +260,14 @@ in
     ];
     services.prometheus.exporters.node.extraFlags = [ "--collector.textfile.directory=${metricsDir}" ];
 
-    # The age recipient (the private key is only in the owner's 1Password) and the R2 token limited to the bucket.
+    # The age recipient (the private key is only in the owner's 1Password) and the B2 key limited to the bucket.
     mySystem.openbaoAgent.secrets.openbao-backup-env = {
       template = ''
         AGE_RECIPIENT={{ with secret "kv/data/hosts/nas/openbao-backups-age" }}{{ .Data.data.public_key }}{{ end }}
-        {{ with secret "kv/data/hosts/nas/cloudflare-r2-openbao-backups" }}RCLONE_CONFIG_R2_ACCESS_KEY_ID={{ .Data.data.access_key_id }}
-        RCLONE_CONFIG_R2_SECRET_ACCESS_KEY={{ .Data.data.secret_access_key }}
-        RCLONE_CONFIG_R2_ENDPOINT={{ .Data.data.endpoint }}{{ end }}
+        {{ with secret "kv/data/hosts/nas/backblaze-b2-openbao-backups" }}RCLONE_CONFIG_B2_ACCESS_KEY_ID={{ .Data.data.access_key_id }}
+        RCLONE_CONFIG_B2_SECRET_ACCESS_KEY={{ .Data.data.secret_access_key }}
+        RCLONE_CONFIG_B2_ENDPOINT={{ .Data.data.endpoint }}
+        RCLONE_CONFIG_B2_REGION={{ .Data.data.region }}{{ end }}
       '';
       units = [ "openbao-backup.service" ];
     };

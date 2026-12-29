@@ -92,7 +92,7 @@ options) and the images in home-ops `docker/<host>/`.
 | netboot.xyz | dns-01 | dnsmasq, TFTP only, single port (`nixos/modules/dns/netboot.nix`, trait `netboot`), serving `pkgs/netbootxyz-snponly` | nixpkgs' `netbootxyz-efi` is the release's `netboot.xyz.efi`, not the `netboot.xyz-snponly.efi` Kea hands out, so the package fetches that file from the same release (decision below) |
 | dexd-technitium | none: every converted host declares its names in `mySystem.dnsRecords` ([DNS records](../dns-records.md)) | not needed | it reads only Docker labels. It was packaged in `pkgs/` until 2026-12-23, when the owner removed it because no NixOS host will run it |
 | Fluxer server | fluxer | `virtualisation.oci-containers` with podman, on the host's network (`nixos/modules/fluxer`) | all-in-one image with PostgreSQL inside; nixpkgs `fluxer-bin` is the desktop client |
-| Fluxer backup sweep (age, rclone to R2) | fluxer | systemd path, timer and service (`nixos/modules/fluxer`) | |
+| Fluxer backup sweep (age, rclone to B2) | fluxer | systemd path, timer and service (`nixos/modules/fluxer`) | |
 | doco-cd | all | not needed | comin deploys |
 
 Firewall (firewalld today), NetworkManager or systemd-networkd, sshd, the geo-block timer and the
@@ -1165,7 +1165,7 @@ reader of any of them than home-ops `docker/dns-01/.doco-cd.yaml`, the Fedora dn
 | `caddy-env` | `caddy.service` | `cloudflare-caddy` `password`, `google-trust-services-eab-caddy` `kid` and `hmac` (new, below) |
 | `kea-sync-env` | `kea-sync.service` | `kea-sync` `netbox_token`, `webhook_secret` |
 | `dns-sync-env` | `dns-sync.service` | `netbox-dns-sync` `netbox token`, `password`; `technitium-dns-sync` `token` |
-| `technitium-backup-env` | `technitium-backup.service` | `technitium-backup` `token` (Technitium user `backup`), `technitium-backups-age` `public_key`, `cloudflare-r2-technitium-backups` `access_key_id`, `secret_access_key`, `endpoint` (R2 token limited to bucket `home-ops-technitium-backups`) |
+| `technitium-backup-env` | `technitium-backup.service` | `technitium-backup` `token` (Technitium user `backup`), `technitium-backups-age` `public_key`, `backblaze-b2-technitium-backups` `access_key_id`, `secret_access_key`, `endpoint`, `region` (B2 key `home-ops-technitium-backups`, limited to that bucket) |
 
 Caddy's own two credentials (the Fedora Traefik's `cloudflare-traefik` and `google-trust-services-eab` stay its own and
 go with it):
@@ -1963,20 +1963,16 @@ Secrets. The host's policy `host-fluxer` allows `kv/hosts/fluxer/*`, `kv/cluster
 |---|---|---|
 | `caddy-env` | `caddy.service` | `kv/shared/public-edge-acme` `username` (the ACME account's e-mail, also public-edge's; not a credential); `kv/hosts/fluxer/google-trust-services-eab` `kid`, `hmac` (the key fluxer's account registered with) |
 | `fluxer-env` | `podman-fluxer.service` | `kv/hosts/fluxer/smtp2go` `password`: Fluxer's own SMTP2GO user `cadshosting-fluxer` (issued and revoked in SMTP2GO, Sending > SMTP Users), for sending mail as `noreply@cadshosting.com` |
-| `fluxer-backup-rclone` | `fluxer-backup-sweep.service` | `kv/hosts/fluxer/cloudflare-r2-backups` `endpoint`, `access_key_id`, `secret_access_key`: the R2 token, recorded below |
+| `fluxer-backup-rclone` | `fluxer-backup-sweep.service` | `kv/hosts/fluxer/backblaze-b2-backups` `endpoint`, `region`, `access_key_id`, `secret_access_key`: the B2 key `bonk-squad-fluxer`, recorded below |
 | `fluxer-backup-heartbeat` | `fluxer-backup-sweep.service` | `kv/cluster/gatus-fluxer-backup-heartbeat` `token` (the heartbeat's two ends: this sweep and the cluster's gatus-cadshosting, as with Ansible) |
 | `crowdsec-lapi`, `crowdsec-bouncer` | `crowdsec.service`, `crowdsec-firewall-bouncer.service` | `kv/cluster/crowdsec` `fluxer_machine_password`, `bouncer_key_fluxer` |
 
-The R2 token is the one the Fedora sweep used, moved to a new path at the install: home-ops `host_policies.py` refuses any
-`kv/ansible/` path in a host policy, so the NixOS agent could not read Ansible's
-`kv/ansible/fluxer/cloudflare-r2-fluxer-backups`. The owner decided on 2026-12-23 that no new token was needed: it is the
-same host and the same purpose (Object Read & Write on `bonk-squad-fluxer` only, limited to `192.3.55.67`). The old path
-is soft-deleted and the token is not revoked. Its record, also in the path's custom metadata:
+The B2 key's record, also in the path's custom metadata:
 
-- **Name at the issuer:** `fluxer-fluxer-backups`.
-- **Issuer:** Cloudflare, R2 API tokens (dashboard).
-- **Stored at:** `kv/hosts/fluxer/cloudflare-r2-backups#access_key_id`, `#secret_access_key` (and `#endpoint`, not a
-  credential).
+- **Name at the issuer:** `bonk-squad-fluxer`, limited to the bucket of that name and without `deleteFiles`.
+- **Issuer:** Backblaze, B2 application keys.
+- **Stored at:** `kv/hosts/fluxer/backblaze-b2-backups#access_key_id`, `#secret_access_key` (and `#endpoint` and `#region`, not
+  credentials).
 - **Used by:** fluxer's `fluxer-backup-sweep`.
 
 home-ops `scripts/openbao/nixos_hosts.yaml` entry, from `grep -rhoE 'secret "kv/data/[^"]+"' nixos/modules/
