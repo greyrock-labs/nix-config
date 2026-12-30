@@ -124,11 +124,11 @@ in
 stdenv.mkDerivation (finalAttrs: {
   pname = "claude-desktop";
   # renovate: datasource=deb depName=claude-desktop registryUrl=https://downloads.claude.ai/claude-desktop/apt/stable?suite=stable&components=main&binaryArch=amd64
-  version = "20.10192.0";
+  version = "20.10192.1";
 
   src = fetchurl {
     url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${finalAttrs.version}_amd64.deb";
-    hash = "sha256-MT6Kwm/yopZNivjJuFGX7ctol/0eJ7u+GqolJBq3Yq0=";
+    hash = "sha256-DJz/qqGj0PjlK5UDUe65M48RCmfr8qLf7bAXrtBaK2E=";
   };
 
   nativeBuildInputs = [
