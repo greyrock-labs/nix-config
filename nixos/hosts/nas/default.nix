@@ -3,7 +3,7 @@ let
   addresses = import ../../addresses.nix;
 in
 {
-  # The NAS on the Servers VLAN (20): the ZFS pool tank, NFS for the cluster, Garage (s3.greyrock.io), OpenBao
+  # The NAS on the Servers VLAN (20): the ZFS pool tank, NFS for the cluster, RustFS (s3.greyrock.io), OpenBao
   # (bao.greyrock.io) and the container registry (registry.greyrock.io), which replaced TrueNAS and its Docker stacks
   # on 2026-12-24. docs/servers/nas.md has the reasons, the decisions and the install; home-ops docs/nas/README.md
   # how it is operated.
@@ -42,7 +42,7 @@ in
         daily = 30;
         monthly = 3;
       };
-      # Until RustFS replaces Garage (docs/servers/nas-rustfs-plan.md).
+      # Until Garage is removed (docs/servers/nas-rustfs-plan.md).
       "tank/garage/data".daily = 7;
       "tank/garage/meta".daily = 7;
     };

@@ -16,7 +16,7 @@ let
   trialDir = "rustfs-trial";
 in
 {
-  # RustFS, the S3 service that replaces Garage (trait `rustfs`), with its Console at rustfs.greyrock.io: login through Pocket
+  # RustFS, the S3 service s3.greyrock.io (trait `rustfs`), with its Console at rustfs.greyrock.io: login through Pocket
   # ID for the group rustfs-admins. docs/servers/nas-rustfs.md has the reasons for these settings.
   options.mySystem.traits.rustfs = lib.mkEnableOption "RustFS, the S3 service, and its Console";
 
@@ -119,7 +119,10 @@ in
       pkgs.rclone
     ];
 
-    mySystem.internalCaddy.sites.rustfs.upstream = "127.0.0.1:9001";
+    mySystem.internalCaddy.sites = {
+      s3.upstream = "127.0.0.1:9000";
+      rustfs.upstream = "127.0.0.1:9001";
+    };
 
     # The root key, for setup and for when Pocket ID is down, and the OIDC client in Pocket ID.
     mySystem.openbaoAgent.secrets.rustfs-env = {

@@ -4,9 +4,15 @@
 # Usage:
 #   scripts/rustfs-setup.sh consumers            name, access (rw or ro), OpenBao path, buckets; one consumer per line
 #   scripts/rustfs-setup.sh policy <consumer>    its policy, as JSON
-# Needs jq for `policy`.
+#   scripts/rustfs-setup.sh create [consumer…]   the buckets, users, policies and keys of these consumers, or of all. A new key goes
+#                                                straight to OpenBao; a consumer that has one there keeps it.
+#   scripts/rustfs-setup.sh protect [consumer…]  old versions kept for 7 days on their buckets, caches apart; without a name also the
+#                                                policy of the Console's administrators. After a restore or a copy, which then leaves no versions.
+# Needs jq; `create` and `protect` also rc with RC_HOST_root set to RustFS's root key (https://key:secret@host); `create` also curl, openssl,
+# and bao with BAO_ADDR and BAO_TOKEN.
 set -euo pipefail
 
+# migration-rustfs only copies from Garage and goes with it (docs/servers/nas-rustfs-plan.md, task 11).
 consumers() {
   cat <<'LIST'
 kopiur rw kv/cluster/rustfs-s3-kopiur kopiur
@@ -20,6 +26,7 @@ silo rw kv/cluster/rustfs-s3-silo silo-assets silo-private
 restic-todds-desktop rw kv/workstation/rustfs-s3-restic-todds-desktop restic-todds-desktop
 restic-todds-workstation rw kv/workstation/rustfs-s3-restic-todds-workstation restic-todds-workstation
 restic-andys-desktop rw kv/workstation/rustfs-s3-restic-andys-desktop restic-andys-desktop
+migration-rustfs rw kv/hosts/nas/rustfs-s3-migration kopiur cnpg nextcloud silo-assets silo-private niks3-cache kritika-cache
 LIST
 }
 
@@ -61,11 +68,109 @@ policy() {
       }'
 }
 
+# The consumers of the names given, all without one.
+selected() {
+  local name
+  [ $# -gt 0 ] || { consumers; return; }
+  for name; do
+    consumers | NAME=$name awk '$1 == ENVIRON["NAME"] { print; found = 1 } END { exit !found }' || { echo "unknown consumer: $name" >&2; return 1; }
+  done
+}
+
+buckets_of() { cut -d ' ' -f 4- <<<"$1" | tr ' ' '\n' | sort -u; }
+
+# rule <bucket> <jq condition> <rc's options for it>: the bucket's one rule for this, for the whole bucket. A different rule of the same
+# kind is an error, to be looked at by hand.
+rule() {
+  local bucket=$1 wanted=$2 kind=$3 rules
+  shift 3
+  if ! rules=$(rc bucket lifecycle rule list "root/$bucket" --json); then
+    echo "$bucket: cannot list its lifecycle rules" >&2
+    return 1
+  fi
+  if jq -e ".rules // [] | any(.status == \"Enabled\" and (.prefix // \"\") == \"\" and $wanted)" <<<"$rules" >/dev/null; then return; fi
+  if jq -e ".rules // [] | any($kind)" <<<"$rules" >/dev/null; then
+    echo "$bucket: has another rule of this kind: $(jq -c .rules <<<"$rules")" >&2
+    return 1
+  fi
+  # Without the empty prefix RustFS refuses the rule.
+  rc bucket lifecycle rule add "root/$bucket" "$@" --prefix '' >/dev/null
+}
+
+# add_user <name> <secret>: not with rc, which takes the secret as an argument that every local user can read.
+add_user() {
+  local root=${RC_HOST_root:?} url code
+  url=${root#*://}
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT --aws-sigv4 aws:amz:us-east-1:s3 -K - <<EOF
+url = "${root%%://*}://${url##*@}/rustfs/admin/v3/add-user?accessKey=$1"
+user = "${url%@*}"
+data = "{\"secretKey\": \"$2\", \"status\": \"enabled\"}"
+EOF
+  )
+  [ "$code" = 200 ] || { echo "user $1: RustFS answered $code" >&2; return 1; }
+}
+
+create() {
+  local dir list name path buckets bucket secret answer
+  list=$(selected "$@")
+  dir=$(mktemp -d)
+  # shellcheck disable=SC2064
+  trap "rm -rf '$dir'" EXIT
+  for bucket in $(buckets_of "$list"); do
+    rc bucket create --ignore-existing "root/$bucket" >/dev/null
+    echo "bucket $bucket"
+    if [ "$bucket" = kritika-cache ]; then
+      # A cache that may be lost.
+      rc bucket quota set root/kritika-cache 20G >/dev/null
+      rule kritika-cache '.expiration.days == 3' '.expiration != null' --expiry-days 3
+    fi
+  done
+
+  while read -r -u 3 name _ path buckets; do
+    policy "$name" >"$dir/policy.json"
+    if answer=$(bao kv get -field=secret_access_key "$path" 2>&1 >/dev/null); then
+      # Its buckets may have changed.
+      rc admin policy create root "$name" "$dir/policy.json" >/dev/null
+      rc admin policy attach root "$name" --user "$name" >/dev/null
+      echo "user $name: has a key at $path, kept"
+    elif ! grep -qE '^No (value|data) found at ' <<<"$answer"; then
+      # Anything but a missing key: a new one would lock out the consumer.
+      echo "user $name: cannot tell whether $path holds a key: $answer" >&2
+      return 1
+    else
+      secret=$(openssl rand -hex 32)
+      rc admin policy create root "$name" "$dir/policy.json" >/dev/null
+      add_user "$name" "$secret"
+      rc admin policy attach root "$name" --user "$name" >/dev/null
+      printf '{"access_key_id": "%s", "secret_access_key": "%s"}' "$name" "$secret" | bao kv put "$path" - >/dev/null
+      echo "user $name: key at $path"
+    fi
+    bao kv metadata patch -custom-metadata=issuer="RustFS on nas" -custom-metadata=name="$name" \
+      -custom-metadata=used_by="$name, buckets: $buckets" "$path" >/dev/null
+  done 3<<<"$list"
+}
+
+protect() {
+  local list bucket
+  list=$(selected "$@")
+  for bucket in $(buckets_of "$list"); do
+    case "$bucket" in niks3-cache | kritika-cache) continue ;; esac
+    rc bucket version enable "root/$bucket" >/dev/null
+    rule "$bucket" '.noncurrentVersionExpiration.noncurrentDays == 7' '.noncurrentVersionExpiration != null' --noncurrent-expiry-days 7
+    echo "bucket $bucket: versions kept for 7 days"
+  done
+  [ $# -eq 0 ] || return 0
+  rc admin group info root rustfs-admins >/dev/null 2>&1 || rc admin group add root rustfs-admins >/dev/null
+  rc admin policy attach root consoleAdmin --group rustfs-admins >/dev/null
+  echo "group rustfs-admins: consoleAdmin"
+}
+
 case "${1:-}" in
+  create | protect) "$@" ;;
   consumers) consumers ;;
   policy) policy "${2:?consumer}" ;;
   *)
-    sed -n '4,6p' "$0" >&2
+    sed -n '4,10p' "$0" >&2
     exit 2
     ;;
 esac

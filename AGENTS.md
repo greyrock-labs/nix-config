@@ -12,7 +12,7 @@ machine polls `main` and switches to it: **a merge is a live deployment**.
 Nothing has to be read before starting. [docs/README.md](docs/README.md) is the index; look up only the section a task needs.
 `docs/servers/README.md` and `docs/servers/nas.md` are very long, mostly the record of a finished move: list the headings
 (`grep -n '^#' <page>`) and read one section, never the whole page. Two plans are open: installing andys-desktop
-(`docs/migration/README.md`) and RustFS in place of Garage on the NAS (`docs/servers/nas-rustfs.md`).
+(`docs/migration/README.md`) and RustFS in place of Garage on the NAS: the switch, its checks and the clean-up (`docs/servers/nas-rustfs-plan.md`).
 
 ## Project conventions
 
@@ -48,7 +48,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   destination, and that is recorded first: `docs/migration/README.md` (desktop), `docs/servers/README.md` (server) or
   `docs/servers/nas.md` (NAS).
 - For an approved task, the agent runs the `sudo` steps that touch no disk on todds-desktop and todds-workstation itself, and creates the
-  Garage buckets and keys the owner asked for on the NAS. The owner runs every disk step, every other step on the NAS and every other
+  S3 buckets and keys the owner asked for on the NAS (`scripts/rustfs-setup.sh`). The owner runs every disk step, every other step on the NAS and every other
   `sudo` step, unless he asks the agent for that step. Give him the exact commands in one fish code block, without commentary around them.
 - Rendering and evaluation can resolve real credentials: keep the output out of logs, responses and commits. Never dump
   environment or config wholesale; query only needed fields.

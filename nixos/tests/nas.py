@@ -168,15 +168,15 @@ with check("Caddy: OpenBao with the client's address, zot"):
     peer.fail("curl -s -m 3 http://10.1.25.21:8200/v1/sys/health")
     peer.succeed("curl -sf http://10.1.20.12:9201/v1/sys/metrics?format=prometheus | grep vault_core_unsealed")
 
-with check("Garage through Caddy, garage-ui"):
+with check("Garage on localhost, garage-ui"):
     nas.wait_until_succeeds("garage status")
     node = nas.succeed("garage node id -q | cut -d@ -f1").strip()
     nas.succeed(f"garage layout assign -z dc1 -c 1G {node}; garage layout apply --version 1")
     nas.succeed("garage bucket create test; garage key create test >/root/key; garage bucket allow --read --write test --key test")
     kid = nas.succeed("awk '/Key ID/{print $NF}' /root/key").strip()
     ksec = nas.succeed("awk '/Secret key/{print $NF}' /root/key").strip()
-    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} -T /etc/hosts https://s3.greyrock.io/test/hosts")
-    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} https://s3.greyrock.io/test/hosts | cmp - /etc/hosts")
+    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} -T /etc/hosts http://127.0.0.1:3900/test/hosts")
+    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} http://127.0.0.1:3900/test/hosts | cmp - /etc/hosts")
     tok = nas.succeed("garage admin-token create --scope '*' ui | grep -oE '[a-f0-9]{24}\\.[A-Za-z0-9_-]+' | tail -n 1").strip()
     nas.succeed(f"{R} bao kv put kv/hosts/nas/garage-ui-admin-token token={tok}; {R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id={kid} secret_access_key={ksec}")
     nas.succeed("systemctl restart openbao-agent-host")
@@ -197,13 +197,6 @@ def s3(user, secret, args, path, url="http://127.0.0.1:9000"):
 
 def root(args, path, **kw):
     return s3("rustfsroot", "rustfsrootsecret", args, path, **kw)
-
-
-def add_user(name, secret, policy):
-    nas.succeed(
-        f"rustfs-setup policy {policy} >/tmp/{name}.json; {RC} admin policy create root {name} /tmp/{name}.json",
-        f"{RC} admin user add root {name} {secret}; {RC} admin policy attach root {name} --user {name}",
-    )
 
 
 def oidc_login(groups):
@@ -227,11 +220,11 @@ def oidc_login(groups):
 with check("RustFS through Caddy"):
     nas.wait_until_succeeds("curl -sf http://127.0.0.1:9000/health/ready", timeout=120)
     print(nas.succeed(f"{RC} admin info disk root; journalctl -u rustfs --no-pager | tail -n 40"))
-    peer.succeed(f"{curl} -f https://s3-rustfs.greyrock.io/health/ready")
+    peer.succeed(f"{curl} -f https://s3.greyrock.io/health/ready")
     peer.succeed(f"{curl} -f https://rustfs.greyrock.io/rustfs/console/ | grep -i '<html'")
     nas.succeed(f"{RC} bucket create root/first")
     nas.succeed("head -c 20M /dev/urandom >/tmp/big")
-    site = "https://s3-rustfs.greyrock.io"
+    site = "https://s3.greyrock.io"
     assert root("-T /tmp/big", "first/big", url=site) == "200"
     assert root("", "first/big", url=site) == "200"
     nas.succeed("cmp /tmp/big /tmp/body")
@@ -241,16 +234,31 @@ with check("RustFS through Caddy"):
     idle_since = time.monotonic()
 
 with check("RustFS policies and old versions"):
-    nas.succeed(f"{RC} bucket create root/kopiur; {RC} bucket create root/cnpg")
-    add_user("kopiur", "kopiursecret", "kopiur")
-    add_user("offsite-sync-cnpg", "offsitesecret", "offsite-sync-cnpg")
-    nas.succeed(f"{RC} bucket version enable root/kopiur; {RC} bucket lifecycle rule add root/kopiur --noncurrent-expiry-days 7 --prefix ''")
+    setup = f"{R} {RC.removesuffix(' rc')} rustfs-setup"
+    # Without a login to OpenBao it can't tell whether a key exists, and makes none.
+    nas.fail(f"BAO_TOKEN=wrong BAO_ADDR=http://10.1.25.21:8200 {RC.removesuffix(' rc')} rustfs-setup create kopiur")
+    nas.fail(f"{RC} admin user info root kopiur")
+    nas.succeed(f"{setup} create kopiur")
+    nas.fail(f"{RC} bucket version info root/cnpg")
+    print(nas.succeed(f"{setup} create && {setup} protect"))
+    key = f"{R} bao kv get -field=secret_access_key kv/cluster/rustfs-s3-"
+    kopiur = ("kopiur", nas.succeed(f"{key}kopiur").strip())
+    offsite = ("offsite-sync-cnpg", nas.succeed(f"{key}offsite-sync-cnpg").strip())
+    # Once more: the same keys and rules.
+    nas.succeed(f"{R} bao kv metadata put -custom-metadata=name=x kv/cluster/rustfs-s3-kopiur")
+    nas.succeed(f"{setup} create")
+    nas.succeed(f"{setup} protect")
+    assert nas.succeed(f"{key}kopiur").strip() == kopiur[1]
+    nas.succeed(f"{R} bao kv metadata get kv/cluster/rustfs-s3-kopiur | grep -E 'name:kopiur( |\\])'")
+    nas.fail(f"{setup} create 'kopiu.'")
+    assert root("", "kritika-cache/?lifecycle") == "200"
+    rules = nas.succeed("cat /tmp/body")
+    assert rules.count("<Rule>") == 1 and "<Days>3</Days>" in rules, rules
     assert root("", "kopiur/?lifecycle") == "200"
     rules = nas.succeed("cat /tmp/body")
     assert rules.count("<Rule>") == 1 and "<Status>Enabled</Status>" in rules and "<NoncurrentDays>7</NoncurrentDays>" in rules, rules
     nas.succeed("rustfs-setup policy kopiur | grep -q kopiur")
     nas.fail("rustfs-setup policy 'kop.*'")
-    kopiur = ("kopiur", "kopiursecret")
     assert s3(*kopiur, "-T /etc/hosts", "kopiur/o") == "200"
     assert s3(*kopiur, "", "kopiur/?list-type=2") == "200"
     assert s3(*kopiur, "-X DELETE", "kopiur/o") == "204"
@@ -266,7 +274,6 @@ with check("RustFS policies and old versions"):
     nas.succeed(f"{RC} undo root/kopiur/o")
     assert s3(*kopiur, "", "kopiur/o") == "200"
     assert root("-T /etc/hosts", "cnpg/o") == "200"
-    offsite = ("offsite-sync-cnpg", "offsitesecret")
     assert s3(*offsite, "", "cnpg/o") == "200"
     assert s3(*offsite, "-T /etc/hosts", "cnpg/p") == "403"
     assert s3(*offsite, "-X DELETE", "cnpg/o") == "403"
