@@ -27,11 +27,9 @@ openbao = "latest"
 pi = "latest"
 rust = "latest"
 uv = "latest"
-wrangler = "latest"
 
 "aqua:brumhard/krewfile" = "latest"
 "github:re-verse/rcp" = "latest"
-"npm:cf" = "latest"
 
 # Tools the pacman repos lack or ship far behind
 flux2 = "latest"
