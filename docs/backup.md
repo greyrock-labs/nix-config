@@ -7,8 +7,8 @@ the bucket's URL are not recorded here.
 ## What it does
 
 - **Where to.** A restic repository in the machine's own bucket on the NAS, at `s3.greyrock.io`. One bucket, one S3 key
-  pair and one restic password per machine; nothing is shared between machines. Both buckets are on Garage since
-  2026-12-23 ([nas](servers/nas.md#moving-the-buckets)).
+  pair and one restic password per machine; nothing is shared between machines. The buckets are on RustFS
+  ([design](servers/nas-rustfs.md)); they started empty there, so the history begins at the switch from Garage.
 - **When.** Daily (`OnCalendar=daily`, up to an hour of random delay). A run missed while the machine was off happens
   at the next boot (`Persistent=true`). It runs at the lowest CPU and disk priority.
 - **What.** All of `/home`, except regenerable or synced data: `.cache`, Steam, the trash, `.rustup`,
@@ -23,16 +23,19 @@ the bucket's URL are not recorded here.
   damaged repository fails the unit.
 - **Secrets.** `/etc/restic/home.env`, owned by root with mode 600, holds `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`,
   `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It is written once from the machine's two OpenBao paths (table below:
-  one holds the repository URL and the restic password, the other the S3 key that Garage issued), the same way as
+  one holds the repository URL and the restic password, the other the S3 key that RustFS issued), the same way as
   `/etc/ssh/agent-auth-keys` ([install](migration/install.md#4-after-the-first-boot)), because the backup runs as
   root and the user's `home-secrets-sync` writes only the user's files. Until the file exists the unit fails at each
   run (`systemctl --failed` lists it).
 
 | Machine | Bucket | Repository URL and password | S3 key |
 | --- | --- | --- | --- |
-| andys-desktop (not installed yet) | `restic-andys-desktop` | `kv/workstation/backup-andys-desktop` | `kv/workstation/garage-s3-restic-andys-desktop` |
-| todds-desktop | `restic-todds-desktop` | `kv/workstation/backup-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` |
-| todds-workstation | `restic-todds-workstation` | `kv/workstation/backup-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` |
+| andys-desktop (not installed yet) | `restic-andys-desktop` | `kv/workstation/backup-andys-desktop` | `kv/workstation/rustfs-s3-restic-andys-desktop` |
+| todds-desktop | `restic-todds-desktop` | `kv/workstation/backup-todds-desktop` | `kv/workstation/rustfs-s3-restic-todds-desktop` |
+| todds-workstation | `restic-todds-workstation` | `kv/workstation/backup-todds-workstation` | `kv/workstation/rustfs-s3-restic-todds-workstation` |
+
+A machine whose S3 key changed, as at the switch from Garage to RustFS, keeps its restic password: write `/etc/restic/home.env` again with step 4 below, then do
+step 5. Until then the unit goes on with the old key and fails.
 
 The fields are `repository` and `password` in the first path, `access_key_id` and `secret_access_key` in the second. The first
 path is never deleted, because the restic password is in it.
@@ -49,37 +52,30 @@ every machine.
 1. In this repository, turn the trait on in the host's `nixos/hosts/<host>/default.nix` (`mySystem.traits.homeBackup =
    true;`), add the machine to the table above, and merge it through a pull request. A host that needs more
    exclusions sets `mySystem.backup.home.extraExclude`.
-2. Owner, on the NAS (or the agent, see below): create the bucket and a key that can use only that bucket. `key create` prints the secret once, for step 3.
-
-   ```sh
-   m=todds-workstation
-   sudo garage bucket create restic-$m
-   sudo garage key create restic-$m
-   sudo garage bucket allow --read --write --key restic-$m restic-$m
-   ```
-
-3. Owner, with your OpenBao login: store the credentials. The key is typed at the prompts, so it stays out of the
-   shell history, and the restic password is generated. Record the key in the tables of [nas](servers/nas.md#garages-setup) and home-ops `docs/nas/README.md`:
+2. In the same pull request, add `restic-<machine>` to `consumers` in `scripts/rustfs-setup.sh`, and record the key in the table of home-ops
+   `docs/nas/README.md`.
+3. Owner, or the agent when asked, in a checkout of this repository: create the bucket and a user that can use only that bucket. The script stores the new key in
+   OpenBao with its metadata, prints no secret and touches no other consumer. Then generate the restic password:
 
    ```fish
-   set m todds-workstation; read -s -P 'S3 access key: ' ak; read -s -P 'S3 secret key: ' sk; bao kv put kv/workstation/garage-s3-restic-$m access_key_id=$ak secret_access_key=$sk; set -e ak sk
-   bao kv metadata put -custom-metadata=issuer='Garage on nas' -custom-metadata=name=restic-$m -custom-metadata=used_by="$m: restic" kv/workstation/garage-s3-restic-$m
-   bao kv put kv/workstation/backup-$m repository=s3:https://s3.greyrock.io/restic-$m password=(head -c 32 /dev/urandom | od -An -tx1 | string join '' | string replace -a ' ' '')
+   set m todds-workstation
+   begin
+       set -l a (bao kv get -field=access_key kv/hosts/nas/rustfs); and set -l b (bao kv get -field=secret_key kv/hosts/nas/rustfs)
+       and set -lx RC_HOST_root https://$a:$b@rustfs.greyrock.io
+       and nix shell nixpkgs#rustfs-cli nixpkgs#jq nixpkgs#openssl nixpkgs#curl -c scripts/rustfs-setup.sh create restic-$m
+       and nix shell nixpkgs#rustfs-cli nixpkgs#jq -c scripts/rustfs-setup.sh protect restic-$m
+       and bao kv put kv/workstation/backup-$m repository=s3:https://s3.greyrock.io/restic-$m password=(head -c 32 /dev/urandom | od -An -tx1 | string join '' | string replace -a ' ' '')
+       or echo 'FAILED: stop here'
+   end
    ```
 
-   When the owner asked the agent for the credential, the agent does steps 2 and 3 itself, but not with these blocks, because
-   `key create` would print the secret into its transcript:
-
-   - It uses its own AppRole token as `BAO_TOKEN`, never `bao-login` or the owner's token, and first checks with `bao token capabilities`
-     that it may write both paths and their metadata. If not, both steps are the owner's.
-   - One shell command captures the output of `key create`, parses it and sends the values to `bao kv put <path> -` as JSON on stdin.
-     Nothing secret is printed, logged or passed as an argument, and the same goes for the restic password.
+   The agent uses its own AppRole token as `BAO_TOKEN`, never `bao-login` or the owner's token, and passes the restic password on stdin.
 
 4. Owner, on the machine: write the environment file. This works before or after the configuration is applied. A failed
    OpenBao lookup leaves an existing file as it is; the `stat` should show `root 600` and a size above zero:
 
    ```fish
-   set m todds-workstation; set p kv/workstation/backup-$m; set k kv/workstation/garage-s3-restic-$m
+   set m todds-workstation; set p kv/workstation/backup-$m; set k kv/workstation/rustfs-s3-restic-$m
    begin
        set -l url (bao kv get -field=repository $p); and set -l pw (bao kv get -field=password $p)
        and set -l ak (bao kv get -field=access_key_id $k); and set -l sk (bao kv get -field=secret_access_key $k)
@@ -116,7 +112,7 @@ timer again.
 sudo systemctl stop restic-backups-home.timer; sudo mv /etc/restic/home.env /etc/restic/home.env.off
 ```
 
-Put the file back (or write it again, step 4) before `sudo systemctl start restic-backups-home.timer`.
+Put the file back before `sudo systemctl start restic-backups-home.timer`.
 
 ## Restoring
 

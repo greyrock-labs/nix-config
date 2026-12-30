@@ -10,9 +10,9 @@ let
   dataDir = "/mnt/tank/garage/data";
 in
 {
-  # Garage, the S3 service s3.greyrock.io (trait `garage`), on the metadata and data it had in Docker on TrueNAS
-  # (docs/servers/nas.md, "Garage's setup" has the reasons for these settings). The layout is in the
-  # metadata, so no --single-node.
+  # Garage, the S3 service before RustFS (trait `garage`): only on localhost, for garage-ui and as the way back, until it is removed
+  # (docs/servers/nas-rustfs-plan.md, task 11). docs/servers/nas.md, "Garage's setup" has the reasons for these settings. The layout
+  # is in the metadata, so no --single-node.
   options.mySystem.traits.garage = lib.mkEnableOption "Garage, the S3 service";
 
   config = lib.mkIf config.mySystem.traits.garage {
@@ -43,7 +43,7 @@ in
         rpc_bind_addr = "127.0.0.1:3901";
         rpc_public_addr = "127.0.0.1:3901";
 
-        # Behind Caddy.
+        # For garage-ui and the way back.
         s3_api = {
           api_bind_addr = "127.0.0.1:3900";
           s3_region = "us-east-1";
@@ -68,8 +68,6 @@ in
         RestartSec = 5;
       };
     };
-
-    mySystem.internalCaddy.sites.s3.upstream = "127.0.0.1:3900";
 
     mySystem.openbaoAgent.secrets.garage-env = {
       template = ''

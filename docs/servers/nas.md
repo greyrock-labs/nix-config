@@ -154,7 +154,7 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | NFS exports | `services.nfs.server` (`nixos/modules/nas/nfs.nix`) | same paths and ids ("NFS exports"), NFSv4 only, for the cluster nodes only |
 | S3 service | `services.garage`, with garage-ui | Garage replaces it on TrueNAS first, in Docker; NixOS takes over its data. See "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
-| Traefik | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`), one entry in `sites` per name | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` (Garage), `garage.greyrock.io` (garage-ui), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
+| Traefik | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`), one entry in `sites` per name | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` and `rustfs.greyrock.io` (RustFS and its Console), `garage.greyrock.io` (garage-ui), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
 | dexd | not run | its names come from `mySystem.internalCaddy.sites` ([DNS records](../dns-records.md)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | node-exporter's ZFS collector has the pools' state; the last scrub's end and errors are a textfile metric (`nixos/modules/nas/zfs.nix`) |
 | none | `services.prometheus.exporters.zfs` (trait `zfsExporter`) | new, port 9134: space of each pool and dataset (used, free, by snapshots, compression) and pool fragmentation, for the Grafana dashboard "ZFS" in home-ops. It runs unprivileged |
@@ -181,6 +181,9 @@ The old stack is in home-ops' history: `git show b32f7827^:docker/codswallop/04-
 `/mnt/drone/apps/garage/meta`; both are gone (2026-12-23). The new Garage starts empty.
 
 #### Garage's setup
+
+RustFS answers `s3.greyrock.io` and has every consumer ([design](nas-rustfs.md)). Garage still runs, on localhost only, until the clean-up
+([plan](nas-rustfs-plan.md), task 11); what follows describes it as it was.
 
 One node, replication factor 1. Chosen so that NixOS can take it over unchanged. It runs as home-ops `docker/nas/04-garage`;
 how to operate it is in home-ops `docker/nas/README.md`, "Garage":

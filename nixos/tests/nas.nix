@@ -11,9 +11,7 @@
   specialArgs,
 }:
 let
-  # What the NAS does not have yet (docs/servers/nas-rustfs-plan.md): a name for RustFS's S3 port. Garage still has `s3`.
-  rustfs.mySystem.internalCaddy.sites.s3-rustfs.upstream = "127.0.0.1:9000";
-  host = (nas.extendModules { modules = [ rustfs ]; }).config;
+  host = nas.config;
   # RustFS's unit without disks, for the trial.
   trialUnit =
     (nas.extendModules {
@@ -83,7 +81,13 @@ let
 
   rustfsSetup = pkgs.writeShellApplication {
     name = "rustfs-setup";
-    runtimeInputs = [ pkgs.jq ];
+    runtimeInputs = [
+      pkgs.curl
+      pkgs.jq
+      pkgs.openbao
+      pkgs.openssl
+      pkgs.rustfs-cli
+    ];
     text = builtins.readFile ../../scripts/rustfs-setup.sh;
   };
 in
@@ -97,7 +101,7 @@ pkgs.testers.runNixOSTest {
   nodes.nas =
     { ... }:
     {
-      imports = modules ++ [ rustfs ];
+      imports = modules;
       nixpkgs.overlays = [ (_: _: { ipmitool = ipmitoolStub; }) ];
       networking.hostName = "nas";
       environment.etc."old-bao/bao".source = "${oldBao}/bao";
@@ -122,7 +126,6 @@ pkgs.testers.runNixOSTest {
         "garage.greyrock.io"
         "s3.greyrock.io"
         "rustfs.greyrock.io"
-        "s3-rustfs.greyrock.io"
       ];
       # The VM's disks have no name in /dev/disk/by-id.
       boot.zfs.devNodes = "/dev";
