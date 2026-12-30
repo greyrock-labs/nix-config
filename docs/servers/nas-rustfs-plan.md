@@ -153,7 +153,7 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
 - [x] Verified: `@move2` has the same `guid` on both pools for data and metadata, which shows the copy is complete; `findmnt` shows `tank/garage/*` and no `drone/*`; `restic check` on a desktop;
       a WAL upload (`pg_switch_wal()`, then `ContinuousArchiving` true); a Nextcloud file opens. Bucket counts are no proof here, because the consumers go on writing.
       2026-12-30: equal `guid`s (`4870834283056825624` data, `18199948627165702259` metadata); mounts as expected; the WAL of three databases archived at once; three Nextcloud files read back whole. No restic check (owner).
-- **Going back** once Garage has run on `tank`: `drone` lacks everything written since `@move2`, so changing the configuration back is not enough. Stop Garage, snapshot `tank/garage` recursively,
+- **Going back** once Garage has run on `tank`, possible only until task 5 (done on 2026-12-30): `drone` lacks everything written since `@move2`, so changing the configuration back is not enough. Stop Garage, snapshot `tank/garage` recursively,
   send both datasets back with `-i @move2`, compare the `guid`s, then revert. After a reboot `drone` is no longer imported, because no dataset of it is listed: `sudo zpool import -N drone` first.
 - [x] Record all of it here before asking for task 5.
       Done, above.
@@ -168,23 +168,32 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
       2026-12-30: only `drone/garage/{data,meta}`, neither mounted.
 - [x] Each disk's by-id name resolves to an Intel SSD of 745 GiB that `zpool status -P drone` lists, and to nothing else. Four names, four devices.
       2026-12-30: the pool's four `wwn` names are `sdq`, `sdr`, `sdo` and `sdn`, with the serials below, each 745.2G.
-- [ ] Owner: `sudo zpool destroy drone`, then per disk `wipefs -a`, `mkfs.xfs -L RUSTFS<n>`, mount, `chown rustfs:rustfs`, `chmod 0750`, unmount. The mount points are made first, `root`, `0000`.
+- [x] Owner: `sudo zpool destroy drone`, then per disk `wipefs -a`, `mkfs.xfs -L RUSTFS<n>`, mount, `chown rustfs:rustfs`, `chmod 0750`, unmount. The mount points are made first, `root`, `0000`.
       The block for him is written from the previous step's output, with whole by-id names.
-- [ ] `lsblk -o NAME,SERIAL,FSTYPE,LABEL` shows four labels on four serials.
+      2026-12-30: done by the owner. The mount points are `root:root`, mode 0.
+- [x] `lsblk -o NAME,SERIAL,FSTYPE,LABEL` shows four labels on four serials.
+      2026-12-30: `RUSTFS0` `BTWL421602AP800RGN`, `RUSTFS1` `BTWL503001EB800RGN`, `RUSTFS2` `PHWL5034005A800RGN`, `RUSTFS3` `PHWL503400YV800RGN`, each 745.2G, xfs.
 
 ## Task 6: RustFS on the SSDs
 
-- [ ] Pull request: `mySystem.rustfs.disks` on the NAS; home-ops: the alert on the four mounts in place of `drone` in `ZfsUnexpectedPoolState`, and Gatus on `/health/ready`, internal address only.
+- [x] Pull request, merged only once the four labels above exist: `mySystem.rustfs.disks` on the NAS; home-ops: the alert on the four mounts in place of `drone` in `ZfsUnexpectedPoolState`, and Gatus on `/health/ready`, internal address only.
       Gatus asks `rustfs.greyrock.io` until the switch.
-- [ ] Deployed: `rc admin info disk` lists four disks online, the storage class is `EC:2`. The trial directory is deleted.
-- [ ] The group and `consoleAdmin` again, and the owner's login once more.
-- [ ] Owner unmounts one SSD: a test bucket reads and writes, the alert is pending; he mounts it again, `rc admin heal start` (refused until RustFS has noticed the disk: repeat it) ends without errors. The test bucket is deleted.
+      2026-12-30: nix-config#37, home-ops#98.
+- [x] Deployed: `rc admin info disk` lists four disks online, the storage class is `EC:2`.
+      2026-12-30: 4 of 4 online, parity 2, empty.
+- [ ] The trial directory `/var/lib/rustfs-trial` is deleted.
+- [x] The group and `consoleAdmin` again, and the owner's login once more.
+      2026-12-30: login good.
+- [x] Owner unmounts one SSD: a test bucket reads and writes, the alert is pending; he mounts it again, `rc admin heal start` (refused until RustFS has noticed the disk: repeat it) ends without errors. The test bucket is deleted.
+      2026-12-30: with `RUSTFS3` away, 20 MB written and read back, nothing below the empty mount point, `RustfsDiskMissing` pending. `rc admin info` went on listing four disks, so only the alert
+      shows it. After the mount, the heal wrote the object the disk had missed within a minute.
 
 ## Task 7: Buckets, users, first copy
 
-- [ ] `scripts/rustfs-setup.sh`: ten buckets, eleven users with one policy each, credentials straight to the design's paths, with metadata; the quota and expiry of `kritika-cache`. Versioning stays off.
+- [x] `scripts/rustfs-setup.sh`: ten buckets, eleven users with one policy each, credentials straight to the design's paths, with metadata; the quota and expiry of `kritika-cache`. Versioning stays off.
       `rc admin user ls` shows eleven and `migration-rustfs`. Each stored key works in its own bucket and is refused in another.
-- [ ] `migration-rustfs` on Garage, read and write on every bucket, at `kv/hosts/nas/garage-s3-migration-rustfs`; on RustFS at `kv/hosts/nas/rustfs-s3-migration`.
+      2026-12-30: twelve users; own bucket 200, other bucket 403, for each; the two read-only keys get 403 on a write.
+- [x] `migration-rustfs` on Garage, read-only on the seven buckets that are copied, at `kv/hosts/nas/garage-s3-migration-rustfs`; on RustFS at `kv/hosts/nas/rustfs-s3-migration`.
 - [ ] rclone on the NAS for `kopiur`, `cnpg`, `nextcloud`, `silo-assets`, `silo-private`, `niks3-cache`, `kritika-cache`: `rclone copy --metadata garage:<b> rustfs:<b>`. No restic bucket.
 - [ ] `rclone check --download` for each: every difference is an object changed since the copy. For `niks3-cache` also `Content-Encoding` on both sides (`rclone lsjson -R --metadata`), because `check` doesn't see it.
 - [ ] A dry run of each consumer's calls against RustFS where one can be made without the consumer: niks3 (presigned put, batch delete), restic (`init`, `backup`, `check` into a scratch bucket), Kopia (`repository connect --readonly` on the copy), Barman (`barman-cloud-backup-list`).
@@ -202,7 +211,9 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
 - [ ] 8.4 Per bucket: `rclone sync --metadata --dry-run`, read its deletions, the same without `--dry-run`, `rclone check`: 0 differences; `--download` for the objects this pass changed.
 - [ ] 8.5 Versioning and the 7-day rule (`rc bucket lifecycle rule add … --noncurrent-expiry-days 7 --prefix ''`; without the empty prefix RustFS refuses it) on every bucket but `niks3-cache` and `kritika-cache`. `rc bucket version info` and `rc bucket lifecycle rule list` for each.
 - [ ] 8.6 Merge both. The NAS builds without niks3, which works because only units and Caddy's file change. `sudo comin confirmation accept`. `s3.greyrock.io/health/ready` answers 200.
-- [ ] 8.7 Not there after 2 hours: `garage bucket allow` with the recorded grants, start the consumers, stop.
+- [ ] 8.7 Not there after 2 hours. Before the merge: `garage bucket allow` with the recorded grants, start the consumers, stop. After it (home-ops has the new keys, the NAS did not switch), the
+      grants are not enough, because Garage does not know those keys: revert both pull requests, `garage bucket allow`, wait until every ExternalSecret has Garage's key again, and
+      start the consumers and mirrors only after a WAL upload (`pg_switch_wal()`, `ContinuousArchiving` true). Anything RustFS took meanwhile goes back first (design, "Going back").
 
 ## Task 9: Each consumer, reading and writing
 
