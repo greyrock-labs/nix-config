@@ -81,9 +81,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   small improvements from the review are still open (below), or it risks data loss.
 - Never force-merge past a failing or pending check, even as admin: only the owner overrides, per PR.
 - `Build Success` and `Docs updated` are the required checks. Kritika reviews too, except changes to `docs/` alone, but is
-  not required. Answer all findings in one ordinary comment that does not mention the bot, because every reply in a thread starts
-  another model run. Then resolve only the threads that are fixed or do not apply: resolving one dismisses its finding. Do not ask
-  for a new review.
+  not required. Do not ask for a new review.
 - When the ruleset on `main` has the merge queue ([docs/ci.md](docs/ci.md#merge-queue)), `gh pr merge <n>` puts the pull request in the queue: it is
   merged only once `gh pr view <n>` says so.
 - `gh pr` does not work in cloud sessions. Use the API there:
@@ -91,26 +89,20 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   - merge: `gh api -X PUT repos/greyrock-labs/nix-config/pulls/<n>/merge -f merge_method=squash`
   - with the merge queue on (not verified yet): `gh api graphql -f query='mutation($id:ID!,$sha:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$sha}){clientMutationId}}' -f id=<node_id> -f sha=<head sha>`,
     with both values from `gh api repos/greyrock-labs/nix-config/pulls/<n>`
-- One PR per goal, not per step: every PR and every push that Kritika reviews uses up a limited plan. Follow-ups the owner asks for
-  go into the same PR while it is open. Unrelated goals get their own PRs. Split one goal only when a part has to be live before the
-  next, or when a risky change should be easy to undo by itself. The `docs/` split below is the exception to all of this.
-- Finish the change before the first push, docs included, and test it before opening the PR. Amend and force-push your own
-  unmerged branch instead of adding fixups.
-- Kritika reviews agents' code because it is a different model, so a real finding gets fixed and reviewed again before the merge.
-  A finding is real if leaving it would make something wrong: behavior, security, or a doc that is no longer true. A fix only in
-  `docs/` follows the `docs/` rule below. Anything else is minor, such as a small improvement, and never justifies another run by
-  itself. If a push is happening anyway, include it. If not, ask the owner before merging, with all the small improvements in one
-  question: make them now, in one push, or decline them in the comment with the reason. Nothing is left for a later PR. A finding
-  that is wrong or does not apply is neither real nor minor: decline it in the comment with the reason, without asking.
-- Before pushing a fix, check the whole diff for the same kind of problem, and put all fixes in one push. If the next review finds
-  the same problem again, or a new one caused by the fix, stop pushing and work out why. If the cause is not clear, or the fix
-  means changing the approach, bring it to the owner with the PR left open. If the next review also or only finds a new, real
-  problem unrelated to the fix, check with the owner before pushing again.
-- While something is still being worked out, keep it on a branch: no PR yet, and no merging small pieces along the way.
-- Small `docs/` edits that a change makes necessary stay in its PR. Larger `docs/` work (new pages, rewrites, plans) and `docs/`
-  fixes found after the PR is open get their own PR that changes only `docs/`, which Kritika skips. When larger docs belong to a
-  change, open the docs PR first and, if the check needs it, name that PR in a `Docs: none - <reason>` line in a commit message
-  (the push hook does not read the PR description). If the open PR needs another push anyway, late `docs/` fixes go into that push.
+- One PR per goal; follow-ups the owner asks for go into it while it is open. Split only when one part has to be live first, or a risky
+  change should be easy to undo. Finish, test and review the whole diff on a branch, docs included, before opening it: every push that
+  Kritika reviews counts against a limited plan. Amend your own unmerged branch and push it with `--force-with-lease`.
+- A finding is real if leaving it would make behavior, security or a doc wrong. Check the whole diff for the same problem, fix all real
+  ones in one push, and let the review run again before merging. A fix only in `docs/` follows the `docs/` rule below. Anything else is
+  minor: include it if a push is happening anyway, otherwise ask the owner before merging whether to make it now or decline it; never
+  leave it for a later PR. Decline a wrong one with the reason.
+- If a problem comes back, or a fix causes a new one, stop pushing and work out why. Bring it to the owner if the cause is unclear or
+  the approach would change. Also ask before pushing for a new, real problem that has nothing to do with the fix.
+- Answer findings in one ordinary comment that does not mention the bot, never in a thread: every reply there starts a model run. Then
+  resolve only the threads that are fixed or do not apply; resolving one dismisses its finding.
+- Small `docs/` edits stay in the change's PR. Larger `docs/` work gets its own PR that changes only `docs/`, which Kritika skips. So do
+  `docs/` fixes found after the PR is open, unless it needs another push anyway. Docs that belong to a change go first, named in a
+  `Docs: none - <reason>` line in a commit message where the check needs it.
 - Before pushing, `git status` must be clean: evaluation reads the working tree, and a flake sees only files tracked by git, so
   `git add` new files before evaluating.
 - On a rename or replacement, fix every reference to the old name in the same change.
@@ -121,11 +113,12 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - Agents act on GitHub only as `greyrock-agent-smith`: every commit, push, pull request, comment, merge and read. Never as the owner,
   nor with the owner's `gh` login, git identity or keys. If that account fails, fix it or tell the owner; never fall back.
 - Commits have no `Co-Authored-By: Claude` line. GitHub would show the agent as two authors.
-- Local Claude Code sessions use the wrappers in `$XDG_RUNTIME_DIR/bao-claude-code/`: `tgit` for git and `tgh` for `gh`. Never change
-  the repository's or the global git config.
+- Local Claude Code sessions use the wrappers in `$XDG_RUNTIME_DIR/bao-claude-code/`: `tgit` for git, `tgh` for `gh`, `tssh` and `tscp` for
+  the hosts. A hook blocks plain `gh`, git writes, and `ssh` without the agent's key (network gear is the exception). Once the session's setup has
+  run, plain `git fetch`, `ls-remote` and `clone` are `tgit` and pass. Never change the repository's or the global git config.
 - Cloud sessions have no wrappers. Before the first write there, `gh api user --jq .login` must answer `greyrock-agent-smith`; if it
   answers anything else, stop.
-- Hosts: only the agent's own SSH key (`tank_key` beside the wrappers, `nixos/keys/tank.pub`).
+- Hosts: only the agent's own SSH key (`tank_key` beside the wrappers, `nixos/keys/tank.pub`), which `tssh` and `tscp` use.
 
 ### Renovate
 
