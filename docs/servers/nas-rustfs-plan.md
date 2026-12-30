@@ -54,11 +54,13 @@ What the design implies, and the task whose test pins it:
 
 - [x] Build it on todds-workstation with a cap of 8 cores and note time and peak memory: `nix build -L --cores 8 .#rustfs`. The patch applies and the build ends.
       2026-12-30: ended without errors after 67 minutes, 22 GB of memory at the peak; `rustfs --version` answers `rustfs 1.1.0`.
-- [ ] Set `timeout-minutes` of the job `Flake check` from that time, with a margin for the runner's slower node, and say in `docs/ci.md` that it goes back to 90
+- [x] Set `timeout-minutes` of the job `Flake check` from that time, with a margin for the runner's slower node, and say in `docs/ci.md` that it goes back to 90
       once the package is in the cache. The merge queue's `check_response_timeout_minutes` (180) is the owner's; it matters only when `main` moved.
-- [ ] Row in `docs/dependencies.md`: nothing updates it by itself; a new nixpkgs release breaks the patch, which is the signal to drop it.
-- [ ] One pull request. CI is green, and the cache answers for the output's `.narinfo` with 200.
-- [ ] Put the timeout back to 90 in task 2's pull request.
+      2026-12-30: 180 for that one pull request.
+- [x] Row in `docs/dependencies.md`: nothing updates it by itself; a new nixpkgs release breaks the patch, which is the signal to drop it.
+- [x] One pull request. CI is green, and the cache answers for the output's `.narinfo` with 200.
+      2026-12-30: nix-config#32, green; the `.narinfo` answers 200. On the runner, with 12 cores, evaluating and building took 54 minutes.
+- [x] Put the timeout back to 90 in task 2's pull request.
 
 ## Task 2: Module and VM test
 
@@ -81,19 +83,25 @@ The test comes first. In `nas.py`, each a `check(...)`:
       2026-12-30: with nixpkgs' RustFS only the login fails (no `set-cookie` in the redirect), which is what the patch fixes.
 - [x] Write the module: the design's table "Service", `RUSTFS_HTTP1_HEADER_READ_TIMEOUT = 180`, `RUSTFS_TRUSTED_PROXY_NETWORKS` left at its default (loopback, where Caddy is), the OIDC settings, `rc` and rclone in
       `environment.systemPackages`. The module's tmpfiles rule is off. The unit has `Wants` and `After` on the mounts.
-- [ ] Run it and see it pass (2026-12-30, `nix build -L .#checks.x86_64-linux.nas` with the patched package: every check passes, 213 s). Then `scripts/flake-check.sh` and `scripts/flake-lint.sh`.
+- [x] Run it and see it pass (2026-12-30, `nix build -L .#checks.x86_64-linux.nas` with the patched package: every check passes, 213 s). Then `scripts/flake-check.sh` and `scripts/flake-lint.sh`.
+      Both scripts' checks pass (`nix flake check --no-build`, and the check `lint`).
 - [ ] One pull request together with task 3's host change if that is ready, otherwise alone: with the trait off on the NAS, nothing changes there.
 
 ## Task 3: Trial login
 
 Nothing here touches a data disk. In this order, because a secret the NAS can't read stops its agent (Review Focus 4):
 
-- [ ] `greyrock-labs/pocket-id-provision`: `groups/rustfs-admins.yaml` with the owner in it. **Merge on the owner's go.**
-- [ ] home-ops pull request: the client (PKCE on, `allowedUserGroups` `rustfs-admins`, the callback of the design), the PushSecret to `kv/cluster-push/pocket-id-rustfs`, `nixos_hosts.yaml` and the regenerated
+- [x] `greyrock-labs/pocket-id-provision`: `groups/rustfs-admins.yaml` with the owner in it. **Merge on the owner's go.**
+      2026-12-30: pocket-id-provision#5, on the owner's approval; Flux applied it and the other users and groups are still there.
+- [x] home-ops pull request: the client (PKCE on, `allowedUserGroups` `rustfs-admins`, the callback of the design), the PushSecret to `kv/cluster-push/pocket-id-rustfs`, `nixos_hosts.yaml` and the regenerated
       `host-nas.hcl`, the credentials' records. After the merge the client and PushSecret are `Ready`.
-- [ ] Owner: `scripts/openbao/apply.py policies` from an up-to-date home-ops.
-- [ ] Agent: random `access_key` and `secret_key` in `kv/hosts/nas/rustfs`, with metadata. Never printed.
-- [ ] Check that `bao policy read host-nas` names `pocket-id-rustfs` and that both paths have their keys.
+      2026-12-30: home-ops#95; the Kustomization and the PushSecret are `Ready`.
+- [x] Owner: `scripts/openbao/apply.py policies` from an up-to-date home-ops.
+      2026-12-30: `policies: no change` after writing, `policies: applied`.
+- [x] Agent: random `access_key` and `secret_key` in `kv/hosts/nas/rustfs`, with metadata. Never printed.
+      2026-12-30: version 1.
+- [x] Check that the policy `host-nas` names `pocket-id-rustfs` and that both paths have their keys.
+      2026-12-30: both have their two keys. The agent may not read policies; `apply.py` compared the live one with the file.
 - [ ] nix-config pull request: `traits.rustfs = true` on the NAS, no disks, `kubernetes/dns/dnsendpoint.yaml` from `scripts/dns-records.sh`. Deployed: `https://rustfs.greyrock.io/` answers and `s3.greyrock.io` is still Garage.
 - [ ] Agent, from the workstation with the root key: the RustFS group `rustfs-admins` with `consoleAdmin`, and a user `trial`.
 - [ ] **Owner:** signs in at `https://rustfs.greyrock.io` through Pocket ID and creates a key for `trial`. The key works, also after `sudo systemctl restart rustfs`.

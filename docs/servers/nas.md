@@ -408,7 +408,7 @@ NAS that day by one read-only script, run at the owner's word (`truenas_admin`, 
 | BGP | `bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
 | OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
 | Garage, garage-ui, zot | `garage.nix`, `garage-ui.nix`, `zot.nix` | as their sections above say |
-| RustFS (trait `rustfs`, off) | `rustfs.nix` | will replace Garage: [design](nas-rustfs.md), [plan](nas-rustfs-plan.md). Each consumer's policy comes from `scripts/rustfs-setup.sh` |
+| RustFS (trait `rustfs`, on trial) | `rustfs.nix` | will replace Garage: [design](nas-rustfs.md), [plan](nas-rustfs-plan.md). Each consumer's policy comes from `scripts/rustfs-setup.sh` |
 | Fans | `fans.nix`, `hosts/nas/coolercontrol/` | today's settings, on nixpkgs' CoolerControl, which is older than the container. The function type it no longer has is written as what both versions run it as (`Identity`) |
 
 Two things the tests showed:
