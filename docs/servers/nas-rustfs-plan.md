@@ -194,40 +194,60 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
       `rc admin user ls` shows eleven and `migration-rustfs`. Each stored key works in its own bucket and is refused in another.
       2026-12-30: twelve users; own bucket 200, other bucket 403, for each; the two read-only keys get 403 on a write.
 - [x] `migration-rustfs` on Garage, read-only on the seven buckets that are copied, at `kv/hosts/nas/garage-s3-migration-rustfs`; on RustFS at `kv/hosts/nas/rustfs-s3-migration`.
-- [ ] rclone on the NAS for `kopiur`, `cnpg`, `nextcloud`, `silo-assets`, `silo-private`, `niks3-cache`, `kritika-cache`: `rclone copy --metadata garage:<b> rustfs:<b>`. No restic bucket.
-- [ ] `rclone check --download` for each: every difference is an object changed since the copy. For `niks3-cache` also `Content-Encoding` on both sides (`rclone lsjson -R --metadata`), because `check` doesn't see it.
-- [ ] A dry run of each consumer's calls against RustFS where one can be made without the consumer: niks3 (presigned put, batch delete), restic (`init`, `backup`, `check` into a scratch bucket), Kopia (`repository connect --readonly` on the copy), Barman (`barman-cloud-backup-list`).
-- [ ] Final pull requests reviewed and green, not merged. nix-config: `s3` from `garage.nix` to `rustfs.nix`, `docs/backup.md`. home-ops: the new paths in every ExternalSecret that names `cluster/garage-s3-*`,
+- [x] rclone on the NAS for `kopiur`, `cnpg`, `nextcloud`, `silo-assets`, `silo-private`, `niks3-cache`, `kritika-cache`: `rclone copy --metadata garage:<b> rustfs:<b>`. No restic bucket.
+      2026-12-30: all seven copied in 12 minutes, exit code 0.
+- [x] `rclone check --download` for each: every difference is an object changed since the copy. For `niks3-cache` also `Content-Encoding` on both sides (`rclone lsjson -R --metadata`), because `check` doesn't see it.
+      2026-12-30: no object differed in content; missing were only 15 (`cnpg`), 81 (`kopiur`) and 24 (`niks3-cache`) written since the copy. `Content-Encoding` equal on all of `niks3-cache`.
+- [x] A dry run of each consumer's calls against RustFS where one can be made without the consumer: niks3 (presigned put, batch delete), restic (`init`, `backup`, `check` into a scratch bucket), Kopia (`repository connect --readonly` on the copy), Barman (`barman-cloud-backup-list`).
+      2026-12-30: niks3, restic, Kopia (424 snapshots, 40,293 objects verified) and Barman (netbox's backups listed) all worked with their own keys. restic used a scratch prefix.
+- [x] Final pull requests reviewed and green, not merged. nix-config: `s3` from `garage.nix` to `rustfs.nix`, `docs/backup.md`. home-ops: the new paths in every ExternalSecret that names `cluster/garage-s3-*`,
       `offsite-sync`'s remotes, Gatus on `s3.greyrock.io`, the docs. From here nothing else is merged in either repository until task 9 is done.
+      2026-12-30: [#38](https://github.com/greyrock-labs/nix-config/pull/38) and [home-ops #100](https://github.com/greyrock-labs/home-ops/pull/100).
 
 ## Task 8: The switch
 
 **Needs the owner's go.** S3 consumers are down from 8.3 until task 9; the limit is 2 hours from 8.3. The sub-steps are the design's 8.1 to 8.7.
 
-- [ ] Before: free space on every database volume, the last good run of both mirrors, both pull requests still green on the current `main`.
-- [ ] 8.1 Mirrors, `ClusterRepository/nas` and `kopiur-repository` suspended, the Kopia server at 0; no job of either and no Snapshot deletion left.
-- [ ] 8.2 Nextcloud, Silo and niks3 at 0, with their Flux objects suspended; the restic timer off on both desktops, environment file moved away.
-- [ ] 8.3 `garage bucket deny --read --write --owner` for every consumer's key. **Note the time.** `garage bucket info` shows only `migration-rustfs` and `garage-ui`.
-- [ ] 8.4 Per bucket: `rclone sync --metadata --dry-run`, read its deletions, the same without `--dry-run`, `rclone check`: 0 differences; `--download` for the objects this pass changed.
-- [ ] 8.5 Versioning and the 7-day rule (`rc bucket lifecycle rule add … --noncurrent-expiry-days 7 --prefix ''`; without the empty prefix RustFS refuses it) on every bucket but `niks3-cache` and `kritika-cache`. `rc bucket version info` and `rc bucket lifecycle rule list` for each.
-- [ ] 8.6 Merge both. The NAS builds without niks3, which works because only units and Caddy's file change. `sudo comin confirmation accept`. `s3.greyrock.io/health/ready` answers 200.
-- [ ] 8.7 Not there after 2 hours. Before the merge: `garage bucket allow` with the recorded grants, start the consumers, stop. After it (home-ops has the new keys, the NAS did not switch), the
+- [x] Before: free space on every database volume, the last good run of both mirrors, both pull requests still green on the current `main`.
+      2026-12-30: volumes 8 to 32 % full; `offsite-sync` last good at 13:29, kopiur's replication at 05:13.
+- [x] 8.1 Mirrors, `ClusterRepository/nas` and `kopiur-repository` suspended, the Kopia server at 0; no job of either and no Snapshot deletion left.
+      17:49:21, all stopped.
+- [x] 8.2 Nextcloud, Silo and niks3 at 0, with their Flux objects suspended; the restic timer off on both desktops, environment file moved away.
+      17:49:21. The environment files stayed: Garage refused their keys from 8.3, and the timers were stopped.
+- [x] 8.3 `garage bucket deny --read --write --owner` for every consumer's key. **Note the time.** `garage bucket info` shows only `migration-rustfs` and `garage-ui`.
+      **17:49:26.** Only `migration-rustfs` and `garage-ui` left. A CrowdSec snapshot that had started at 17:49:00 was refused; a new one was taken in task 9.
+- [x] 8.4 Per bucket: `rclone sync --metadata --dry-run`, read its deletions, the same without `--dry-run`, `rclone check`: 0 differences; `--download` for the objects this pass changed.
+      17:53:01. Nothing to delete, 324 objects copied (39 `cnpg`, 241 `kopiur`, 44 `niks3-cache`), 0 differences in all seven buckets, content of the 324 equal.
+- [x] 8.5 Versioning and the 7-day rule (`rc bucket lifecycle rule add … --noncurrent-expiry-days 7 --prefix ''`; without the empty prefix RustFS refuses it) on every bucket but `niks3-cache` and `kritika-cache`. `rc bucket version info` and `rc bucket lifecycle rule list` for each.
+      17:53, with `scripts/rustfs-setup.sh protect`; both commands show it on the eight buckets.
+- [x] 8.6 Merge both. The NAS builds without niks3, which works because only units and Caddy's file change. `sudo comin confirmation accept`. `s3.greyrock.io/health/ready` answers 200.
+      Merged at 17:54, built at 17:55:21, confirmed at 17:56:45, `200` at **17:56:48**: S3 was away for 7 minutes 22 seconds.
+- [x] 8.7 Not there after 2 hours. Before the merge: `garage bucket allow` with the recorded grants, start the consumers, stop. After it (home-ops has the new keys, the NAS did not switch), the
       grants are not enough, because Garage does not know those keys: revert both pull requests, `garage bucket allow`, wait until every ExternalSecret has Garage's key again, and
       start the consumers and mirrors only after a WAL upload (`pg_switch_wal()`, `ContinuousArchiving` true). Anything RustFS took meanwhile goes back first (design, "Going back").
+      Not needed.
 
 ## Task 9: Each consumer, reading and writing
 
-- [ ] CloudNativePG: a WAL upload and a base backup of every database.
-- [ ] kopiur: resumed; a snapshot, a restore into a scratch volume.
-- [ ] Nextcloud: an upload, an old file. Silo: artwork at home and from outside; a write through the public name is refused.
+- [x] CloudNativePG: a WAL upload and a base backup of every database.
+      2026-12-30: all nine archive, no WAL waiting; nine base backups `completed`.
+- [x] kopiur: resumed; a snapshot, a restore into a scratch volume.
+      2026-12-30: scheduled snapshots succeed. The Actual app's volume restored into a scratch volume, files identical.
+- [x] Nextcloud: an upload, an old file. Silo: artwork at home and from outside; a write through the public name is refused.
+      2026-12-30: three old files with the right size; a new 3 MB file read back identical. Silo's artwork 200 at home and through the external gateway, where a write and another bucket get 404.
 - [ ] niks3: a push from CI and a fetch by a host. Kritika: a review runs.
+      2026-12-30: a fetch from the cache verified, and Kritika finished a review ([home-ops #101](https://github.com/greyrock-labs/home-ops/pull/101)). Open: a push from CI.
 - [ ] Both desktops: `/etc/restic/home.env` with the new key, a first backup, `restic check`, one file restored and compared. `restic-andys-desktop` has only its bucket and key.
+      2026-12-30: `todds-workstation` done (11.3 GiB, `restic check --read-data-subset=2%` without errors, one restored file identical). Open: the check on `todds-desktop`, whose first backup was still running at 18:13.
 - [ ] Time one restic prune, one kopiur maintenance and one WAL retention (bulk deletes, `rustfs/rustfs` issue 10775).
+      2026-12-30: 5,000 small objects deleted in 5 seconds; kopiur's quick maintenance succeeded at 18:10. Open: a restic prune, kopiur's full maintenance and a WAL retention, which run in the night.
 
 ## Task 10: Mirrors
 
-- [ ] `offsite-sync`: `rclone sync --dry-run` per bucket deletes and uploads only what changed since the last good run. Then resumed; a run ends well.
+- [x] `offsite-sync`: `rclone sync --dry-run` per bucket deletes and uploads only what changed since the last good run. Then resumed; a run ends well.
+      2026-12-30: the dry run deleted nothing and copied 387 (`cnpg`) and 1 (`nextcloud`); the run after it ended well in 2 minutes 28 seconds.
 - [ ] kopiur: blob names in RustFS and B2 compared. B2 has nothing RustFS lacks, apart from blobs deleted since the last run. Only then resumed; a run ends well (about 31 GiB again).
+      2026-12-30: B2 had nothing RustFS lacks and missed 5,454 objects. Resumed at 18:04. Open: the end of that run.
 
 ## Task 11: Clean-up
 
