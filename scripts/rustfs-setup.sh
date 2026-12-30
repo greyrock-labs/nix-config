@@ -4,9 +4,12 @@
 # Usage:
 #   scripts/rustfs-setup.sh consumers            name, access (rw or ro), OpenBao path, buckets; one consumer per line
 #   scripts/rustfs-setup.sh policy <consumer>    its policy, as JSON
-# Needs jq for `policy`.
+#   scripts/rustfs-setup.sh create               the buckets, and every consumer's user, policy and key. The new key goes straight to
+#                                                OpenBao; a consumer that has one there is left alone.
+# Needs jq; `create` also rc with RC_HOST_root set to RustFS's root key, openssl, and bao with BAO_ADDR and BAO_TOKEN.
 set -euo pipefail
 
+# migration-rustfs only copies from Garage and goes with it (docs/servers/nas-rustfs-plan.md, task 11).
 consumers() {
   cat <<'LIST'
 kopiur rw kv/cluster/rustfs-s3-kopiur kopiur
@@ -20,6 +23,7 @@ silo rw kv/cluster/rustfs-s3-silo silo-assets silo-private
 restic-todds-desktop rw kv/workstation/rustfs-s3-restic-todds-desktop restic-todds-desktop
 restic-todds-workstation rw kv/workstation/rustfs-s3-restic-todds-workstation restic-todds-workstation
 restic-andys-desktop rw kv/workstation/rustfs-s3-restic-andys-desktop restic-andys-desktop
+migration-rustfs rw kv/hosts/nas/rustfs-s3-migration kopiur cnpg nextcloud silo-assets silo-private niks3-cache kritika-cache
 LIST
 }
 
@@ -61,11 +65,44 @@ policy() {
       }'
 }
 
+create() {
+  local dir name path buckets bucket secret
+  dir=$(mktemp -d)
+  # shellcheck disable=SC2064
+  trap "rm -rf '$dir'" EXIT
+  for bucket in $(consumers | cut -d ' ' -f 4- | tr ' ' '\n' | sort -u); do
+    rc bucket create --ignore-existing "root/$bucket" >/dev/null
+    echo "bucket $bucket"
+  done
+  # As on Garage: a cache that may be lost.
+  rc bucket quota set root/kritika-cache 20G >/dev/null
+  if ! rc bucket lifecycle rule list root/kritika-cache --json | grep -q '"Enabled"'; then
+    rc bucket lifecycle rule add root/kritika-cache --expiry-days 3 --prefix '' >/dev/null
+  fi
+
+  while read -r -u 3 name _ path buckets; do
+    if bao kv get -field=access_key_id "$path" >/dev/null 2>&1; then
+      echo "user $name: has a key at $path, left alone"
+      continue
+    fi
+    policy "$name" >"$dir/policy.json"
+    secret=$(openssl rand -hex 32)
+    rc admin policy create root "$name" "$dir/policy.json" >/dev/null
+    rc admin user add root "$name" "$secret" >/dev/null
+    rc admin policy attach root "$name" --user "$name" >/dev/null
+    printf '{"access_key_id": "%s", "secret_access_key": "%s"}' "$name" "$secret" | bao kv put "$path" - >/dev/null
+    bao kv metadata patch -custom-metadata=issuer="RustFS on nas" -custom-metadata=name="$name" \
+      -custom-metadata=used_by="$name, buckets: $buckets" "$path" >/dev/null
+    echo "user $name: key at $path"
+  done 3< <(consumers)
+}
+
 case "${1:-}" in
+  create) create ;;
   consumers) consumers ;;
   policy) policy "${2:?consumer}" ;;
   *)
-    sed -n '4,6p' "$0" >&2
+    sed -n '4,8p' "$0" >&2
     exit 2
     ;;
 esac
