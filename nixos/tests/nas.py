@@ -1,5 +1,7 @@
 import contextlib
 import json
+import time
+import urllib.parse
 
 failures = []
 
@@ -53,6 +55,14 @@ with subtest("pools as TrueNAS makes them"):
         "chown 3006:3006 /mnt/drone/garage/meta /mnt/drone/garage/data; chmod 700 /mnt/drone/garage/meta /mnt/drone/garage/data",
     )
 
+with subtest("RustFS's disks as the owner formats them"):
+    for n, disk in enumerate(("vdd", "vde", "vdf", "vdg")):
+        nas.succeed(
+            f"mkfs.xfs -q -L RUSTFS{n} /dev/{disk}",
+            f"mkdir -p /mnt/rustfs/{n}; chmod 0000 /mnt/rustfs/{n}",
+            f"mount /dev/{disk} /mnt/rustfs/{n}; chown rustfs:rustfs /mnt/rustfs/{n}; chmod 0750 /mnt/rustfs/{n}; umount /mnt/rustfs/{n}",
+        )
+
 with subtest("OpenBao data written by the release's own binary"):
     nas.succeed(
         f"mkdir -p /openbao/secrets; ln -s {APPS}/openbao/data /openbao/file; ln -s {APPS}/openbao/audit /openbao/audit",
@@ -74,12 +84,14 @@ with subtest("OpenBao data written by the release's own binary"):
         f"{R} bao kv put kv/cluster-push/pocket-id-garage-ui client_id=ui client_secret=s",
         f"{R} bao kv put kv/hosts/nas/garage-ui-admin-token token=placeholder",
         f"{R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id=placeholder secret_access_key=placeholder",
+        f"{R} bao kv put kv/hosts/nas/rustfs access_key=rustfsroot secret_key=rustfsrootsecret",
+        f"{R} bao kv put kv/cluster-push/pocket-id-rustfs client_id=rustfs client_secret=s",
         f"{R} bao kv put kv/hosts/nas/openbao-backups-age public_key={recipient}",
         f"{R} bao kv put kv/hosts/nas/backblaze-b2-openbao-backups access_key_id=b2key secret_access_key=b2secret endpoint=http://10.1.20.23:9000 region=us-east-005",
         f"{R} bao kv put kv/hosts/nas/desec-caddy token=x",
         f"{R} bao kv put kv/hosts/nas/google-trust-services-eab-caddy kid=x hmac=eA",
     )
-    paths = "".join(f'path "kv/data/{p}" {{ capabilities = ["read"] }}\n' for p in ("hosts/nas/*", "cluster-push/pocket-id-zot", "cluster-push/pocket-id-garage-ui"))
+    paths = "".join(f'path "kv/data/{p}" {{ capabilities = ["read"] }}\n' for p in ("hosts/nas/*", "cluster-push/pocket-id-zot", "cluster-push/pocket-id-garage-ui", "cluster-push/pocket-id-rustfs"))
     snap = 'path "sys/storage/raft/snapshot" { capabilities = ["read"] }\npath "auth/token/renew-self" { capabilities = ["update"] }\n'
     nas.succeed(
         f"echo '{paths}' | {R} bao policy write host-nas -",
@@ -121,9 +133,9 @@ with subtest("OpenBao waits for the unlocker, then opens the old data"):
     nas.succeed(f"tail -n 10 {APPS}/openbao/audit/audit.log | grep -q pocket-id-zot")
 
 with subtest("the agent has every secret and the services run"):
-    for s in ("caddy-desec-env", "garage-env", "garage-ui-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
+    for s in ("caddy-desec-env", "garage-env", "garage-ui-env", "rustfs-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
         nas.wait_until_succeeds(f"test -s /run/secrets/{s}", timeout=180)
-    for s in ("garage", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
+    for s in ("garage", "rustfs", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
         nas.wait_for_unit(f"{s}.service", timeout=180)
     nas.succeed("stat -c '%U %a' /run/secrets/zot-oidc.json | grep -qx 'zot 400'")
 
@@ -174,6 +186,90 @@ with check("Garage through Caddy, garage-ui"):
     print(peer.succeed(f"{curl} -f https://garage.greyrock.io/auth/config"))
     peer.fail(f"{curl} -f https://garage.greyrock.io/api/v1/buckets")
 
+RC = "RC_HOST_root=http://rustfsroot:rustfsrootsecret@127.0.0.1:9000 rc"
+
+
+def s3(user, secret, args, path, url="http://127.0.0.1:9000"):
+    # The HTTP status of a signed request; the body goes to /tmp/body.
+    return nas.succeed(
+        f"curl -sk -o /tmp/body -w '%{{http_code}}' --aws-sigv4 aws:amz:us-east-1:s3 -u {user}:{secret} {args} '{url}/{path}'"
+    ).strip()
+
+
+def root(args, path, **kw):
+    return s3("rustfsroot", "rustfsrootsecret", args, path, **kw)
+
+
+def add_user(name, secret, policy):
+    nas.succeed(
+        f"rustfs-setup policy {policy} >/tmp/{name}.json; {RC} admin policy create root {name} /tmp/{name}.json",
+        f"{RC} admin user add root {name} {secret}; {RC} admin policy attach root {name} --user {name}",
+    )
+
+
+def oidc_login(groups):
+    # As a browser does it. Returns the temporary key the Console gets.
+    head = peer.succeed(f"{curl} -D - -o /dev/null https://rustfs.greyrock.io/rustfs/admin/v3/oidc/authorize/default")
+    fields = dict(line.split(": ", 1) for line in head.replace("\r", "").splitlines() if ": " in line)
+    fields = {k.lower(): v for k, v in fields.items()}
+    assert fields["location"].startswith("https://auth.greyrock.io/authorize?"), head
+    assert fields["set-cookie"].startswith("rustfs_oidc_state="), head
+    cookie = fields["set-cookie"].split(";")[0]
+    back = peer.succeed(
+        f"curl -sk --resolve auth.greyrock.io:443:10.1.20.23 -o /dev/null -w '%{{redirect_url}}' '{fields['location']}&groups={groups}'"
+    )
+    assert back.startswith("https://rustfs.greyrock.io/rustfs/admin/v3/oidc/callback/default?"), back
+    answer = peer.succeed(f"{curl} -i -H 'Cookie: {cookie}' '{back}'")
+    location = next((v for v in answer.replace("\r", "").splitlines() if v.lower().startswith("location: ")), None)
+    if location is None:
+        return None
+    return dict(urllib.parse.parse_qsl(location.split("#", 1)[1]))
+
+
+with check("RustFS through Caddy"):
+    nas.wait_until_succeeds("curl -sf http://127.0.0.1:9000/health/ready", timeout=120)
+    print(nas.succeed(f"{RC} admin info disk root; journalctl -u rustfs --no-pager | tail -n 40"))
+    peer.succeed(f"{curl} -f https://s3-rustfs.greyrock.io/health/ready")
+    peer.succeed(f"{curl} -f https://rustfs.greyrock.io/rustfs/console/ | grep -i '<html'")
+    nas.succeed(f"{RC} bucket create root/first")
+    nas.succeed("head -c 20M /dev/urandom >/tmp/big")
+    site = "https://s3-rustfs.greyrock.io"
+    assert root("-T /tmp/big", "first/big", url=site) == "200"
+    assert root("", "first/big", url=site) == "200"
+    nas.succeed("cmp /tmp/big /tmp/body")
+    remote = f":s3,provider=Other,endpoint='{site}',force_path_style=true,region=us-east-1,access_key_id=rustfsroot,secret_access_key=rustfsrootsecret:first"
+    nas.succeed(f"rclone copyto --no-check-certificate --s3-upload-cutoff 5M --s3-chunk-size 5M /tmp/big \"{remote}/parts\"")
+    nas.succeed(f"rclone cat --no-check-certificate \"{remote}/parts\" | cmp - /tmp/big")
+    idle_since = time.monotonic()
+
+with check("RustFS policies and old versions"):
+    nas.succeed(f"{RC} bucket create root/kopiur; {RC} bucket create root/cnpg")
+    add_user("kopiur", "kopiursecret", "kopiur")
+    add_user("offsite-sync-cnpg", "offsitesecret", "offsite-sync-cnpg")
+    nas.succeed(f"{RC} bucket version enable root/kopiur; {RC} bucket lifecycle rule add root/kopiur --noncurrent-expiry-days 7 --prefix ''")
+    kopiur = ("kopiur", "kopiursecret")
+    assert s3(*kopiur, "-T /etc/hosts", "kopiur/o") == "200"
+    assert s3(*kopiur, "", "kopiur/?list-type=2") == "200"
+    assert s3(*kopiur, "-X DELETE", "kopiur/o") == "204"
+    assert s3(*kopiur, "", "kopiur/o") == "404"
+    assert root("", "kopiur/?versions&prefix=o") == "200"
+    version = nas.succeed("grep -oE '<Version>.*</Version>' /tmp/body | grep -oE '<VersionId>[^<]+' | head -n 1 | cut -d'>' -f2").strip()
+    assert s3(*kopiur, "-X DELETE", f"kopiur/o?versionId={version}") == "403"
+    assert s3(*kopiur, "-X DELETE -H 'x-rustfs-force-delete: true'", "kopiur/o") == "403"
+    assert s3(*kopiur, "-X PUT -d '<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>'", "kopiur/?versioning") == "403"
+    assert s3(*kopiur, "-X DELETE", "kopiur/?lifecycle") == "403"
+    assert s3(*kopiur, "", "cnpg/?list-type=2") == "403"
+    assert s3(*kopiur, "-T /etc/hosts", "cnpg/o") == "403"
+    nas.succeed(f"{RC} undo root/kopiur/o")
+    assert s3(*kopiur, "", "kopiur/o") == "200"
+    assert root("-T /etc/hosts", "cnpg/o") == "200"
+    offsite = ("offsite-sync-cnpg", "offsitesecret")
+    assert s3(*offsite, "", "cnpg/o") == "200"
+    assert s3(*offsite, "-T /etc/hosts", "cnpg/p") == "403"
+    assert s3(*offsite, "-X DELETE", "cnpg/o") == "403"
+    assert s3("nobody", "nobodysecret", "", "cnpg/o") == "403"
+    nas.succeed("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9000/cnpg/ | grep -qx 403")
+
 with check("NFS"):
     peer.succeed("mkdir -p /m /p; mount -t nfs -o nfsvers=4.2 10.1.20.12:/mnt/tank/media /m || (dmesg | tail -n 5; exit 1)")
     peer.succeed("grep -q film /m/film; echo x >/m/new")
@@ -215,6 +311,58 @@ with check("fans"):
     nas.succeed("fan set 2 50")
     nas.wait_until_succeeds("fan duty 2 | grep -x 50", timeout=10)
     peer.succeed(f"{curl} https://coolercontrol.greyrock.io/ | grep -i '<html'")
+
+with check("an upload through Caddy after a long silence"):
+    # Longer than RustFS's default for an idle connection (75 s), shorter than Caddy's (2 minutes). The checks since then used
+    # RustFS only directly, so this is mostly time that has already passed.
+    nas.sleep(int(max(0, 100 - (time.monotonic() - idle_since))))
+    assert root("-T /tmp/big", "first/later", url=site) == "200"
+
+with check("RustFS login through Pocket ID"):
+    nas.succeed(
+        f"{RC} admin group add root rustfs-admins; {RC} admin policy attach root consoleAdmin --group rustfs-admins",
+    )
+    key = oidc_login("rustfs-admins,other")
+    assert key is not None and "sessionToken" in key, "no key after the login"
+    host_url = "http://{}:{}@127.0.0.1:9000?session_token={}".format(
+        *(urllib.parse.quote(key[k], safe="") for k in ("accessKey", "secretKey", "sessionToken"))
+    )
+    nas.succeed(f"RC_HOST_oidc='{host_url}' rc admin service-account create oidc trialkey000 trialsecret00000 --user kopiur")
+    assert s3("trialkey000", "trialsecret00000", "-T /etc/hosts", "kopiur/by-key") == "200"
+    assert s3("trialkey000", "trialsecret00000", "", "cnpg/") == "403"
+    nas.succeed("systemctl restart rustfs")
+    nas.wait_until_succeeds("curl -sf http://127.0.0.1:9000/health/ready", timeout=120)
+    assert s3("trialkey000", "trialsecret00000", "", "kopiur/by-key") == "200"
+    other = oidc_login("other")
+    if other is not None:
+        url = "http://{}:{}@127.0.0.1:9000?session_token={}".format(
+            *(urllib.parse.quote(other[k], safe="") for k in ("accessKey", "secretKey", "sessionToken"))
+        )
+        nas.fail(f"RC_HOST_oidc='{url}' rc object list oidc/kopiur/")
+        nas.fail(f"RC_HOST_oidc='{url}' rc admin user ls oidc")
+
+with check("RustFS with a disk missing"):
+    assert root("-T /tmp/big", "first/before") == "200"
+    # As a disk that is gone: the unit must not mount it again.
+    nas.succeed("systemctl mask --runtime mnt-rustfs-3.mount; umount -l /mnt/rustfs/3")
+    for when in ("running", "restarted"):
+        assert root("", "first/before") == "200", when
+        nas.succeed("cmp /tmp/big /tmp/body")
+        assert root("-T /tmp/big", f"first/{when}") == "200", when
+        if when == "running":
+            nas.succeed("systemctl restart rustfs")
+            nas.wait_until_succeeds("curl -sf http://127.0.0.1:9000/health/ready", timeout=120)
+    nas.fail("mountpoint /mnt/rustfs/3")
+    nas.succeed("test $(find /mnt/rustfs/3 | wc -l) = 1; stat -c '%U %a' /mnt/rustfs/3 | grep -qx 'root 0'")
+    nas.succeed("systemctl unmask --runtime mnt-rustfs-3.mount; systemctl daemon-reload; systemctl start mnt-rustfs-3.mount; mountpoint /mnt/rustfs/3")
+    # Refused until RustFS has noticed that the disk is back.
+    nas.wait_until_succeeds(f"{RC} admin heal start root", timeout=180)
+    for o in ("running", "restarted"):
+        nas.wait_until_succeeds(f"test -e /mnt/rustfs/3/first/{o}/xl.meta", timeout=180)
+    nas.succeed("umount -l /mnt/rustfs/0; umount -l /mnt/rustfs/1")
+    assert root("", "first/running") == "200"
+    nas.succeed("cmp /tmp/big /tmp/body")
+    nas.succeed("systemctl stop rustfs; systemctl start mnt-rustfs-0.mount mnt-rustfs-1.mount; systemctl start rustfs")
 
 print(nas.succeed("systemctl --failed --no-pager || true"))
 assert not failures, "\n".join(failures)

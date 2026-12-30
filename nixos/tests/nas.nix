@@ -6,11 +6,27 @@
 {
   pkgs,
   lib,
-  nas, # the host's `config`
+  nas, # the host, from nixosConfigurations
   modules, # its modules
   specialArgs,
 }:
 let
+  # What the NAS does not have yet (docs/servers/nas-rustfs-plan.md): RustFS on its four disks, beside Garage, which still has
+  # the name s3. `s3-rustfs` is the site RustFS's S3 port gets under that name at the switch.
+  rustfs = {
+    mySystem = {
+      traits.rustfs = true;
+      rustfs.disks = [
+        "RUSTFS0"
+        "RUSTFS1"
+        "RUSTFS2"
+        "RUSTFS3"
+      ];
+      internalCaddy.sites.s3-rustfs.upstream = "127.0.0.1:9000";
+    };
+  };
+  host = (nas.extendModules { modules = [ rustfs ]; }).config;
+
   # The release of OpenBao that wrote the NAS's data (in Docker on TrueNAS).
   oldBao = pkgs.fetchzip {
     url = "https://github.com/openbao/openbao/releases/download/v2.7.4/openbao_2.7.4_linux_amd64.tar.gz";
@@ -67,6 +83,12 @@ let
       *) exit 1 ;;
     esac
   '';
+
+  rustfsSetup = pkgs.writeShellApplication {
+    name = "rustfs-setup";
+    runtimeInputs = [ pkgs.jq ];
+    text = builtins.readFile ../../scripts/rustfs-setup.sh;
+  };
 in
 pkgs.testers.runNixOSTest {
   name = "nas";
@@ -78,12 +100,15 @@ pkgs.testers.runNixOSTest {
   nodes.nas =
     { ... }:
     {
-      imports = modules;
+      imports = modules ++ [ rustfs ];
       nixpkgs.overlays = [ (_: _: { ipmitool = ipmitoolStub; }) ];
       networking.hostName = "nas";
       environment.etc."old-bao/bao".source = "${oldBao}/bao";
       environment.etc."old-bao/config.hcl".source = oldConfig;
-      environment.systemPackages = [ pkgs.openbao ];
+      environment.systemPackages = [
+        pkgs.openbao
+        rustfsSetup
+      ];
 
       mySystem = {
         traits.comin = lib.mkForce false;
@@ -98,13 +123,15 @@ pkgs.testers.runNixOSTest {
         "registry.greyrock.io"
         "garage.greyrock.io"
         "s3.greyrock.io"
+        "rustfs.greyrock.io"
+        "s3-rustfs.greyrock.io"
       ];
       # The VM's disks have no name in /dev/disk/by-id.
       boot.zfs.devNodes = "/dev";
       security.pki.certificateFiles = [ "${certs}/ca.crt" ];
 
       # The host's real configuration, only read by the test: the VM's Caddy issues its certificates itself.
-      environment.etc."caddy-as-deployed".source = nas.environment.etc."caddy/caddy_config".source;
+      environment.etc."caddy-as-deployed".source = host.environment.etc."caddy/caddy_config".source;
       services.caddy.extraConfig = lib.mkForce (
         lib.replaceStrings
           [
@@ -115,7 +142,7 @@ pkgs.testers.runNixOSTest {
             "issuer internal"
             ""
           ]
-          nas.services.caddy.extraConfig
+          host.services.caddy.extraConfig
       );
 
       virtualisation = {
@@ -125,16 +152,21 @@ pkgs.testers.runNixOSTest {
         emptyDiskImages = [
           2048
           2048
+          # RustFS's
+          1024
+          1024
+          1024
+          1024
         ];
-        # The VM replaces every filesystem; these are the host's own ZFS mounts.
+        # The VM replaces every filesystem; these are the host's own mounts of its data disks.
         fileSystems = lib.mapAttrs (_: f: { inherit (f) device fsType options; }) (
-          lib.filterAttrs (_: f: f.fsType == "zfs") nas.fileSystems
+          lib.filterAttrs (_: f: f.fsType == "zfs" || f.fsType == "xfs") host.fileSystems
         );
       };
     };
 
-  # Everything around the NAS: the unlocker (10.1.20.23), a cluster node (10.1.20.10), the router (10.1.20.1, BGP), Pocket
-  # ID's discovery document and B2.
+  # Everything around the NAS: the unlocker (10.1.20.23), a cluster node (10.1.20.10), the router (10.1.20.1, BGP), a
+  # stand-in for Pocket ID (oidc.py) and B2.
   nodes.peer =
     { ... }:
     {
@@ -200,11 +232,16 @@ pkgs.testers.runNixOSTest {
         extraConfig = ''
           https://auth.greyrock.io:443 {
             tls ${certs}/tls.crt /etc/tls.key
-            header /.well-known/openid-configuration Content-Type application/json
-            respond /.well-known/openid-configuration `{"issuer":"https://auth.greyrock.io","authorization_endpoint":"https://auth.greyrock.io/authorize","token_endpoint":"https://auth.greyrock.io/api/oidc/token","jwks_uri":"https://auth.greyrock.io/.well-known/jwks.json","userinfo_endpoint":"https://auth.greyrock.io/api/oidc/userinfo","response_types_supported":["code"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"]}`
-            respond 404
+            reverse_proxy 127.0.0.1:8000
           }
         '';
+      };
+      systemd.services.oidc = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          ExecStart = "${pkgs.python3.withPackages (p: [ p.cryptography ])}/bin/python3 ${./oidc.py} 8000";
+          Restart = "always";
+        };
       };
       systemd.services.b2 = {
         wantedBy = [ "multi-user.target" ];

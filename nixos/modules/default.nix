@@ -39,6 +39,7 @@
     ./nas/bgp.nix
     ./nas/fans.nix
     ./nas/openbao.nix
+    ./nas/rustfs.nix
     ./nas/garage.nix
     ./nas/garage-ui.nix
     ./nas/zot.nix

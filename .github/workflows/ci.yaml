@@ -55,8 +55,7 @@ jobs:
     # The runner in the home cluster (home-ops, kubernetes/apps/actions-runner-system): it has a Docker daemon and the
     # volume, memory and CPU the builds need.
     runs-on: nix-config-runner
-    # Usually 90: RustFS alone compiles for more than an hour until the cache has it (docs/ci.md).
-    timeout-minutes: 180
+    timeout-minutes: 90
     # One Nix job at a time across the repository: the runner is sized for one. A push that supersedes an earlier one does
     # not cancel it, because a job killed mid-write can break the store. Without `queue: max` GitHub keeps one waiting job
     # and cancels the others, which would fail the required check of another pull request.

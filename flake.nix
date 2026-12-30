@@ -177,7 +177,7 @@
         nas = import ./nixos/tests/nas.nix {
           pkgs = nixpkgs-stable.legacyPackages.${system};
           inherit (nixpkgs-stable) lib;
-          nas = inputs.self.nixosConfigurations.nas.config;
+          nas = inputs.self.nixosConfigurations.nas;
           modules = baseModules ++ [ ./nixos/hosts/nas ];
           specialArgs = { inherit inputs; };
         };
