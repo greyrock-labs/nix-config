@@ -25,7 +25,6 @@
     doctl
     doggo
     fzf
-    garage_2
     git
     google-cloud-sdk
     gum

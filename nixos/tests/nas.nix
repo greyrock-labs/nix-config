@@ -123,7 +123,6 @@ pkgs.testers.runNixOSTest {
       networking.hosts."10.1.25.21" = [
         "bao.greyrock.io"
         "registry.greyrock.io"
-        "garage.greyrock.io"
         "s3.greyrock.io"
         "rustfs.greyrock.io"
       ];

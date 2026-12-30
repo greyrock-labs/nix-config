@@ -27,7 +27,7 @@ with subtest("without the pools the machine boots and answers SSH"):
     nas.wait_for_unit("sshd.service")
     nas.wait_for_unit("network-online.target")
     nas.fail("mountpoint /mnt/tank/media")
-    nas.fail("systemctl is-active openbao garage zot")
+    nas.fail("systemctl is-active openbao rustfs zot")
 
 with subtest("unlocker"):
     peer.wait_for_unit("network-online.target")
@@ -46,12 +46,11 @@ with subtest("unlocker"):
 with subtest("pools as TrueNAS makes them"):
     nas.succeed("zgenhostid -f 4baf7f2e || true")
     nas.succeed("zpool create -f -o altroot=/mnt -O compression=lz4 -O mountpoint=/tank tank /dev/vdb")
-    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create tank/garage; zfs create tank/garage/data; zfs create tank/garage/meta")
+    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso")
     nas.succeed(
         "chown 2000:2000 /mnt/tank/media; chmod 2775 /mnt/tank/media; echo film >/mnt/tank/media/film; chown 2000:2000 /mnt/tank/media/film",
         f"mkdir -p {APPS}/openbao/data {APPS}/openbao/audit {APPS}/openbao/backup {APPS}/zot/data {APPS}/paperless",
         f"chmod 700 {APPS}/openbao/backup {APPS}/openbao/audit; chown 100:1000 {APPS}/openbao/data {APPS}/openbao/audit; chown 1000:1000 {APPS}/zot {APPS}/zot/data",
-        "chown 3006:3006 /mnt/tank/garage/meta /mnt/tank/garage/data; chmod 700 /mnt/tank/garage/meta /mnt/tank/garage/data",
     )
 
 with subtest("RustFS's disks as the owner formats them"):
@@ -77,12 +76,8 @@ with subtest("OpenBao data written by the release's own binary"):
     nas.succeed(
         f"{R} bao secrets enable -path=kv -version=2 kv",
         f"{R} bao auth enable approle",
-        f"{R} bao kv put kv/hosts/nas/garage rpc_secret=$(openssl rand -hex 32)",
         f"{R} bao kv put kv/hosts/nas/zot htpasswd=nobody:x session_keys='{session}'",
         f"{R} bao kv put kv/cluster-push/pocket-id-zot client_id=zot client_secret=s",
-        f"{R} bao kv put kv/cluster-push/pocket-id-garage-ui client_id=ui client_secret=s",
-        f"{R} bao kv put kv/hosts/nas/garage-ui-admin-token token=placeholder",
-        f"{R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id=placeholder secret_access_key=placeholder",
         f"{R} bao kv put kv/hosts/nas/rustfs access_key=rustfsroot secret_key=rustfsrootsecret",
         f"{R} bao kv put kv/cluster-push/pocket-id-rustfs client_id=rustfs client_secret=s",
         f"{R} bao kv put kv/hosts/nas/openbao-backups-age public_key={recipient}",
@@ -90,7 +85,7 @@ with subtest("OpenBao data written by the release's own binary"):
         f"{R} bao kv put kv/hosts/nas/desec-caddy token=x",
         f"{R} bao kv put kv/hosts/nas/google-trust-services-eab-caddy kid=x hmac=eA",
     )
-    paths = "".join(f'path "kv/data/{p}" {{ capabilities = ["read"] }}\n' for p in ("hosts/nas/*", "cluster-push/pocket-id-zot", "cluster-push/pocket-id-garage-ui", "cluster-push/pocket-id-rustfs"))
+    paths = "".join(f'path "kv/data/{p}" {{ capabilities = ["read"] }}\n' for p in ("hosts/nas/*", "cluster-push/pocket-id-zot", "cluster-push/pocket-id-rustfs"))
     snap = 'path "sys/storage/raft/snapshot" { capabilities = ["read"] }\npath "auth/token/renew-self" { capabilities = ["update"] }\n'
     nas.succeed(
         f"echo '{paths}' | {R} bao policy write host-nas -",
@@ -116,7 +111,7 @@ with subtest("what the install does by hand"):
 
 with subtest("datasets are mounted under /mnt, and only the listed ones"):
     nas.wait_for_unit("sshd.service")
-    for d in ("tank/media", "tank/apps", "tank/garage/data", "tank/garage/meta"):
+    for d in ("tank/media", "tank/apps"):
         nas.wait_until_succeeds(f"findmnt -no SOURCE /mnt/{d} | grep -qx {d}")
     nas.fail("test -e /tank -o -e /mnt/tank/iso")
     nas.succeed("zfs get -Hpo name,property,value mountpoint -t filesystem | diff /root/mountpoints -")
@@ -132,9 +127,9 @@ with subtest("OpenBao waits for the unlocker, then opens the old data"):
     nas.succeed(f"tail -n 10 {APPS}/openbao/audit/audit.log | grep -q pocket-id-zot")
 
 with subtest("the agent has every secret and the services run"):
-    for s in ("caddy-desec-env", "garage-env", "garage-ui-env", "rustfs-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
+    for s in ("caddy-desec-env", "rustfs-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
         nas.wait_until_succeeds(f"test -s /run/secrets/{s}", timeout=180)
-    for s in ("garage", "rustfs", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
+    for s in ("rustfs", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
         nas.wait_for_unit(f"{s}.service", timeout=180)
     nas.succeed("stat -c '%U %a' /run/secrets/zot-oidc.json | grep -qx 'zot 400'")
 
@@ -167,23 +162,6 @@ with check("Caddy: OpenBao with the client's address, zot"):
     peer.wait_until_succeeds(f"{curl} https://registry.greyrock.io/v2/_catalog | grep repositories", timeout=60)
     peer.fail("curl -s -m 3 http://10.1.25.21:8200/v1/sys/health")
     peer.succeed("curl -sf http://10.1.20.12:9201/v1/sys/metrics?format=prometheus | grep vault_core_unsealed")
-
-with check("Garage on localhost, garage-ui"):
-    nas.wait_until_succeeds("garage status")
-    node = nas.succeed("garage node id -q | cut -d@ -f1").strip()
-    nas.succeed(f"garage layout assign -z dc1 -c 1G {node}; garage layout apply --version 1")
-    nas.succeed("garage bucket create test; garage key create test >/root/key; garage bucket allow --read --write test --key test")
-    kid = nas.succeed("awk '/Key ID/{print $NF}' /root/key").strip()
-    ksec = nas.succeed("awk '/Secret key/{print $NF}' /root/key").strip()
-    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} -T /etc/hosts http://127.0.0.1:3900/test/hosts")
-    nas.succeed(f"curl -sfk --aws-sigv4 aws:amz:us-east-1:s3 -u {kid}:{ksec} http://127.0.0.1:3900/test/hosts | cmp - /etc/hosts")
-    tok = nas.succeed("garage admin-token create --scope '*' ui | grep -oE '[a-f0-9]{24}\\.[A-Za-z0-9_-]+' | tail -n 1").strip()
-    nas.succeed(f"{R} bao kv put kv/hosts/nas/garage-ui-admin-token token={tok}; {R} bao kv put kv/hosts/nas/garage-s3-garage-ui access_key_id={kid} secret_access_key={ksec}")
-    nas.succeed("systemctl restart openbao-agent-host")
-    nas.wait_until_succeeds("curl -sf http://127.0.0.1:8080/health", timeout=120)
-    peer.succeed(f"{curl} -f https://garage.greyrock.io/ | grep -i '<html'")
-    print(peer.succeed(f"{curl} -f https://garage.greyrock.io/auth/config"))
-    peer.fail(f"{curl} -f https://garage.greyrock.io/api/v1/buckets")
 
 RC = "RC_HOST_root=http://rustfsroot:rustfsrootsecret@127.0.0.1:9000 rc"
 
@@ -307,7 +285,7 @@ with check("audit rotation"):
 
 with check("snapshots and scrub metric"):
     nas.succeed("systemctl start sanoid")
-    for d in ("tank/media", "tank/apps", "tank/garage/data", "tank/garage/meta"):
+    for d in ("tank/media", "tank/apps"):
         nas.wait_until_succeeds(f"zfs list -Ht snapshot -o name {d} | grep autosnap", timeout=60)
     nas.fail("zfs list -Ht snapshot -o name tank/iso | grep autosnap")
     nas.succeed("zpool scrub -w tank; systemctl start zfs-scrub-metric; curl -s http://10.1.20.12:9100/metrics | grep zfs_scrub_last_end_timestamp_seconds{zpool=\\\"tank\\\"}")

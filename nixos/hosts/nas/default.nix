@@ -30,8 +30,7 @@ in
       mtu = 9000;
     };
 
-    # How long snapshots are kept is the owner's decision (docs/servers/nas.md, "Decisions"). Garage's metadata has its own
-    # snapshots too (metadata_auto_snapshot_interval).
+    # How long snapshots are kept is the owner's decision (docs/servers/nas.md, "Decisions").
     zfs.datasets = {
       "tank/media" = {
         daily = 14;
@@ -42,9 +41,6 @@ in
         daily = 30;
         monthly = 3;
       };
-      # Until Garage is removed (docs/servers/nas-rustfs-plan.md).
-      "tank/garage/data".daily = 7;
-      "tank/garage/meta".daily = 7;
     };
 
     # Four Intel SSDs, formatted once by hand (docs/servers/nas-rustfs-plan.md, task 5).
@@ -114,8 +110,6 @@ in
       nfsServer = true;
       bgp = true;
       openbaoServer = true;
-      garage = true;
-      garageUi = true;
       rustfs = true;
       zot = true;
       coolercontrol = true;

@@ -19,7 +19,6 @@ the branch prefix `renovate-`, labels and the timezone.
 | The deSEC DNS provider of Caddy (`pkgs/caddy-desec`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `caddy-dns/desec`); CI fills in `hash` ([below](#package-hashes)) |
 | Claude Desktop (`pkgs/claude-desktop`) | `version` in its `package.nix` | the same regex manager (`deb`, Anthropic's apt repository); CI fills in `hash` ([below](#package-hashes)) |
 | netboot.xyz's UEFI boot file that dns-01 serves over TFTP (`pkgs/netbootxyz-snponly`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `netbootxyz/netboot.xyz`); CI fills in `hash` (of the release's `netboot.xyz-snponly.efi`) ([below](#package-hashes)) |
-| garage-ui, Garage's web interface, for the NAS (`pkgs/garage-ui`) | `version` in its `package.nix` | the same regex manager (GitHub tags of `Noooste/garage-ui`); CI fills in `sha256` (of the release's source) ([below](#package-hashes)) |
 | RustFS, the S3 service on the NAS (`pkgs/rustfs`) | nixpkgs, plus the patch `oidc-state-cookie.patch` with the upstream fix for the login through Pocket ID ([rustfs#10670](https://github.com/rustfs/rustfs/pull/10670)) | with nixpkgs; nothing updates the patch. When a nixpkgs update brings a RustFS that has the fix, the patch no longer applies and the build fails: then remove `pkgs/rustfs` and use nixpkgs' package in `flake.nix` (the output `rustfs`) and `nixos/modules/nas/rustfs.nix` |
 | CoolerControl's Custom Device plugin, for the NAS's fans (`pkgs/coolercontrol-custom-device`) | `version` in its `package.nix` | the same regex manager (GitLab tags of `coolercontrol/cc-plugin-custom-device`); CI fills in `hash` and `cargoHash` ([below](#package-hashes)) |
 | Smart Video Wallpaper Reborn, the video wallpaper of the desktops with the trait `videoWallpaper` (`pkgs/smart-video-wallpaper-reborn`) | `version` in its `package.nix` | the same regex manager (GitHub releases of `luisbocanegra/plasma-smart-video-wallpaper-reborn`); CI fills in `hash` ([below](#package-hashes)) |
@@ -28,7 +27,7 @@ the branch prefix `renovate-`, labels and the timezone.
 
 A flake input whose `url` names a tag (`comin`, `gaze`) gets no updates: Renovate reads a version only for nixpkgs and a commit only when the `url` has one
 (`lib/modules/manager/nix/extract.ts`), and lock file maintenance stays on the tag. Move those by hand. `catppuccin-limine` (Limine's colours) has no tag, so lock file maintenance moves it. A package that is only a flake input elsewhere and
-should follow its releases goes in `pkgs/`, as garage-ui does. A package that only fetches a file of a GitHub release can have its hash updated too, as zot's is: write `tag` as GitHub has it and
+should follow its releases goes in `pkgs/`. A package that only fetches a file of a GitHub release can have its hash updated too, as zot's is: write `tag` as GitHub has it and
 `sha256` in hex under the `# renovate:` comment.
 
 Claude Desktop (`pkgs/claude-desktop`) is not in nixpkgs. Renovate's `deb` datasource reads the newest version from Anthropic's apt
@@ -99,7 +98,7 @@ from the release of the machines that use it.
 Lock file maintenance moves both to the newest commit of their branch, but nothing moves the servers to a new release: a release gets updates for about seven
 months, so change the branch in `flake.nix` by hand when the next one is out, read its release notes for the services in
 [servers](servers/README.md#what-runs-where-and-its-nixos-replacement), and leave every `system.stateVersion` as it is. Never move a server to an older release than it ran
-without comparing the versions of what holds state (Technitium, Kea, OpenBao, Caddy, Gatus, Garage).
+without comparing the versions of what holds state (Technitium, Kea, OpenBao, Caddy, Gatus, RustFS).
 
 ## How changes reach a machine
 

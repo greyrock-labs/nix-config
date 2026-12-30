@@ -237,8 +237,8 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
       2026-12-30: three old files with the right size; a new 3 MB file read back identical. Silo's artwork 200 at home and through the external gateway, where a write and another bucket get 404.
 - [ ] niks3: a push from CI and a fetch by a host. Kritika: a review runs.
       2026-12-30: a fetch from the cache verified, and Kritika finished a review ([home-ops #101](https://github.com/greyrock-labs/home-ops/pull/101)). Open: a push from CI.
-- [ ] Both desktops: `/etc/restic/home.env` with the new key, a first backup, `restic check`, one file restored and compared. `restic-andys-desktop` has only its bucket and key.
-      2026-12-30: `todds-workstation` done (11.3 GiB, `restic check --read-data-subset=2%` without errors, one restored file identical). Open: the check on `todds-desktop`, whose first backup was still running at 18:13.
+- [x] Both desktops: `/etc/restic/home.env` with the new key, a first backup, `restic check`, one file restored and compared. `restic-andys-desktop` has only its bucket and key.
+      2026-12-30: `todds-workstation` done (11.3 GiB, `restic check --read-data-subset=2%` without errors, one restored file identical). `todds-desktop` done too (217.9 GiB of files, same check without errors, two restored files identical).
 - [ ] Time one restic prune, one kopiur maintenance and one WAL retention (bulk deletes, `rustfs/rustfs` issue 10775).
       2026-12-30: 5,000 small objects deleted in 5 seconds; kopiur's quick maintenance succeeded at 18:10. Open: a restic prune, kopiur's full maintenance and a WAL retention, which run in the night.
 

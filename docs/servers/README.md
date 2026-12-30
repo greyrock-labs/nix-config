@@ -65,6 +65,7 @@ the pair (Technitium's settings, Kea, the NetBox syncs, blocking, backups, the u
 | 2026-12-23 | `s3.greyrock.io` stays and is answered by Garage in the end; `garage.greyrock.io` becomes garage-ui at the NAS's move to NixOS | Owner |
 | 2026-12-23 | Servers follow the stable nixpkgs release (`nixpkgs-stable`), desktops stay on unstable ([dependencies](../dependencies.md#two-nixpkgs-releases)) | Owner. DNS, DHCP, the edge and the NAS gain nothing from unstable. Done while both had the same Technitium, Kea, Caddy, Garage and ZFS versions, so no state met an older program |
 | 2026-12-23 | Caddy, not Traefik, on the NAS under NixOS; Traefik stays only while TrueNAS does | Owner |
+| 2026-12-30 | RustFS, with its Console at `rustfs.greyrock.io`, replaces Garage and garage-ui on the NAS ([nas](nas.md#rustfs)) | Owner |
 
 ## What runs where, and its NixOS replacement
 
