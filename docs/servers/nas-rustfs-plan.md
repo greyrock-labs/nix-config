@@ -52,12 +52,15 @@ What the design implies, and the task whose test pins it:
 
 **Interfaces:** produces the flake output `packages.x86_64-linux.rustfs`, made by `pkgs/rustfs/package.nix`, a function of `{ rustfs }` (the flake's `nixpkgs`).
 
-- [ ] Build it on todds-workstation with a cap of 8 cores and note time and peak memory: `nix build -L --cores 8 .#rustfs`. The patch applies and the build ends.
-- [ ] Set `timeout-minutes` of the job `Flake check` from that time, with a margin for the runner's slower node, and say in `docs/ci.md` that it goes back to 90
+- [x] Build it on todds-workstation with a cap of 8 cores and note time and peak memory: `nix build -L --cores 8 .#rustfs`. The patch applies and the build ends.
+      2026-12-30: ended without errors after 67 minutes, 22 GB of memory at the peak; `rustfs --version` answers `rustfs 1.1.0`.
+- [x] Set `timeout-minutes` of the job `Flake check` from that time, with a margin for the runner's slower node, and say in `docs/ci.md` that it goes back to 90
       once the package is in the cache. The merge queue's `check_response_timeout_minutes` (180) is the owner's; it matters only when `main` moved.
-- [ ] Row in `docs/dependencies.md`: nothing updates it by itself; a new nixpkgs release breaks the patch, which is the signal to drop it.
-- [ ] One pull request. CI is green, and the cache answers for the output's `.narinfo` with 200.
-- [ ] Put the timeout back to 90 in task 2's pull request.
+      2026-12-30: 180 for that one pull request.
+- [x] Row in `docs/dependencies.md`: nothing updates it by itself; a new nixpkgs release breaks the patch, which is the signal to drop it.
+- [x] One pull request. CI is green, and the cache answers for the output's `.narinfo` with 200.
+      2026-12-30: nix-config#32, green; the `.narinfo` answers 200. On the runner, with 12 cores, evaluating and building took 54 minutes.
+- [x] Put the timeout back to 90 in task 2's pull request.
 
 ## Task 2: Module and VM test
 
@@ -69,29 +72,36 @@ What the design implies, and the task whose test pins it:
 
 The test comes first. In `nas.py`, each a `check(...)`:
 
-- [ ] `RustFS through Caddy`: an object put through a Caddy site for port 9000 comes back identical, also a multipart upload; `/health/ready` answers 200; an upload after 100 s of silence works.
-- [ ] `RustFS login`: `GET https://rustfs.greyrock.io/rustfs/admin/v3/oidc/authorize/default` answers 302 to `auth.greyrock.io` with `Set-Cookie: rustfs_oidc_state=`. The login completed
+- [x] `RustFS through Caddy`: an object put through a Caddy site for port 9000 comes back identical, also a multipart upload; `/health/ready` answers 200; an upload after 100 s of silence works.
+- [x] `RustFS login`: `GET https://rustfs.greyrock.io/rustfs/admin/v3/oidc/authorize/default` answers 302 to `auth.greyrock.io` with `Set-Cookie: rustfs_oidc_state=`. The login completed
       against `oidc.py` with the group `rustfs-admins` can create a key for another RustFS user, and that key works after a restart. Without the group it can't list buckets.
-- [ ] `RustFS with a disk missing`: with one of four unmounted, an old object reads and a new one is written; the same after a restart; the directory below the mount point is empty; after mounting it again
+- [x] `RustFS with a disk missing`: with one of four unmounted, an old object reads and a new one is written; the same after a restart; the directory below the mount point is empty; after mounting it again
       and a heal, the new object reads with two *other* disks unmounted.
-- [ ] `RustFS policies`: `kopiur`'s key reads, writes and deletes in `kopiur`; it is refused in `cnpg`, for `DeleteObject` with a version ID, and for changing versioning. `offsite-sync-cnpg`'s can't write.
+- [x] `RustFS policies`: `kopiur`'s key reads, writes and deletes in `kopiur`; it is refused in `cnpg`, for `DeleteObject` with a version ID, and for changing versioning. `offsite-sync-cnpg`'s can't write.
       A deleted object of a versioned bucket can be restored.
-- [ ] Run it and see it fail: `scripts/flake-vm-tests.sh`.
-- [ ] Write the module: the design's table "Service", `RUSTFS_HTTP1_HEADER_READ_TIMEOUT = 180`, `RUSTFS_TRUSTED_PROXY_NETWORKS` left at its default (loopback, where Caddy is), the OIDC settings, `rc` and rclone in
+- [x] Run it and see it fail: `scripts/flake-vm-tests.sh`.
+      2026-12-30: with nixpkgs' RustFS only the login fails (no `set-cookie` in the redirect), which is what the patch fixes.
+- [x] Write the module: the design's table "Service", `RUSTFS_HTTP1_HEADER_READ_TIMEOUT = 180`, `RUSTFS_TRUSTED_PROXY_NETWORKS` left at its default (loopback, where Caddy is), the OIDC settings, `rc` and rclone in
       `environment.systemPackages`. The module's tmpfiles rule is off. The unit has `Wants` and `After` on the mounts.
-- [ ] Run it and see it pass. Then `scripts/flake-check.sh` and `scripts/flake-lint.sh`.
+- [x] Run it and see it pass (2026-12-30, `nix build -L .#checks.x86_64-linux.nas` with the patched package: every check passes, 213 s). Then `scripts/flake-check.sh` and `scripts/flake-lint.sh`.
+      Both scripts' checks pass (`nix flake check --no-build`, and the check `lint`).
 - [ ] One pull request together with task 3's host change if that is ready, otherwise alone: with the trait off on the NAS, nothing changes there.
 
 ## Task 3: Trial login
 
 Nothing here touches a data disk. In this order, because a secret the NAS can't read stops its agent (Review Focus 4):
 
-- [ ] `greyrock-labs/pocket-id-provision`: `groups/rustfs-admins.yaml` with the owner in it. **Merge on the owner's go.**
-- [ ] home-ops pull request: the client (PKCE on, `allowedUserGroups` `rustfs-admins`, the callback of the design), the PushSecret to `kv/cluster-push/pocket-id-rustfs`, `nixos_hosts.yaml` and the regenerated
+- [x] `greyrock-labs/pocket-id-provision`: `groups/rustfs-admins.yaml` with the owner in it. **Merge on the owner's go.**
+      2026-12-30: pocket-id-provision#5, on the owner's approval; Flux applied it and the other users and groups are still there.
+- [x] home-ops pull request: the client (PKCE on, `allowedUserGroups` `rustfs-admins`, the callback of the design), the PushSecret to `kv/cluster-push/pocket-id-rustfs`, `nixos_hosts.yaml` and the regenerated
       `host-nas.hcl`, the credentials' records. After the merge the client and PushSecret are `Ready`.
-- [ ] Owner: `scripts/openbao/apply.py policies` from an up-to-date home-ops.
-- [ ] Agent: random `access_key` and `secret_key` in `kv/hosts/nas/rustfs`, with metadata. Never printed.
-- [ ] Check that `bao policy read host-nas` names `pocket-id-rustfs` and that both paths have their keys.
+      2026-12-30: home-ops#95; the Kustomization and the PushSecret are `Ready`.
+- [x] Owner: `scripts/openbao/apply.py policies` from an up-to-date home-ops.
+      2026-12-30: `policies: no change` after writing, `policies: applied`.
+- [x] Agent: random `access_key` and `secret_key` in `kv/hosts/nas/rustfs`, with metadata. Never printed.
+      2026-12-30: version 1.
+- [x] Check that the policy `host-nas` names `pocket-id-rustfs` and that both paths have their keys.
+      2026-12-30: both have their two keys. The agent may not read policies; `apply.py` compared the live one with the file.
 - [ ] nix-config pull request: `traits.rustfs = true` on the NAS, no disks, `kubernetes/dns/dnsendpoint.yaml` from `scripts/dns-records.sh`. Deployed: `https://rustfs.greyrock.io/` answers and `s3.greyrock.io` is still Garage.
 - [ ] Agent, from the workstation with the root key: the RustFS group `rustfs-admins` with `consoleAdmin`, and a user `trial`.
 - [ ] **Owner:** signs in at `https://rustfs.greyrock.io` through Pocket ID and creates a key for `trial`. The key works, also after `sudo systemctl restart rustfs`.
@@ -141,7 +151,7 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
       Gatus asks `rustfs.greyrock.io` until the switch.
 - [ ] Deployed: `rc admin info disk` lists four disks online, the storage class is `EC:2`. The trial directory is deleted.
 - [ ] The group and `consoleAdmin` again, and the owner's login once more.
-- [ ] Owner unmounts one SSD: a test bucket reads and writes, the alert is pending; he mounts it again, `rc admin heal` ends without errors. The test bucket is deleted.
+- [ ] Owner unmounts one SSD: a test bucket reads and writes, the alert is pending; he mounts it again, `rc admin heal start` (refused until RustFS has noticed the disk: repeat it) ends without errors. The test bucket is deleted.
 
 ## Task 7: Buckets, users, first copy
 
@@ -163,7 +173,7 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
 - [ ] 8.2 Nextcloud, Silo and niks3 at 0, with their Flux objects suspended; the restic timer off on both desktops, environment file moved away.
 - [ ] 8.3 `garage bucket deny --read --write --owner` for every consumer's key. **Note the time.** `garage bucket info` shows only `migration-rustfs` and `garage-ui`.
 - [ ] 8.4 Per bucket: `rclone sync --metadata --dry-run`, read its deletions, the same without `--dry-run`, `rclone check`: 0 differences; `--download` for the objects this pass changed.
-- [ ] 8.5 Versioning and the 7-day rule on every bucket but `niks3-cache` and `kritika-cache`. `rc bucket version info` and `rc bucket lifecycle rule list` for each.
+- [ ] 8.5 Versioning and the 7-day rule (`rc bucket lifecycle rule add … --noncurrent-expiry-days 7 --prefix ''`; without the empty prefix RustFS refuses it) on every bucket but `niks3-cache` and `kritika-cache`. `rc bucket version info` and `rc bucket lifecycle rule list` for each.
 - [ ] 8.6 Merge both. The NAS builds without niks3, which works because only units and Caddy's file change. `sudo comin confirmation accept`. `s3.greyrock.io/health/ready` answers 200.
 - [ ] 8.7 Not there after 2 hours: `garage bucket allow` with the recorded grants, start the consumers, stop.
 

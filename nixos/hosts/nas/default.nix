@@ -107,6 +107,7 @@ in
       openbaoServer = true;
       garage = true;
       garageUi = true;
+      rustfs = true; # a trial on the system disk until it has its disks (docs/servers/nas-rustfs-plan.md)
       zot = true;
       coolercontrol = true;
       bmcFans = true;

@@ -52,5 +52,5 @@ how the skipping works, so keep them:
 - `merge_method` `SQUASH`, `max_entries_to_merge` 1 and `grouping_strategy` `ALLGREEN`: `ci-changes.sh` compares a merge group with its first parent, so
   a group has to be one commit, and each has to pass by itself. With rebase, a pull request that ends in a Markdown commit would skip the build.
 - `max_entries_to_build` 1: there is one runner.
-- `check_response_timeout_minutes` 180: longer than the job's usual 90 minutes plus a wait for another pull request's job. The job's `timeout-minutes` is 180 for now,
-  because RustFS (`pkgs/rustfs`) compiles for more than an hour. It goes back to 90 once the package is in the cache.
+- `check_response_timeout_minutes` 180: longer than the job's 90 minutes plus a wait for another pull request's job. RustFS (`pkgs/rustfs`) compiles for 67 minutes (todds-workstation, 8 cores, 2026-12-30).
+  When a `flake.lock` update changes it, a run that is cut off needs `timeout-minutes` at 180 once, until the cache has it.

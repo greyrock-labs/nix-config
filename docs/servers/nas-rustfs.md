@@ -109,6 +109,7 @@ before RustFS is proven.
 | `RUSTFS_STORAGE_CLASS_STANDARD` | `EC:2`, written out although it is the default |
 | `RUSTFS_DURABILITY_MODE` | `strict`, also the default: an acknowledged write is on disk |
 | `RUSTFS_CHECK_UPDATE` | `false` |
+| `RUSTFS_HTTP1_HEADER_READ_TIMEOUT` | `180`: Caddy keeps an idle connection for 2 minutes and RustFS only for 75 s by default, so an upload on a connection it had just closed would fail |
 | `RUSTFS_BROWSER_REDIRECT_URL` | `https://rustfs.greyrock.io` |
 | `RUSTFS_OUTBOUND_ALLOW_ORIGINS` | `https://auth.greyrock.io`: at home it resolves to a private address, which RustFS otherwise refuses |
 

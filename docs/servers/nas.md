@@ -408,6 +408,7 @@ NAS that day by one read-only script, run at the owner's word (`truenas_admin`, 
 | BGP | `bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
 | OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
 | Garage, garage-ui, zot | `garage.nix`, `garage-ui.nix`, `zot.nix` | as their sections above say |
+| RustFS (trait `rustfs`, on trial) | `rustfs.nix` | will replace Garage: [design](nas-rustfs.md), [plan](nas-rustfs-plan.md). Each consumer's policy comes from `scripts/rustfs-setup.sh` |
 | Fans | `fans.nix`, `hosts/nas/coolercontrol/` | today's settings, on nixpkgs' CoolerControl, which is older than the container. The function type it no longer has is written as what both versions run it as (`Identity`) |
 
 Two things the tests showed:
@@ -420,7 +421,7 @@ Two things the tests showed:
   while OpenBao is sealed waits too.
 
 The configuration runs in a VM test, `nixos/tests/nas.nix`: pools made with `altroot=/mnt`, OpenBao data written by the release's own binary, and a second machine as
-unlocker, cluster node, router, Pocket ID and an rclone S3 server in place of B2. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
+unlocker, cluster node, router, Pocket ID (`nixos/tests/oidc.py` answers RustFS's login) and an rclone S3 server in place of B2. RustFS runs in it on four small XFS disks. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
 
 ```sh
 nix build -L path:.#checks.x86_64-linux.nas

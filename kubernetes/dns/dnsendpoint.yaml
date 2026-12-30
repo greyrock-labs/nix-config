@@ -66,6 +66,11 @@ spec:
       targets:
         - "10.254.53.6"
     # nas
+    - dnsName: rustfs.greyrock.io
+      recordType: A
+      targets:
+        - "10.1.25.21"
+    # nas
     - dnsName: s3.greyrock.io
       recordType: A
       targets:
