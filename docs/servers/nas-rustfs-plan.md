@@ -52,7 +52,7 @@ What the design implies, and the task whose test pins it:
 
 **Interfaces:** produces the flake output `packages.x86_64-linux.rustfs`, made by `pkgs/rustfs/package.nix`, a function of `{ rustfs }` (the flake's `nixpkgs`).
 
-- [ ] Build it on todds-workstation with CI's cap of 8 cores and note time and peak memory: `nix build -L --cores 8 .#rustfs`. The patch applies and the build ends.
+- [ ] Build it on todds-workstation with a cap of 8 cores and note time and peak memory: `nix build -L --cores 8 .#rustfs`. The patch applies and the build ends.
 - [ ] Set `timeout-minutes` of the job `Flake check` from that time, with a margin for the runner's slower node, and say in `docs/ci.md` that it goes back to 90
       once the package is in the cache. The merge queue's `check_response_timeout_minutes` (180) is the owner's; it matters only when `main` moved.
 - [ ] Row in `docs/dependencies.md`: nothing updates it by itself; a new nixpkgs release breaks the patch, which is the signal to drop it.

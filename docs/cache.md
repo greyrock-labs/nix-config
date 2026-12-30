@@ -27,7 +27,7 @@ from it before building anything themselves.
   so a package no host uses yet is cached too, with the cache as an extra substituter,
   then pushes them all, so each machine's comin mostly downloads. What else the job does and when it is skipped: [CI](ci.md).
   `scripts/flake-build.sh` does both; the push runs only in a job that has an OIDC token. The job runs on
-  `nix-config-runner`, a runner in the home cluster (home-ops `kubernetes/apps/actions-runner-system`), one at a time, capped at 8 cores and 2 parallel builds. The runner keeps Docker's data, and with it the
+  `nix-config-runner`, a runner in the home cluster (home-ops `kubernetes/apps/actions-runner-system`), one at a time, capped at 12 cores and 2 parallel builds. The runner keeps Docker's data, and with it the
   `nix-store` and `nix-cache` volumes, on one persistent claim (its README there), so a job fetches and
   builds only what changed since the last one; the first job after the claim is created or deleted runs cold (a one-file
   change took 6 min 33 s cold: 34 GiB fetched, 711 derivations built). The workflow's `NIX_CONFIG` sets `min-free` and

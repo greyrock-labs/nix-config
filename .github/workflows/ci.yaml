@@ -55,7 +55,8 @@ jobs:
     # The runner in the home cluster (home-ops, kubernetes/apps/actions-runner-system): it has a Docker daemon and the
     # volume, memory and CPU the builds need.
     runs-on: nix-config-runner
-    timeout-minutes: 90
+    # Usually 90: RustFS alone compiles for more than an hour until the cache has it (docs/ci.md).
+    timeout-minutes: 180
     # One Nix job at a time across the repository: the runner is sized for one. A push that supersedes an earlier one does
     # not cancel it, because a job killed mid-write can break the store. Without `queue: max` GitHub keeps one waiting job
     # and cancels the others, which would fail the required check of another pull request.
@@ -72,9 +73,9 @@ jobs:
       CONTAINER_ENGINE: docker
       # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
       NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
-      # The runner's limits apply to the whole build, so the cap here keeps one build well inside them: 8 cores per
+      # The runner's limits apply to the whole build, so the cap here keeps one build inside them: 12 cores per
       # build, 2 builds at once. Unset locally, where Nix uses every core.
-      NIX_BUILD_CORES: "8"
+      NIX_BUILD_CORES: "12"
       NIX_MAX_JOBS: "2"
       # The runner keeps the store between jobs on a 120Gi volume (home-ops). Nix collects garbage itself when
       # less than 20G is free, down to 40G free.

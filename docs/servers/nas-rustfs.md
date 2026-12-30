@@ -82,7 +82,7 @@ before RustFS is proven.
 - `rustfs` from the flake input `nixpkgs`, with the commit `78e86a8732352fb38a7236f16127ac3a847f6e16` of `rustfs/rustfs` (pull request 10670) as a
   patch file in `pkgs/rustfs/`. `git apply --check` against tag `1.1.0` passes. The patch changes no dependency.
 - When `nixpkgs` moves to a release that has the fix, the patch no longer applies and the build fails. That is the signal to drop it.
-- nixpkgs says a build can take over 5 hours on 2 cores. The CI job stops at 90 minutes and is capped at 8 cores, so the package gets a pull request of
+- nixpkgs says a build can take over 5 hours on 2 cores. The CI job stops at 90 minutes and is capped at 12 cores, so the package gets a pull request of
   its own, with a longer job timeout for as long as it needs. After it, the package is in the cache.
 - The client `rc` (`rustfs-cli`) is installed on the NAS.
 
