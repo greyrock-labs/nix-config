@@ -73,9 +73,9 @@ jobs:
       CONTAINER_ENGINE: docker
       # Job pods reach the cache through its in-cluster Service, not the internal gateway hostname.
       NIKS3_SERVER_URL: http://niks3.dev.svc.cluster.local
-      # The runner's limits apply to the whole build, so the cap here keeps one build well inside them: 8 cores per
+      # The runner's limits apply to the whole build, so the cap here keeps one build inside them: 12 cores per
       # build, 2 builds at once. Unset locally, where Nix uses every core.
-      NIX_BUILD_CORES: "8"
+      NIX_BUILD_CORES: "12"
       NIX_MAX_JOBS: "2"
       # The runner keeps the store between jobs on a 120Gi volume (home-ops). Nix collects garbage itself when
       # less than 20G is free, down to 40G free.
