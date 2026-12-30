@@ -13,7 +13,7 @@ in
 {
   # dns-sync on the Technitium cluster primary (dns-01 only; dns-02 gets the records by zone transfer): every NetBox IP
   # address with a dns_name in internal.greyrock.io becomes an A or AAAA record and a PTR. home-ops
-  # docker/dns-01/02-technitium/dns-sync.py, unchanged; README "DNS from NetBox". Syncs at start, every 15 minutes and on
+  # docker/dns-01/02-technitium/dns-sync.py; README "DNS from NetBox". Syncs at start, every 15 minutes and on
   # NetBox's signed webhook at https://<host>-dns-sync.greyrock.io/hook, through Caddy (mySystem.internalCaddy).
   options.mySystem.traits.dnsSync = lib.mkEnableOption "dns-sync: internal.greyrock.io from NetBox, on the Technitium cluster primary";
 
