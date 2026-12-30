@@ -162,11 +162,12 @@ pkgs.testers.runNixOSTest {
         diskSize = 8192;
         emptyDiskImages = [
           2048
-          2048
           # RustFS's
           1024
           1024
           1024
+          1024
+          # drone, which nothing uses any more
           1024
         ];
         # The VM replaces every filesystem; these are the host's own mounts of its data disks.

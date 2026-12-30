@@ -6,8 +6,8 @@
 }:
 let
   secrets = config.mySystem.openbaoAgent.secrets;
-  metadataDir = "/mnt/drone/garage/meta";
-  dataDir = "/mnt/drone/garage/data";
+  metadataDir = "/mnt/tank/garage/meta";
+  dataDir = "/mnt/tank/garage/data";
 in
 {
   # Garage, the S3 service s3.greyrock.io (trait `garage`), on the metadata and data it had in Docker on TrueNAS

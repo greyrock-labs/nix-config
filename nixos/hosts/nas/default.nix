@@ -42,8 +42,9 @@ in
         daily = 30;
         monthly = 3;
       };
-      "drone/garage/data".daily = 7;
-      "drone/garage/meta".daily = 7;
+      # Until RustFS replaces Garage (docs/servers/nas-rustfs-plan.md).
+      "tank/garage/data".daily = 7;
+      "tank/garage/meta".daily = 7;
     };
 
     nfs.exports = {

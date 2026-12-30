@@ -85,7 +85,8 @@ The test comes first. In `nas.py`, each a `check(...)`:
       `environment.systemPackages`. The module's tmpfiles rule is off. The unit has `Wants` and `After` on the mounts.
 - [x] Run it and see it pass (2026-12-30, `nix build -L .#checks.x86_64-linux.nas` with the patched package: every check passes, 213 s). Then `scripts/flake-check.sh` and `scripts/flake-lint.sh`.
       Both scripts' checks pass (`nix flake check --no-build`, and the check `lint`).
-- [ ] One pull request together with task 3's host change if that is ready, otherwise alone: with the trait off on the NAS, nothing changes there.
+- [x] One pull request together with task 3's host change if that is ready, otherwise alone: with the trait off on the NAS, nothing changes there.
+      2026-12-30: nix-config#35, both together, merged green.
 
 ## Task 3: Trial login
 
@@ -102,9 +103,12 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
       2026-12-30: version 1.
 - [x] Check that the policy `host-nas` names `pocket-id-rustfs` and that both paths have their keys.
       2026-12-30: both have their two keys. The agent may not read policies; `apply.py` compared the live one with the file.
-- [ ] nix-config pull request: `traits.rustfs = true` on the NAS, no disks, `kubernetes/dns/dnsendpoint.yaml` from `scripts/dns-records.sh`. Deployed: `https://rustfs.greyrock.io/` answers and `s3.greyrock.io` is still Garage.
-- [ ] Agent, from the workstation with the root key: the RustFS group `rustfs-admins` with `consoleAdmin`, and a user `trial`.
-- [ ] **Owner:** signs in at `https://rustfs.greyrock.io` through Pocket ID and creates a key for `trial`. The key works, also after `sudo systemctl restart rustfs`.
+- [x] nix-config pull request: `traits.rustfs = true` on the NAS, no disks, `kubernetes/dns/dnsendpoint.yaml` from `scripts/dns-records.sh`. Deployed: `https://rustfs.greyrock.io/` answers and `s3.greyrock.io` is still Garage.
+      2026-12-30: nix-config#35. `/rustfs/console/` and `/health/ready` answer 200, `s3.greyrock.io` answers as Garage.
+- [x] Agent, from the workstation with the root key: the RustFS group `rustfs-admins` with `consoleAdmin`, and a user `trial`.
+      2026-12-30: `rc admin group info` names `consoleAdmin`; `trial` may use only the bucket `trial`.
+- [x] **Owner:** signs in at `https://rustfs.greyrock.io` through Pocket ID and creates a key for `trial`. The key works, also after `sudo systemctl restart rustfs`.
+      2026-12-30: the key's parent is `trial`; a signed PUT and GET answer 200, and the GET again after the restart.
 - [ ] **If the login fails, stop.** Garage and `drone` are as they were; the owner decides.
 
 ## Task 4: Garage to `tank`
@@ -112,32 +116,47 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
 **Needs the owner's go.** S3 is down for the last send and one deployment, minutes.
 
 - [ ] Pull request ready and green, not merged: `garage.nix` with `/mnt/tank/garage/{meta,data}`, `zfs.datasets` with `tank/garage/data` and `tank/garage/meta` (7 daily) in place of `drone/garage/*`, the VM test, the docs.
-- [ ] Record before: objects and bytes of each bucket (`sudo garage bucket info <b>`).
-- [ ] Owner, while Garage runs (fish):
+- [x] Owner's go, and while Garage runs (fish):
 
   ```fish
   sudo zfs snapshot -r drone/garage@move1
-  sudo zfs create -u tank/garage
-  sudo zfs send drone/garage/data@move1 | sudo zfs receive -u -o recordsize=1M tank/garage/data
-  sudo zfs send drone/garage/meta@move1 | sudo zfs receive -u -o recordsize=16K tank/garage/meta
+  and sudo zfs create -u tank/garage
+  and sudo zfs send -L drone/garage/data@move1 | sudo zfs receive -u -o recordsize=1M tank/garage/data
+  and sudo zfs send drone/garage/meta@move1 | sudo zfs receive -u -o recordsize=16K tank/garage/meta
   ```
 
-- [ ] Merge. Wait until comin on the NAS has built it and waits for its confirmation: the build reads niks3, which needs Garage.
-- [ ] Owner:
+      2026-12-30: `tank/garage/data@move1` 299G, `tank/garage/meta@move1` 3.14G. `-L` keeps the 1 MiB blocks whole, so every later send of the data needs it too.
+- [ ] Owner, **before the merge**, so that the unfinished copy is not where the new configuration looks:
 
   ```fish
-  sudo systemctl stop garage-ui garage; and sudo zfs snapshot -r drone/garage@move2
-  and sudo zfs send -i @move1 drone/garage/data@move2 | sudo zfs receive -u -F tank/garage/data
-  and sudo zfs send -i @move1 drone/garage/meta@move2 | sudo zfs receive -u -F tank/garage/meta
+  sudo zfs rename -u tank/garage tank/garage-copy
+  ```
+
+      comin deploys by itself an hour after its build, whatever the copy's state. Without `tank/garage` the mounts fail and Garage stays down (`RequiresMountsFor`): an outage, not old data.
+- [ ] Merge. Wait until comin on the NAS has built it and waits for its confirmation: the build reads niks3, which needs Garage.
+- [ ] Owner, within the hour. The rename comes only after both sends:
+
+  ```fish
+  sudo systemctl stop garage-ui garage
+  and sudo zfs snapshot -r drone/garage@move2
+  and sudo zfs send -L -i @move1 drone/garage/data@move2 | sudo zfs receive -u -F tank/garage-copy/data
+  and sudo zfs send -i @move1 drone/garage/meta@move2 | sudo zfs receive -u -F tank/garage-copy/meta
+  and sudo zfs rename -u tank/garage-copy tank/garage
   and sudo comin confirmation accept
   ```
 
-- [ ] Verified: `findmnt` shows `tank/garage/*` and no `drone/*`; the counts equal the record; `restic check` on a desktop; a WAL upload (`pg_switch_wal()`, then `ContinuousArchiving` true); a Nextcloud file opens.
+      If it stops before the last line, `sudo systemctl start garage garage-ui` serves from `drone` again; then revert the change before the hour is over.
+- [ ] Verified: `@move2` has the same `guid` on both pools for data and metadata, which shows the copy is complete; `findmnt` shows `tank/garage/*` and no `drone/*`; `restic check` on a desktop;
+      a WAL upload (`pg_switch_wal()`, then `ContinuousArchiving` true); a Nextcloud file opens. Bucket counts are no proof here, because the consumers go on writing.
+- **Going back** once Garage has run on `tank`: `drone` lacks everything written since `@move2`, so changing the configuration back is not enough. Stop Garage, snapshot `tank/garage` recursively,
+  send both datasets back with `-i @move2`, compare the `guid`s, then revert. After a reboot `drone` is no longer imported, because no dataset of it is listed: `sudo zpool import -N drone` first.
 - [ ] Record all of it here before asking for task 5.
 
 ## Task 5: `drone` goes
 
 **Needs the owner's go. Cannot be undone.**
+
+Garage's daily snapshots from before the move go with it: they were not sent, and `tank/garage/*` has only those made since. The request for the go says so, with the date of the oldest one on `tank`.
 
 - [ ] Task 4 is ticked, and `zfs list -r drone` shows nothing but the two datasets that were moved.
 - [ ] Each disk's by-id name resolves to an Intel SSD of 745 GiB that `zpool status -P drone` lists, and to nothing else. Four names, four devices.

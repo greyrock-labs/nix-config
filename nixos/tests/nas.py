@@ -45,18 +45,18 @@ with subtest("unlocker"):
 
 with subtest("pools as TrueNAS makes them"):
     nas.succeed("zgenhostid -f 4baf7f2e || true")
-    for pool, disk in (("tank", "vdb"), ("drone", "vdc")):
-        nas.succeed(f"zpool create -f -o altroot=/mnt -O compression=lz4 -O mountpoint=/{pool} {pool} /dev/{disk}")
-    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create drone/garage; zfs create drone/garage/data; zfs create drone/garage/meta")
+    nas.succeed("zpool create -f -o altroot=/mnt -O compression=lz4 -O mountpoint=/tank tank /dev/vdb")
+    nas.succeed("zpool create -f -o altroot=/mnt -O mountpoint=/drone drone /dev/vdg")
+    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create tank/garage; zfs create tank/garage/data; zfs create tank/garage/meta")
     nas.succeed(
         "chown 2000:2000 /mnt/tank/media; chmod 2775 /mnt/tank/media; echo film >/mnt/tank/media/film; chown 2000:2000 /mnt/tank/media/film",
         f"mkdir -p {APPS}/openbao/data {APPS}/openbao/audit {APPS}/openbao/backup {APPS}/zot/data {APPS}/paperless",
         f"chmod 700 {APPS}/openbao/backup {APPS}/openbao/audit; chown 100:1000 {APPS}/openbao/data {APPS}/openbao/audit; chown 1000:1000 {APPS}/zot {APPS}/zot/data",
-        "chown 3006:3006 /mnt/drone/garage/meta /mnt/drone/garage/data; chmod 700 /mnt/drone/garage/meta /mnt/drone/garage/data",
+        "chown 3006:3006 /mnt/tank/garage/meta /mnt/tank/garage/data; chmod 700 /mnt/tank/garage/meta /mnt/tank/garage/data",
     )
 
 with subtest("RustFS's disks as the owner formats them"):
-    for n, disk in enumerate(("vdd", "vde", "vdf", "vdg")):
+    for n, disk in enumerate(("vdc", "vdd", "vde", "vdf")):
         nas.succeed(
             f"mkfs.xfs -q -L RUSTFS{n} /dev/{disk}",
             f"mkdir -p /mnt/rustfs/{n}; chmod 0000 /mnt/rustfs/{n}",
@@ -108,7 +108,7 @@ with subtest("what the install does by hand"):
     nas.succeed(
         f"cp /etc/ssl/certs/ca-certificates.crt /var/lib/openbao-seal/unseal-ca.crt; printf %s {seal} >/var/lib/openbao-seal/seal-token; chmod 400 /var/lib/openbao-seal/*",
         f"chown -R 2003:2003 {APPS}/openbao/data {APPS}/openbao/audit; chown -R 2002:2002 {APPS}/zot; chown 2001:2001 {APPS}/paperless",
-        "zfs get -Hpo name,property,value mountpoint -t filesystem | sed s,/mnt/,/, >/root/mountpoints",
+        "zfs get -Hpo name,property,value mountpoint -t filesystem -r tank | sed s,/mnt/,/, >/root/mountpoints",
         "zpool export tank; zpool export drone",
     )
     peer.succeed("systemctl stop openbao")
@@ -117,9 +117,11 @@ with subtest("what the install does by hand"):
 
 with subtest("datasets are mounted under /mnt, and only the listed ones"):
     nas.wait_for_unit("sshd.service")
-    for d in ("tank/media", "tank/apps", "drone/garage/data", "drone/garage/meta"):
+    for d in ("tank/media", "tank/apps", "tank/garage/data", "tank/garage/meta"):
         nas.wait_until_succeeds(f"findmnt -no SOURCE /mnt/{d} | grep -qx {d}")
-    nas.fail("test -e /tank -o -e /drone -o -e /mnt/tank/iso")
+    nas.fail("test -e /tank -o -e /mnt/tank/iso")
+    nas.fail("zpool list drone")
+    nas.succeed("zpool import | grep -q 'pool: drone'")
     nas.succeed("zfs get -Hpo name,property,value mountpoint -t filesystem | diff /root/mountpoints -")
 
 with subtest("OpenBao waits for the unlocker, then opens the old data"):
@@ -301,7 +303,7 @@ with check("audit rotation"):
 
 with check("snapshots and scrub metric"):
     nas.succeed("systemctl start sanoid")
-    for d in ("tank/media", "tank/apps", "drone/garage/data", "drone/garage/meta"):
+    for d in ("tank/media", "tank/apps", "tank/garage/data", "tank/garage/meta"):
         nas.wait_until_succeeds(f"zfs list -Ht snapshot -o name {d} | grep autosnap", timeout=60)
     nas.fail("zfs list -Ht snapshot -o name tank/iso | grep autosnap")
     nas.succeed("zpool scrub -w tank; systemctl start zfs-scrub-metric; curl -s http://10.1.20.12:9100/metrics | grep zfs_scrub_last_end_timestamp_seconds{zpool=\\\"tank\\\"}")
