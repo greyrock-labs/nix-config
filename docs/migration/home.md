@@ -139,7 +139,9 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 - `mise/config.toml`: adds `all_compile = false`, so mise installs precompiled tools (they run through `nix-ld`)
   instead of compiling them, which fails without a C compiler.
 - `fish/functions/bao-login.fish`: the template set `BAO_ADDR` for itself only (`set -lx`); the variable is now set for
-  every shell (`private.nix`), so the line is gone.
+  every shell (`private.nix`), so the line is gone. It also keeps the stored login when a lookup
+  confirms the `owner` policy and at least 5 minutes left, and opens the browser otherwise; `bao-login --force` always
+  logs in. The lifetime is the `owner-cli` role's `token_ttl` in home-ops (`scripts/openbao/nas-owner-login.sh`).
 - `fish/conf.d/memini.fish`: not ported; it was all comments and the service is no longer used.
 - `fish/fish_plugins` and fisher: replaced by nixpkgs plugins (`done`, `autopair`, `puffer`) and
   `programs.zoxide` (the zoxide.fish plugin wrapped `zoxide init`). `catppuccin/fish` only installed theme
