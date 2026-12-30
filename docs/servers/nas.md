@@ -188,7 +188,7 @@ how to operate it is in home-ops `docker/nas/README.md`, "Garage":
 - **Version:** the container's tag is never newer than `garage_2` in this flake's locked `nixpkgs-stable` (the servers' release), and Renovate does
   not raise it past that before the install, so that NixOS never starts an older Garage on newer data. The cap is
   home-ops `.renovate/apps/garage.json5`, raised by hand after `nixpkgs-stable` has the newer version.
-- **Datasets:** both on the SSD pool: metadata in `drone/garage/meta`, data in `drone/garage/data`, `recordsize` 16K and 1M,
+- **Datasets:** in `tank/garage/meta` and `tank/garage/data` until RustFS replaces Garage ([plan](nas-rustfs-plan.md), task 4). Before that both were on the SSD pool: metadata in `drone/garage/meta`, data in `drone/garage/data`, `recordsize` 16K and 1M,
   owned by `3006:3006` with mode `0700`. The data was on the hard drives, in `tank/garage/data`, until 2026-12-24, and moved because every
   write waits for the disk (`data_fsync`). That dataset, its parent `tank/garage` and the
   snapshots of the move were destroyed the same day (`zfs destroy`, each exit code 0).
@@ -431,7 +431,7 @@ nix build -L path:.#checks.x86_64-linux.nas
 
 | Date | Decision |
 |---|---|
-| 2026-12-24 | Snapshots (owner): `tank/media` 14 daily and 2 monthly; `tank/apps` 24 hourly, 30 daily and 3 monthly; Garage's data and metadata (`drone/garage/data`, `drone/garage/meta`) 7 daily |
+| 2026-12-24 | Snapshots (owner): `tank/media` 14 daily and 2 monthly; `tank/apps` 24 hourly, 30 daily and 3 monthly; Garage's data and metadata (`drone/garage/data`, `drone/garage/meta`; from task 4 of the [plan](nas-rustfs-plan.md) on `tank/garage/*`) 7 daily |
 | 2026-12-24 | `tank/iso` and `tank/homedirs` go (owner): not mounted by NixOS, destroyed at the install |
 | 2026-12-24 | `coolercontrol.greyrock.io` stays, behind Caddy like the other names |
 

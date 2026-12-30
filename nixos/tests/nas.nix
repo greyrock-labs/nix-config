@@ -162,7 +162,6 @@ pkgs.testers.runNixOSTest {
         diskSize = 8192;
         emptyDiskImages = [
           2048
-          2048
           # RustFS's
           1024
           1024

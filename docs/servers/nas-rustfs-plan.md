@@ -85,7 +85,8 @@ The test comes first. In `nas.py`, each a `check(...)`:
       `environment.systemPackages`. The module's tmpfiles rule is off. The unit has `Wants` and `After` on the mounts.
 - [x] Run it and see it pass (2026-12-30, `nix build -L .#checks.x86_64-linux.nas` with the patched package: every check passes, 213 s). Then `scripts/flake-check.sh` and `scripts/flake-lint.sh`.
       Both scripts' checks pass (`nix flake check --no-build`, and the check `lint`).
-- [ ] One pull request together with task 3's host change if that is ready, otherwise alone: with the trait off on the NAS, nothing changes there.
+- [x] One pull request together with task 3's host change if that is ready, otherwise alone: with the trait off on the NAS, nothing changes there.
+      2026-12-30: nix-config#35, both together, merged green.
 
 ## Task 3: Trial login
 
@@ -102,9 +103,12 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
       2026-12-30: version 1.
 - [x] Check that the policy `host-nas` names `pocket-id-rustfs` and that both paths have their keys.
       2026-12-30: both have their two keys. The agent may not read policies; `apply.py` compared the live one with the file.
-- [ ] nix-config pull request: `traits.rustfs = true` on the NAS, no disks, `kubernetes/dns/dnsendpoint.yaml` from `scripts/dns-records.sh`. Deployed: `https://rustfs.greyrock.io/` answers and `s3.greyrock.io` is still Garage.
-- [ ] Agent, from the workstation with the root key: the RustFS group `rustfs-admins` with `consoleAdmin`, and a user `trial`.
-- [ ] **Owner:** signs in at `https://rustfs.greyrock.io` through Pocket ID and creates a key for `trial`. The key works, also after `sudo systemctl restart rustfs`.
+- [x] nix-config pull request: `traits.rustfs = true` on the NAS, no disks, `kubernetes/dns/dnsendpoint.yaml` from `scripts/dns-records.sh`. Deployed: `https://rustfs.greyrock.io/` answers and `s3.greyrock.io` is still Garage.
+      2026-12-30: nix-config#35. `/rustfs/console/` and `/health/ready` answer 200, `s3.greyrock.io` answers as Garage.
+- [x] Agent, from the workstation with the root key: the RustFS group `rustfs-admins` with `consoleAdmin`, and a user `trial`.
+      2026-12-30: `rc admin group info` names `consoleAdmin`; `trial` may use only the bucket `trial`.
+- [x] **Owner:** signs in at `https://rustfs.greyrock.io` through Pocket ID and creates a key for `trial`. The key works, also after `sudo systemctl restart rustfs`.
+      2026-12-30: the key's parent is `trial`; a signed PUT and GET answer 200, and the GET again after the restart.
 - [ ] **If the login fails, stop.** Garage and `drone` are as they were; the owner decides.
 
 ## Task 4: Garage to `tank`
@@ -123,6 +127,7 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
   ```
 
 - [ ] Merge. Wait until comin on the NAS has built it and waits for its confirmation: the build reads niks3, which needs Garage.
+      The next block has to run within the hour. Otherwise comin deploys by itself, Garage starts on the first copy, and what was written since `@move1` is missing there.
 - [ ] Owner:
 
   ```fish
@@ -132,6 +137,7 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
   and sudo comin confirmation accept
   ```
 
+- Until task 5 nothing imports `drone` at boot any more, because no dataset of it is listed. To go back after a reboot: `sudo zpool import -N drone` first.
 - [ ] Verified: `findmnt` shows `tank/garage/*` and no `drone/*`; the counts equal the record; `restic check` on a desktop; a WAL upload (`pg_switch_wal()`, then `ContinuousArchiving` true); a Nextcloud file opens.
 - [ ] Record all of it here before asking for task 5.
 
