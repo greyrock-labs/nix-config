@@ -235,8 +235,8 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
       2026-12-30: scheduled snapshots succeed. The Actual app's volume restored into a scratch volume, files identical.
 - [x] Nextcloud: an upload, an old file. Silo: artwork at home and from outside; a write through the public name is refused.
       2026-12-30: three old files with the right size; a new 3 MB file read back identical. Silo's artwork 200 at home and through the external gateway, where a write and another bucket get 404.
-- [ ] niks3: a push from CI and a fetch by a host. Kritika: a review runs.
-      2026-12-30: a fetch from the cache verified, and Kritika finished a review ([home-ops #101](https://github.com/greyrock-labs/home-ops/pull/101)). Open: a push from CI.
+- [x] niks3: a push from CI and a fetch by a host. Kritika: a review runs.
+      2026-12-30: a fetch from the cache verified, and Kritika finished a review ([home-ops #101](https://github.com/greyrock-labs/home-ops/pull/101)). CI pushed the build of [#41](https://github.com/greyrock-labs/nix-config/pull/41) at 18:20; `nix store verify` on a host found content and signature of a pushed path right.
 - [x] Both desktops: `/etc/restic/home.env` with the new key, a first backup, `restic check`, one file restored and compared. `restic-andys-desktop` has only its bucket and key.
       2026-12-30: `todds-workstation` done (11.3 GiB, `restic check --read-data-subset=2%` without errors, one restored file identical). `todds-desktop` done too (217.9 GiB of files, same check without errors, two restored files identical).
 - [ ] Time one restic prune, one kopiur maintenance and one WAL retention (bulk deletes, `rustfs/rustfs` issue 10775).
@@ -256,7 +256,7 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
 - [ ] nix-config: `garage.nix`, `garage-ui.nix`, `pkgs/garage-ui`, `garage_2` in `nixos/home/packages.nix`, `tank/garage`, rclone in `rustfs.nix`, the Renovate and docs entries. `git grep -i garage` finds only history that says so.
 - [ ] home-ops: the OIDC client, PushSecret, `nixos_hosts.yaml` entry and every mention in the docs. `garage-iotawatt` and Home Assistant's garage stay: they are a room.
 - [ ] Owner: `sudo zfs destroy -r tank/garage`. With it go all of Garage's keys.
-- [ ] `migration-rustfs` removed on RustFS. Soft-deleted: `kv/hosts/nas/garage`, `garage-ui-admin-token`, `garage-s3-garage-ui`, `garage-s3-migration-rustfs`, `rustfs-s3-migration`, `kv/cluster/garage-s3-*`,
+- [ ] First, before the merge: `migration-rustfs` removed on RustFS, its key refused. Soft-deleted: `kv/hosts/nas/garage`, `garage-ui-admin-token`, `garage-s3-garage-ui`, `garage-s3-migration-rustfs`, `rustfs-s3-migration`, `kv/cluster/garage-s3-*`,
       `kv/workstation/garage-s3-*`; `kv/cluster-push/pocket-id-garage-ui` goes with its PushSecret or by the owner. Everything that read them is healthy.
 - [ ] `groups/garage-admins.yaml` in `pocket-id-provision`, on the owner's go.
 - [ ] What stays true moves from the design and this plan to `docs/servers/nas.md` and home-ops `docs/nas/README.md`; the open-plan mentions in `AGENTS.md` and `docs/README.md` go.

@@ -46,7 +46,7 @@ with subtest("unlocker"):
 with subtest("pools as TrueNAS makes them"):
     nas.succeed("zgenhostid -f 4baf7f2e || true")
     nas.succeed("zpool create -f -o altroot=/mnt -O compression=lz4 -O mountpoint=/tank tank /dev/vdb")
-    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso")
+    nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create tank/garage; zfs create tank/garage/data")
     nas.succeed(
         "chown 2000:2000 /mnt/tank/media; chmod 2775 /mnt/tank/media; echo film >/mnt/tank/media/film; chown 2000:2000 /mnt/tank/media/film",
         f"mkdir -p {APPS}/openbao/data {APPS}/openbao/audit {APPS}/openbao/backup {APPS}/zot/data {APPS}/paperless",
@@ -113,7 +113,7 @@ with subtest("datasets are mounted under /mnt, and only the listed ones"):
     nas.wait_for_unit("sshd.service")
     for d in ("tank/media", "tank/apps"):
         nas.wait_until_succeeds(f"findmnt -no SOURCE /mnt/{d} | grep -qx {d}")
-    nas.fail("test -e /tank -o -e /mnt/tank/iso")
+    nas.fail("test -e /tank -o -e /mnt/tank/iso -o -e /mnt/tank/garage")
     nas.succeed("zfs get -Hpo name,property,value mountpoint -t filesystem | diff /root/mountpoints -")
 
 with subtest("OpenBao waits for the unlocker, then opens the old data"):

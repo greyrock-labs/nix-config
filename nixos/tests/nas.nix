@@ -109,6 +109,7 @@ pkgs.testers.runNixOSTest {
       environment.etc."rustfs-trial.service".source = "${trialUnit}/rustfs.service";
       environment.systemPackages = [
         pkgs.openbao
+        pkgs.rclone
         rustfsSetup
       ];
 
