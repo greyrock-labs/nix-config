@@ -3,7 +3,7 @@ let
   addresses = import ../../addresses.nix;
 in
 {
-  # The NAS on the Servers VLAN (20): the ZFS pools tank and drone, NFS for the cluster, Garage (s3.greyrock.io), OpenBao
+  # The NAS on the Servers VLAN (20): the ZFS pool tank, NFS for the cluster, Garage (s3.greyrock.io), OpenBao
   # (bao.greyrock.io) and the container registry (registry.greyrock.io), which replaced TrueNAS and its Docker stacks
   # on 2026-12-24. docs/servers/nas.md has the reasons, the decisions and the install; home-ops docs/nas/README.md
   # how it is operated.
@@ -46,6 +46,14 @@ in
       "tank/garage/data".daily = 7;
       "tank/garage/meta".daily = 7;
     };
+
+    # Four Intel SSDs, formatted once by hand (docs/servers/nas-rustfs-plan.md, task 5).
+    rustfs.disks = [
+      "RUSTFS0"
+      "RUSTFS1"
+      "RUSTFS2"
+      "RUSTFS3"
+    ];
 
     nfs.exports = {
       "/mnt/tank/media" = {
@@ -108,7 +116,7 @@ in
       openbaoServer = true;
       garage = true;
       garageUi = true;
-      rustfs = true; # a trial on the system disk until it has its disks (docs/servers/nas-rustfs-plan.md)
+      rustfs = true;
       zot = true;
       coolercontrol = true;
       bmcFans = true;

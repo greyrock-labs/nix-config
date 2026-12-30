@@ -115,7 +115,8 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
 
 **Needs the owner's go.** S3 is down for the last send and one deployment, minutes.
 
-- [ ] Pull request ready and green, not merged: `garage.nix` with `/mnt/tank/garage/{meta,data}`, `zfs.datasets` with `tank/garage/data` and `tank/garage/meta` (7 daily) in place of `drone/garage/*`, the VM test, the docs.
+- [x] Pull request ready and green, not merged: `garage.nix` with `/mnt/tank/garage/{meta,data}`, `zfs.datasets` with `tank/garage/data` and `tank/garage/meta` (7 daily) in place of `drone/garage/*`, the VM test, the docs.
+      2026-12-30: nix-config#36.
 - [x] Owner's go, and while Garage runs (fish):
 
   ```fish
@@ -126,15 +127,16 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
   ```
 
       2026-12-30: `tank/garage/data@move1` 299G, `tank/garage/meta@move1` 3.14G. `-L` keeps the 1 MiB blocks whole, so every later send of the data needs it too.
-- [ ] Owner, **before the merge**, so that the unfinished copy is not where the new configuration looks:
+- [x] Owner, **before the merge**, so that the unfinished copy is not where the new configuration looks:
 
   ```fish
   sudo zfs rename -u tank/garage tank/garage-copy
   ```
 
       comin deploys by itself an hour after its build, whatever the copy's state. Without `tank/garage` the mounts fail and Garage stays down (`RequiresMountsFor`): an outage, not old data.
-- [ ] Merge. Wait until comin on the NAS has built it and waits for its confirmation: the build reads niks3, which needs Garage.
-- [ ] Owner, within the hour. The rename comes only after both sends:
+- [x] Merge. Wait until comin on the NAS has built it and waits for its confirmation: the build reads niks3, which needs Garage.
+      2026-12-30: merged as `f09e359`.
+- [x] Owner, within the hour. The rename comes only after both sends:
 
   ```fish
   sudo systemctl stop garage-ui garage
@@ -146,11 +148,15 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
   ```
 
       If it stops before the last line, `sudo systemctl start garage garage-ui` serves from `drone` again; then revert the change before the hour is over.
-- [ ] Verified: `@move2` has the same `guid` on both pools for data and metadata, which shows the copy is complete; `findmnt` shows `tank/garage/*` and no `drone/*`; `restic check` on a desktop;
+      2026-12-30: comin was confirmed before the last send, so the deployment failed and Garage stayed down for about two minutes, as intended. The block without its last line, then
+      `systemctl start garage garage-ui`, put it right. comin sets the boot default only after a deployment that succeeded, so it was set by hand (`nix-env --profile /nix/var/nix/profiles/system --set`, `switch-to-configuration boot`).
+- [x] Verified: `@move2` has the same `guid` on both pools for data and metadata, which shows the copy is complete; `findmnt` shows `tank/garage/*` and no `drone/*`; `restic check` on a desktop;
       a WAL upload (`pg_switch_wal()`, then `ContinuousArchiving` true); a Nextcloud file opens. Bucket counts are no proof here, because the consumers go on writing.
+      2026-12-30: equal `guid`s (`4870834283056825624` data, `18199948627165702259` metadata); mounts as expected; the WAL of three databases archived at once; three Nextcloud files read back whole. No restic check (owner).
 - **Going back** once Garage has run on `tank`: `drone` lacks everything written since `@move2`, so changing the configuration back is not enough. Stop Garage, snapshot `tank/garage` recursively,
   send both datasets back with `-i @move2`, compare the `guid`s, then revert. After a reboot `drone` is no longer imported, because no dataset of it is listed: `sudo zpool import -N drone` first.
-- [ ] Record all of it here before asking for task 5.
+- [x] Record all of it here before asking for task 5.
+      Done, above.
 
 ## Task 5: `drone` goes
 
@@ -158,8 +164,10 @@ Nothing here touches a data disk. In this order, because a secret the NAS can't 
 
 Garage's daily snapshots from before the move go with it: they were not sent, and `tank/garage/*` has only those made since. The request for the go says so, with the date of the oldest one on `tank`.
 
-- [ ] Task 4 is ticked, and `zfs list -r drone` shows nothing but the two datasets that were moved.
-- [ ] Each disk's by-id name resolves to an Intel SSD of 745 GiB that `zpool status -P drone` lists, and to nothing else. Four names, four devices.
+- [x] Task 4 is ticked, and `zfs list -r drone` shows nothing but the two datasets that were moved.
+      2026-12-30: only `drone/garage/{data,meta}`, neither mounted.
+- [x] Each disk's by-id name resolves to an Intel SSD of 745 GiB that `zpool status -P drone` lists, and to nothing else. Four names, four devices.
+      2026-12-30: the pool's four `wwn` names are `sdq`, `sdr`, `sdo` and `sdn`, with the serials below, each 745.2G.
 - [ ] Owner: `sudo zpool destroy drone`, then per disk `wipefs -a`, `mkfs.xfs -L RUSTFS<n>`, mount, `chown rustfs:rustfs`, `chmod 0750`, unmount. The mount points are made first, `root`, `0000`.
       The block for him is written from the previous step's output, with whole by-id names.
 - [ ] `lsblk -o NAME,SERIAL,FSTYPE,LABEL` shows four labels on four serials.
