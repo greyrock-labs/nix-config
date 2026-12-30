@@ -75,7 +75,7 @@ every machine.
    - One shell command captures the output of `key create`, parses it and sends the values to `bao kv put <path> -` as JSON on stdin.
      Nothing secret is printed, logged or passed as an argument, and the same goes for the restic password.
 
-4. Owner, or the agent for an approved task, on the machine: write the environment file. This works before or after the configuration is applied. A failed
+4. Owner, on the machine: write the environment file. This works before or after the configuration is applied. A failed
    OpenBao lookup leaves an existing file as it is; the `stat` should show `root 600` and a size above zero:
 
    ```fish
