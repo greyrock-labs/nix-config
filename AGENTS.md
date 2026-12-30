@@ -92,7 +92,10 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   - confirm: it is merged only once `gh api repos/greyrock-labs/nix-config/pulls/<n> --jq .merged` answers `true`.
 - One PR per goal; follow-ups the owner asks for go into it while it is open. Split only when one part has to be live first, or a risky
   change should be easy to undo. Finish, test and review the whole diff on a branch, docs included, before opening it: every push that
-  Kritika reviews counts against a limited plan. Amend your own unmerged branch and push it with `--force-with-lease`.
+  Kritika reviews counts against a limited plan. Testing here means the quick local checks and whatever CI does not cover. Never hold
+  a pull request back for a long build or test that CI has to run anyway, such as compiling a package: open it and let CI do that; an
+  extra review costs less than the wait.
+  Amend your own unmerged branch and push it with `--force-with-lease`.
 - A finding is real if leaving it would make behavior, security or a doc wrong. Check the whole diff for the same problem, fix all real
   ones in one push, and let the review run again before merging. A fix only in `docs/` follows the `docs/` rule below. Anything else is
   minor: include it if a push is happening anyway, otherwise ask the owner before merging whether to make it now or decline it; never
