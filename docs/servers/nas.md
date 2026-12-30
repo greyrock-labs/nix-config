@@ -60,7 +60,7 @@ import and sets none.
 | `tank/apps` | 152G | | stays: `paperless` (NFS export), `zot`, `openbao`, `coolercontrol`, `node-exporter`, each a directory |
 | `tank/s3/*` | 187G (destroyed 2026-12-23) | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | gone |
 | `drone/s3/*` | 73.5G (destroyed 2026-12-23) | the same as `tank/s3/*` | gone |
-| `drone/garage/meta`, `drone/garage/data` | created after the inventory | `recordsize` 16K and 1M | stays: Garage's metadata and data. The data was in `tank/garage/data` until 2026-12-24 ("Garage's setup") |
+| `drone/garage/meta`, `drone/garage/data` | created after the inventory | `recordsize` 16K and 1M | gone with the pool on 2026-12-30; both are in `tank/garage/*` until RustFS replaces Garage. The data was in `tank/garage/data` until 2026-12-24 ("Garage's setup") |
 | `tank/iso` | 2.18G | | one Fedora IoT image; destroyed on 2026-12-24 (owner) |
 | `tank/homedirs` | 393K | | one folder of shell dotfiles; destroyed on 2026-12-24 (owner) |
 | `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | Docker's data and TrueNAS's app catalogue; destroyed on 2026-12-24 (owner) |
@@ -408,7 +408,7 @@ NAS that day by one read-only script, run at the owner's word (`truenas_admin`, 
 | BGP | `bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
 | OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
 | Garage, garage-ui, zot | `garage.nix`, `garage-ui.nix`, `zot.nix` | as their sections above say |
-| RustFS (trait `rustfs`, on trial) | `rustfs.nix` | will replace Garage: [design](nas-rustfs.md), [plan](nas-rustfs-plan.md). Each consumer's policy comes from `scripts/rustfs-setup.sh` |
+| RustFS (trait `rustfs`) | `rustfs.nix` | on four XFS SSDs, once the pool `drone`; no consumer uses it yet. Will replace Garage: [design](nas-rustfs.md), [plan](nas-rustfs-plan.md). Each consumer's policy comes from `scripts/rustfs-setup.sh` |
 | Fans | `fans.nix`, `hosts/nas/coolercontrol/` | today's settings, on nixpkgs' CoolerControl, which is older than the container. The function type it no longer has is written as what both versions run it as (`Identity`) |
 
 Two things the tests showed:

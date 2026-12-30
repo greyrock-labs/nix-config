@@ -46,7 +46,6 @@ with subtest("unlocker"):
 with subtest("pools as TrueNAS makes them"):
     nas.succeed("zgenhostid -f 4baf7f2e || true")
     nas.succeed("zpool create -f -o altroot=/mnt -O compression=lz4 -O mountpoint=/tank tank /dev/vdb")
-    nas.succeed("zpool create -f -o altroot=/mnt -O mountpoint=/drone drone /dev/vdg")
     nas.succeed("zfs create tank/media; zfs create tank/apps; zfs create tank/iso; zfs create tank/garage; zfs create tank/garage/data; zfs create tank/garage/meta")
     nas.succeed(
         "chown 2000:2000 /mnt/tank/media; chmod 2775 /mnt/tank/media; echo film >/mnt/tank/media/film; chown 2000:2000 /mnt/tank/media/film",
@@ -108,8 +107,8 @@ with subtest("what the install does by hand"):
     nas.succeed(
         f"cp /etc/ssl/certs/ca-certificates.crt /var/lib/openbao-seal/unseal-ca.crt; printf %s {seal} >/var/lib/openbao-seal/seal-token; chmod 400 /var/lib/openbao-seal/*",
         f"chown -R 2003:2003 {APPS}/openbao/data {APPS}/openbao/audit; chown -R 2002:2002 {APPS}/zot; chown 2001:2001 {APPS}/paperless",
-        "zfs get -Hpo name,property,value mountpoint -t filesystem -r tank | sed s,/mnt/,/, >/root/mountpoints",
-        "zpool export tank; zpool export drone",
+        "zfs get -Hpo name,property,value mountpoint -t filesystem | sed s,/mnt/,/, >/root/mountpoints",
+        "zpool export tank",
     )
     peer.succeed("systemctl stop openbao")
     nas.shutdown()
@@ -120,8 +119,6 @@ with subtest("datasets are mounted under /mnt, and only the listed ones"):
     for d in ("tank/media", "tank/apps", "tank/garage/data", "tank/garage/meta"):
         nas.wait_until_succeeds(f"findmnt -no SOURCE /mnt/{d} | grep -qx {d}")
     nas.fail("test -e /tank -o -e /mnt/tank/iso")
-    nas.fail("zpool list drone")
-    nas.succeed("zpool import | grep -q 'pool: drone'")
     nas.succeed("zfs get -Hpo name,property,value mountpoint -t filesystem | diff /root/mountpoints -")
 
 with subtest("OpenBao waits for the unlocker, then opens the old data"):

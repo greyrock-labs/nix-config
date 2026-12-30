@@ -11,27 +11,14 @@
   specialArgs,
 }:
 let
-  # What the NAS does not have yet (docs/servers/nas-rustfs-plan.md): RustFS on its four disks, beside Garage, which still has
-  # the name s3. `s3-rustfs` is the site RustFS's S3 port gets under that name at the switch.
-  rustfs = {
-    mySystem = {
-      traits.rustfs = true;
-      rustfs.disks = [
-        "RUSTFS0"
-        "RUSTFS1"
-        "RUSTFS2"
-        "RUSTFS3"
-      ];
-      internalCaddy.sites.s3-rustfs.upstream = "127.0.0.1:9000";
-    };
-  };
+  # What the NAS does not have yet (docs/servers/nas-rustfs-plan.md): a name for RustFS's S3 port. Garage still has `s3`.
+  rustfs.mySystem.internalCaddy.sites.s3-rustfs.upstream = "127.0.0.1:9000";
   host = (nas.extendModules { modules = [ rustfs ]; }).config;
   # RustFS's unit without disks, for the trial.
   trialUnit =
     (nas.extendModules {
       modules = [
         {
-          mySystem.traits.rustfs = true;
           mySystem.rustfs.disks = lib.mkForce [ ];
         }
       ];
@@ -166,8 +153,6 @@ pkgs.testers.runNixOSTest {
           1024
           1024
           1024
-          1024
-          # drone, which nothing uses any more
           1024
         ];
         # The VM replaces every filesystem; these are the host's own mounts of its data disks.
