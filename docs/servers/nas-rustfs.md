@@ -201,7 +201,7 @@ Each step ends in a state that can stay. The owner runs every disk step and give
 
 ### Going back
 
-- Before step 5: Garage can return to `drone`.
+- Before step 5: Garage can return to `drone`, after what it wrote on `tank` is sent back ([plan](nas-rustfs-plan.md), task 4).
 - Up to step 8.6: give the keys their access to Garage back and start the consumers; Garage has everything.
 - After it: stop the consumers, `rclone copy` what they wrote from RustFS to Garage, check it, revert both changes and give the old keys their access back. Garage's keys are kept until step 11.
 - After step 11 there is no way back.

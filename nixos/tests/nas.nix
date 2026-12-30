@@ -167,6 +167,8 @@ pkgs.testers.runNixOSTest {
           1024
           1024
           1024
+          # drone, which nothing uses any more
+          1024
         ];
         # The VM replaces every filesystem; these are the host's own mounts of its data disks.
         fileSystems = lib.mapAttrs (_: f: { inherit (f) device fsType options; }) (
