@@ -26,12 +26,14 @@ LIST
 # Deliberately absent: s3:DeleteObjectVersion, s3:PutBucketVersioning and (except for niks3) s3:PutLifecycleConfiguration. With
 # any of them a stolen key could destroy the old versions, which are the way back for 7 days. niks3's bucket has none.
 policy() {
-  local line access extra='[]'
-  line="$(consumers | grep "^$1 ")" || {
+  local name access buckets extra='[]'
+  while read -r name access _ buckets; do
+    [ "$name" != "$1" ] || break
+  done < <(consumers)
+  if [ "$name" != "$1" ]; then
     echo "unknown consumer: $1" >&2
     exit 1
-  }
-  read -r _ access _ buckets <<<"$line"
+  fi
   case "$1" in
     niks3) extra='["s3:GetLifecycleConfiguration", "s3:PutLifecycleConfiguration"]' ;;
     silo) extra='["s3:GetBucketCors", "s3:PutBucketCors"]' ;;

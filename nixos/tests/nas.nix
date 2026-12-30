@@ -26,6 +26,16 @@ let
     };
   };
   host = (nas.extendModules { modules = [ rustfs ]; }).config;
+  # RustFS's unit without disks, for the trial.
+  trialUnit =
+    (nas.extendModules {
+      modules = [
+        {
+          mySystem.traits.rustfs = true;
+          mySystem.rustfs.disks = lib.mkForce [ ];
+        }
+      ];
+    }).config.systemd.units."rustfs.service".unit;
 
   # The release of OpenBao that wrote the NAS's data (in Docker on TrueNAS).
   oldBao = pkgs.fetchzip {
@@ -105,6 +115,7 @@ pkgs.testers.runNixOSTest {
       networking.hostName = "nas";
       environment.etc."old-bao/bao".source = "${oldBao}/bao";
       environment.etc."old-bao/config.hcl".source = oldConfig;
+      environment.etc."rustfs-trial.service".source = "${trialUnit}/rustfs.service";
       environment.systemPackages = [
         pkgs.openbao
         rustfsSetup

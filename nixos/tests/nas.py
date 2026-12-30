@@ -208,22 +208,21 @@ def add_user(name, secret, policy):
 
 
 def oidc_login(groups):
-    # As a browser does it. Returns the temporary key the Console gets.
-    head = peer.succeed(f"{curl} -D - -o /dev/null https://rustfs.greyrock.io/rustfs/admin/v3/oidc/authorize/default")
+    # As a browser does it, cookies included. Returns the temporary key the Console gets, or RustFS's answer without one.
+    head = peer.succeed(f"rm -f /tmp/jar; {curl} -c /tmp/jar -D - -o /dev/null https://rustfs.greyrock.io/rustfs/admin/v3/oidc/authorize/default")
     fields = dict(line.split(": ", 1) for line in head.replace("\r", "").splitlines() if ": " in line)
     fields = {k.lower(): v for k, v in fields.items()}
     assert fields["location"].startswith("https://auth.greyrock.io/authorize?"), head
     assert fields["set-cookie"].startswith("rustfs_oidc_state="), head
-    cookie = fields["set-cookie"].split(";")[0]
     back = peer.succeed(
         f"curl -sk --resolve auth.greyrock.io:443:10.1.20.23 -o /dev/null -w '%{{redirect_url}}' '{fields['location']}&groups={groups}'"
     )
     assert back.startswith("https://rustfs.greyrock.io/rustfs/admin/v3/oidc/callback/default?"), back
-    answer = peer.succeed(f"{curl} -i -H 'Cookie: {cookie}' '{back}'")
+    answer = peer.succeed(f"{curl} -b /tmp/jar -i '{back}'")
     location = next((v for v in answer.replace("\r", "").splitlines() if v.lower().startswith("location: ")), None)
     if location is None:
-        return None
-    return dict(urllib.parse.parse_qsl(location.split("#", 1)[1]))
+        return None, answer
+    return dict(urllib.parse.parse_qsl(location.split("#", 1)[1])), answer
 
 
 with check("RustFS through Caddy"):
@@ -247,6 +246,11 @@ with check("RustFS policies and old versions"):
     add_user("kopiur", "kopiursecret", "kopiur")
     add_user("offsite-sync-cnpg", "offsitesecret", "offsite-sync-cnpg")
     nas.succeed(f"{RC} bucket version enable root/kopiur; {RC} bucket lifecycle rule add root/kopiur --noncurrent-expiry-days 7 --prefix ''")
+    assert root("", "kopiur/?lifecycle") == "200"
+    rules = nas.succeed("cat /tmp/body")
+    assert rules.count("<Rule>") == 1 and "<Status>Enabled</Status>" in rules and "<NoncurrentDays>7</NoncurrentDays>" in rules, rules
+    nas.succeed("rustfs-setup policy kopiur | grep -q kopiur")
+    nas.fail("rustfs-setup policy 'kop.*'")
     kopiur = ("kopiur", "kopiursecret")
     assert s3(*kopiur, "-T /etc/hosts", "kopiur/o") == "200"
     assert s3(*kopiur, "", "kopiur/?list-type=2") == "200"
@@ -322,8 +326,8 @@ with check("RustFS login through Pocket ID"):
     nas.succeed(
         f"{RC} admin group add root rustfs-admins; {RC} admin policy attach root consoleAdmin --group rustfs-admins",
     )
-    key = oidc_login("rustfs-admins,other")
-    assert key is not None and "sessionToken" in key, "no key after the login"
+    key, answer = oidc_login("rustfs-admins,other")
+    assert key is not None and "sessionToken" in key, answer
     host_url = "http://{}:{}@127.0.0.1:9000?session_token={}".format(
         *(urllib.parse.quote(key[k], safe="") for k in ("accessKey", "secretKey", "sessionToken"))
     )
@@ -333,8 +337,12 @@ with check("RustFS login through Pocket ID"):
     nas.succeed("systemctl restart rustfs")
     nas.wait_until_succeeds("curl -sf http://127.0.0.1:9000/health/ready", timeout=120)
     assert s3("trialkey000", "trialsecret00000", "", "kopiur/by-key") == "200"
-    other = oidc_login("other")
-    if other is not None:
+    # Right after the start RustFS may not know the provider yet: first the group's login again, then one without the group.
+    assert oidc_login("rustfs-admins")[0] is not None
+    other, answer = oidc_login("other")
+    if other is None:
+        assert "OIDC policy mapping did not resolve to current policies" in answer, answer
+    else:
         url = "http://{}:{}@127.0.0.1:9000?session_token={}".format(
             *(urllib.parse.quote(other[k], safe="") for k in ("accessKey", "secretKey", "sessionToken"))
         )
@@ -363,6 +371,20 @@ with check("RustFS with a disk missing"):
     assert root("", "first/running") == "200"
     nas.succeed("cmp /tmp/big /tmp/body")
     nas.succeed("systemctl stop rustfs; systemctl start mnt-rustfs-0.mount mnt-rustfs-1.mount; systemctl start rustfs")
+
+with check("RustFS without disks, the trial"):
+    nas.succeed(
+        "systemctl stop rustfs; cp /etc/rustfs-trial.service /run/systemd/system/; systemctl daemon-reload; systemctl start rustfs-trial",
+    )
+    nas.wait_until_succeeds("curl -sf http://127.0.0.1:9000/health/ready", timeout=120)
+    nas.succeed("stat -c '%U %a' /var/lib/rustfs-trial | grep -qx 'rustfs 700'")
+    nas.succeed(f"{RC} bucket create root/trial")
+    assert root("-T /etc/hosts", "trial/o") == "200"
+    assert root("", "kopiur/?list-type=2") == "404"
+    nas.succeed(f"{RC} admin group add root rustfs-admins; {RC} admin policy attach root consoleAdmin --group rustfs-admins")
+    key, answer = oidc_login("rustfs-admins")
+    assert key is not None and "sessionToken" in key, answer
+    nas.succeed("systemctl stop rustfs-trial; systemctl start rustfs")
 
 print(nas.succeed("systemctl --failed --no-pager || true"))
 assert not failures, "\n".join(failures)

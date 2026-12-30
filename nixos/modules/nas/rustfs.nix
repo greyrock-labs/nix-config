@@ -32,11 +32,18 @@ in
     description = ''
       The labels of RustFS's XFS filesystems, one whole disk each, mounted at /mnt/rustfs/0, /mnt/rustfs/1 and so on. The order
       and the number are part of RustFS's data: never change them on a filled set. Without any, RustFS keeps its data in
-      /var/lib/${trialDir} on the system disk, for a trial.
+      /var/lib/${trialDir} on the system disk, for a trial. So it is none or four different ones.
     '';
   };
 
   config = lib.mkIf config.mySystem.traits.rustfs {
+    assertions = [
+      {
+        assertion = trial || (lib.length cfg.disks == 4 && lib.allUnique cfg.disks);
+        message = "mySystem.rustfs.disks needs four different labels, or none for a trial.";
+      }
+    ];
+
     # nofail: without a disk the machine still boots, and RustFS serves from the others.
     fileSystems = lib.listToAttrs (
       lib.imap0 (

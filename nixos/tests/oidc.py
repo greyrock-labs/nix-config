@@ -12,6 +12,9 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 ISSUER = "https://auth.greyrock.io"
+# The client as nas.py stores it in OpenBao, with the callback that home-ops registers in Pocket ID.
+CLIENT = ("rustfs", "s")
+CALLBACK = "https://rustfs.greyrock.io/rustfs/admin/v3/oidc/callback/default"
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 CODES = {}
 
@@ -63,6 +66,9 @@ class Handler(BaseHTTPRequestHandler):
             self.answer({"keys": [{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": "1", "n": number(public.n), "e": number(public.e)}]})
         elif url.path == "/authorize":
             query = dict(urllib.parse.parse_qsl(url.query))
+            if query.get("client_id") != CLIENT[0] or query.get("redirect_uri") != CALLBACK:
+                self.answer({"error": "invalid_request"}, 400)
+                return
             code = str(len(CODES))
             CODES[code] = query
             back = urllib.parse.urlencode({"code": code, "state": query["state"]})
@@ -72,6 +78,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
+        client = (form.get("client_id"), form.get("client_secret"))
+        scheme, _, basic = self.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() == "basic":
+            client = tuple(urllib.parse.unquote_plus(v) for v in base64.b64decode(basic).decode().split(":", 1))
+        if client != CLIENT:
+            self.answer({"error": "invalid_client"}, 401)
+            return
         query = CODES.pop(form.get("code", ""), None)
         if query is None:
             self.answer({"error": "invalid_grant"}, 400)
