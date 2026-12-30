@@ -140,6 +140,8 @@
           coolercontrol-custom-device = server.callPackage ./pkgs/coolercontrol-custom-device/package.nix { };
           garage-ui = server.callPackage ./pkgs/garage-ui/package.nix { };
           netbootxyz-snponly = server.callPackage ./pkgs/netbootxyz-snponly/package.nix { };
+          # From the desktops' nixpkgs, although it is for the NAS: the servers' release has an older one.
+          rustfs = desktop.callPackage ./pkgs/rustfs/package.nix { };
           zot = server.callPackage ./pkgs/zot/package.nix { };
         };
 
