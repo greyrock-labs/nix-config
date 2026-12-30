@@ -77,7 +77,15 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   `tgit` is git as `greyrock-agent-smith`: commits are unsigned, and every `greyrock-labs` remote goes over HTTPS with the
   token, also when its URL is an ssh one. `tgh` is `gh` as the same account. The `tank` key only logs in to the hosts. The guard
   blocks plain `gh`, reads included, because it has the owner's login. Run `scripts/test-identity-guard.sh` after every change
-  to the guard.
+  to the guard or the wrappers.
+- `local/bin/claude-tank-setup` and `claude/ssh-identity-guard.sh`: fewer blocked calls since 2026-12-30. Of 108 commands the
+  guard had blocked in two weeks, most were plain `git fetch`, `ls-remote` or `clone`, or an ssh whose options were in a
+  variable. The setup now writes `gh-bin`, where `git` is `tgit`, to the session's `CLAUDE_ENV_FILE`, so plain `git` in a Claude
+  Code session is `tgit`; the guard lets those three reads through only when that is the session's last PATH line and `tgit` exists. Git writes must
+  still name `tgit`. `tssh` and `tscp` are ssh and scp with the tank key and without the owner's ssh config, and refuse options that would bring in another
+  identity, connection or jump host. The guard never rewrites a command: auto mode then discards its review of the call.
+  Verified in a throwaway session with the desktop app's own `claude`: `git` was the wrapper, a fetch ran, a push was
+  blocked; `tssh` and `tscp` reached dns-02.
 - `claude/ssh-identity-guard.sh`: one exception the dotfiles' copy lacked, the owner's decision (2026-12-21). An
   ssh, scp or sftp whose every target is network gear (the switches `*-c08zp`, `*-c08pf`, `*-crs309` and the router
   `office-gw`, with no jump host or proxy) may use the owner's login, because Claude has no key on them. Any other

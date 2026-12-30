@@ -2,8 +2,9 @@
 # ---------------------------------------------------------------------------------------------------------------------
 # Rebuild Claude Code's own identities on this machine, in $XDG_RUNTIME_DIR/bao-claude-code (tmpfs, so gone after every
 # reboot): the `tank` SSH key, which logs in to the hosts, the `greyrock-agent-smith` GitHub account's token, and the
-# wrappers `tgit` (git) and `tgh` (gh), both as greyrock-agent-smith. Idempotent; a Claude Code SessionStart hook runs
-# it. The identity hook (~/.claude/hooks/ssh-identity-guard.sh) blocks plain git, gh and ssh until this has run.
+# wrappers `tgit` (git) and `tgh` (gh), both as greyrock-agent-smith, and `tssh` and `tscp` with the tank key. Idempotent;
+# a Claude Code SessionStart hook runs it, and then it also puts gh-bin, where `git` is tgit, first on that session's PATH.
+# The identity hook (~/.claude/hooks/ssh-identity-guard.sh) blocks plain gh and ssh, and plain git that writes.
 #
 # Credentials: the AppRole role_id and secret_id of this machine are in the keyring (Secret Service, `secret-tool`,
 # service=openbao, account=claude-code-role-id / claude-code-secret-id), minted by the owner. The tank key
@@ -27,6 +28,12 @@ declare -r KV_PATH
 
 dir="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set (run this inside your login session)}/bao-claude-code"
 install -d -m 700 "${dir}"
+
+# The real programs, looked up without gh-bin: in a Claude Code session its `git` is tgit, which would then call itself.
+PATH=":${PATH}:"
+while [[ ${PATH} == *":${dir}/gh-bin:"* ]]; do PATH="${PATH/":${dir}/gh-bin:"/:}"; done
+PATH="${PATH#:}"
+PATH="${PATH%:}"
 
 for tool in bao secret-tool ssh-keygen; do
   command -v "${tool}" &>/dev/null || { echo "claude-tank-setup: ${tool} is not on PATH" >&2; exit 1; }
@@ -83,7 +90,58 @@ exec ${git_bin} -c user.name=${GITHUB_USER} -c user.email=${GITHUB_EMAIL} -c com
 EOF
 chmod 700 "${dir}/tgit" "${dir}/github-credential"
 
-# 5. tgh: gh as greyrock-agent-smith, with its own config directory (the owner's gh login is never read) and tgit as
+# 5. tssh and tscp: ssh and scp with tank's key only, and without the owner's ssh config. Options that would bring in another
+#    identity, connection or jump host are refused, and so is scp -R, where the first host logs in to the second itself. ssh also reads options after the host name, so the check goes on until the remote command starts.
+cat >"${dir}/tssh" <<'EOF'
+#!/bin/sh
+# ssh, and scp when called as tscp, for Claude Code only: tank's key, never the owner's connections, agent or keys
+D=$(cd "$(dirname "$0")" && pwd)
+case $(basename "$0") in
+  tscp) tool=scp refused='[iFJSIMR]' with_value='[cDlPX]' ;;
+  *) tool=ssh refused='[iFJSIM]' with_value='[bBcDEeLlmOPpQRWw]' ;;
+esac
+refuse() {
+  echo "t${tool}: $1 is not allowed: it could use another identity or connection" >&2
+  exit 1
+}
+check_option() {
+  case $(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d ' \t"') in
+    identit* | control* | proxy* | certificatefile* | pkcs11* | include*) refuse "-o $1" ;;
+  esac
+}
+next='' operands=0
+for arg in "$@"; do
+  case ${next} in
+    option) check_option "${arg}"; next=''; continue ;;
+    value) next=''; continue ;;
+  esac
+  case ${arg} in
+    -?*)
+      # One argument can hold several flags; a flag that takes a value ends it.
+      flags=${arg#-}
+      while [ -n "${flags}" ]; do
+        flag=$(printf '%.1s' "${flags}")
+        flags=${flags#?}
+        # shellcheck disable=SC2254 # refused and with_value are patterns on purpose
+        case ${flag} in
+          ${refused}) refuse "-${flag}" ;;
+          o) if [ -n "${flags}" ]; then check_option "${flags}"; else next=option; fi; break ;;
+          ${with_value}) [ -n "${flags}" ] || next=value; break ;;
+        esac
+      done
+      ;;
+    *)
+      operands=$((operands + 1))
+      if [ "${tool}" = ssh ] && [ "${operands}" -ge 2 ]; then break; fi
+      ;;
+  esac
+done
+exec "${tool}" -F /dev/null -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i "$D/tank_key" "$@"
+EOF
+chmod 700 "${dir}/tssh"
+ln -sfn tssh "${dir}/tscp"
+
+# 6. tgh: gh as greyrock-agent-smith, with its own config directory (the owner's gh login is never read) and tgit as
 #    the git it calls
 install -d -m 700 "${dir}/gh-config" "${dir}/gh-bin"
 ln -sfn "${dir}/tgit" "${dir}/gh-bin/git"
@@ -96,6 +154,13 @@ unset GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 GH_TOKEN=\$(cat "\$D/github_token") GH_CONFIG_DIR=\$D/gh-config GH_PROMPT_DISABLED=1 PATH=\$D/gh-bin:\$PATH exec gh "\$@"
 EOF
 chmod 700 "${dir}/tgh"
+
+# 7. In a Claude Code session, plain `git` is tgit. The identity hook looks for this line before it lets a plain fetch,
+#    ls-remote or clone through.
+if [[ -n ${CLAUDE_ENV_FILE:-} ]]; then
+  path_line="export PATH=\"${dir}/gh-bin:\$PATH\""
+  grep -qsxF "${path_line}" "${CLAUDE_ENV_FILE}" || echo "${path_line}" >>"${CLAUDE_ENV_FILE}"
+fi
 
 echo "claude-tank-setup: tank identity ready in ${dir}"
 if ((github_ready)); then

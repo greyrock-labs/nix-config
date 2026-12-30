@@ -3,7 +3,8 @@
 #  1. every ssh/scp/sftp (and rsync -e ssh) uses Claude's own key, tank_key, with Todd's multiplexed
 #     connections and 1Password agent bypassed;
 #  2. every git command that commits or talks to a remote runs through tgit
-#     (greyrock-agent-smith), never plain git;
+#     (greyrock-agent-smith), never plain git. Plain fetch, ls-remote and clone pass in a session whose PATH
+#     finds tgit as `git` (claude-tank-setup), because they then run as tgit anyway;
 #  3. every gh call runs through tgh (greyrock-agent-smith), never plain gh, which has the owner's login.
 in="$(cat)"
 cmd="$(printf '%s' "$in" | jq -r '.tool_input.command // empty')"
@@ -55,7 +56,7 @@ $(printf '%s' "$sk" | tr ';&|()`' '\n\n\n\n\n\n')
 EOS
   [ $found = 1 ]
 }
-pos='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?(ssh|scp|sftp)([[:space:]]|$)'
+pos='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env( -[^[:space:]]+)*) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?(ssh|scp|sftp)([[:space:]]|$)'
 if { printf '%s' "$sk" | grep -Eq "$pos" || printf '%s' "$sk" | grep -Eq 'rsync .* -e[ =]*ssh'; } && ! switch_only; then
   missing=""
   for need in 'ControlMaster=no' 'ControlPath=none' 'IdentityAgent=none' 'IdentitiesOnly=yes'; do
@@ -66,19 +67,30 @@ if { printf '%s' "$sk" | grep -Eq "$pos" || printf '%s' "$sk" | grep -Eq 'rsync 
   if printf '%s' "$cmd" | grep -Eq -- '(\.ssh/|1password|agent\.sock|id_(ed25519|rsa|ecdsa))'; then
     missing="$missing (nothing of Todd's: no ~/.ssh path, id_* key or 1Password agent)"
   fi
-  [ -n "$missing" ] && deny "ssh/scp/sftp must use my own key and bypass Todd's connections. Missing:$missing. Required on every call: -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i \$XDG_RUNTIME_DIR/bao-claude-code/tank_key. If I have no key of my own for the device, stop and tell Todd."
+  [ -n "$missing" ] && deny "ssh/scp/sftp must use my own key and bypass Todd's connections. Missing:$missing. Use the wrappers, which have all of it built in: \$XDG_RUNTIME_DIR/bao-claude-code/tssh <host> <command>, and tscp. If I have no key of my own for the device, stop and tell Todd."
 fi
 
 # ---- 2. git that commits or touches a remote must go through tgit ----
 stripped="$(printf '%s' "$sk" | sed -E 's#[^[:space:]"'"'"']*bao-claude-code/tgit#TGIT#g')"
 sub='(commit|commit-tree|merge|rebase|cherry-pick|revert|tag|am|push|pull|fetch|clone|ls-remote|submodule|remote[[:space:]]+update)'
-gitre='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*[[:space:]]+'"$sub"'([[:space:]]|$)'
+gitre='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env( -[^[:space:]]+)*) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*[[:space:]]+'"$sub"'([[:space:]]|$)'
+# Plain `git fetch`, `git ls-remote` and `git clone` are tgit in a session whose environment files set PATH last to gh-bin
+# first, while the tgit behind it exists (it is gone after a reboot until claude-tank-setup has run).
+# Only the bare name, at most after `timeout`: a path, sudo, env or a changed PATH could reach another git.
+session="$(printf '%s' "$in" | jq -r '.session_id // empty')"
+tgit="$XDG_RUNTIME_DIR/bao-claude-code/tgit"
+if printf '%s' "$session" | grep -Eq '^[A-Za-z0-9-]+$' \
+  && [ -n "$XDG_RUNTIME_DIR" ] && [ -x "$tgit" ] && [ "$(readlink -f "$XDG_RUNTIME_DIR/bao-claude-code/gh-bin/git")" = "$(readlink -f "$tgit")" ] \
+  && [ "$(cat "$HOME/.claude/session-env/$session"/*.sh 2>/dev/null | grep -E '(^|[^A-Za-z0-9_])PATH=' | tail -1)" = "export PATH=\"$XDG_RUNTIME_DIR/bao-claude-code/gh-bin:\$PATH\"" ] \
+  && ! printf '%s' "$sk" | grep -Eq '(^|[^A-Za-z0-9_])PATH='; then
+  stripped="$(printf '%s' "$stripped" | sed -E 's#(^|[;&|(`])([[:space:]]*(timeout [0-9]+[smh]?[[:space:]]+)?)git(([[:space:]]+-C[[:space:]]+[^[:space:];&|]+)*[[:space:]]+(fetch|ls-remote|clone)([[:space:]]|$))#\1\2TGIT\4#g')"
+fi
 if printf '%s' "$stripped" | grep -Eq "$gitre"; then
   deny "git commit/merge/rebase/tag/push/pull/fetch/clone must run as my own account through the wrapper: \$XDG_RUNTIME_DIR/bao-claude-code/tgit <args> (e.g. tgit commit -m ...). It uses greyrock-agent-smith's identity and token. Plain git would use Todd's identity, signing key, agent or repo config. If tgit is missing, run ~/.local/bin/claude-tank-setup; if that fails, stop and tell Todd."
 fi
 
 # ---- 3. gh must go through tgh ----
-ghre='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env|mise (x|exec)[^;&|]* --) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?gh([[:space:]]|$)'
+ghre='(^|[;&|(`]|\b(timeout [0-9]+|sudo|rtk|exec|command|xargs|time|nohup|env( -[^[:space:]]+)*|mise (x|exec)[^;&|]* --) )[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(/[^[:space:]]*/)?gh([[:space:]]|$)'
 if printf '%s' "$sk" | grep -Eq "$ghre"; then
   deny "gh must run as greyrock-agent-smith through the wrapper, for reads too: \$XDG_RUNTIME_DIR/bao-claude-code/tgh <args> (e.g. tgh api user). Plain gh would use Todd's GitHub login. If tgh is missing, run ~/.local/bin/claude-tank-setup; if that fails, stop and tell Todd."
 fi
