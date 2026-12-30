@@ -323,4 +323,5 @@ Files whose content is secret were compared by hash.
    open pull requests, the machine's current state. Fix this page if it is wrong.
 3. Take the first unticked item that is not blocked on the owner, do it in its own PR, and
    update this page and any other doc the change touches in the same PR.
-4. The owner runs everything that needs `sudo`, the NAS or a disk. Hand over exact commands.
+4. Who runs `sudo`, NAS and disk steps is in [AGENTS.md](../../AGENTS.md#operational-safety). Hand over exact commands for the
+   owner's.

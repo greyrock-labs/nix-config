@@ -1,8 +1,7 @@
 # Repository instructions
 
 Canonical, agent-independent policy; `CLAUDE.md` is a symlink to this file. It is loaded in every session: keep it short, put
-detail in `docs/`. Conditional guidance goes in `.agents/instructions/`, workflows in
-`.agents/skills/`. Personal preferences, credentials and permissions belong in user-level config.
+detail in `docs/`. Personal preferences, credentials and permissions belong in user-level config.
 
 A NixOS flake for three desktops (todds-desktop, todds-workstation, and andys-desktop, not installed yet; home-manager for each
 user) and eight servers (tailscale-exit-01, dns-01, dns-02, resolver-01, resolver-02, public-edge, fluxer, nas). comin on every
@@ -22,7 +21,8 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   [desktops](docs/migration/decisions.md)).
 - One credential, one consumer: a token, API key or other credential has exactly one app, host or purpose, unless the owner says
   otherwise for that case. The pull request that starts using one records its name at the issuer, the issuer, where it is stored and
-  what uses it; never the value, a hash or a prefix.
+  what uses it; never the value, a hash or a prefix. Accepted exception: every Gatus is one Pushover application, so they all read
+  its token from `kv/cluster/pushover-gatus`; never mint one per host.
 - No stale secrets: when a change leaves a secret without a reader, the same task revokes it where it was issued (Cloudflare
   tokens by the owner in the dashboard, Technitium tokens in its sessions), soft-deletes the OpenBao path (mandatory), checks that
   what used it stays healthy and records it. Never leave it as a leftover to mention. No hard delete: home-ops' CronJob
@@ -47,8 +47,9 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - Wipe a disk only after its backup (on a server, the state it carries over) is complete and its checksum verified on the
   destination, and that is recorded first: `docs/migration/README.md` (desktop), `docs/servers/README.md` (server) or
   `docs/servers/nas.md` (NAS).
-- The owner runs anything that needs `sudo`, the NAS or a disk. Give the exact commands in one fish code block, without
-  commentary around them.
+- For an approved task, the agent runs the `sudo` steps that touch no disk on todds-desktop and todds-workstation itself, and creates the
+  Garage buckets and keys the owner asked for on the NAS. The owner runs every disk step, every other step on the NAS and every other
+  `sudo` step, unless he asks the agent for that step. Give him the exact commands in one fish code block, without commentary around them.
 - Rendering and evaluation can resolve real credentials: keep the output out of logs, responses and commits. Never dump
   environment or config wholesale; query only needed fields.
 
@@ -82,13 +83,13 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - Never force-merge past a failing or pending check, even as admin: only the owner overrides, per PR.
 - `Build Success` and `Docs updated` are the required checks. Kritika reviews too, except changes to `docs/` alone, but is
   not required. Do not ask for a new review.
-- When the ruleset on `main` has the merge queue ([docs/ci.md](docs/ci.md#merge-queue)), `gh pr merge <n>` puts the pull request in the queue: it is
-  merged only once `gh pr view <n>` says so.
+- `main` has a merge queue ([docs/ci.md](docs/ci.md#merge-queue)): `gh pr merge <n>` puts the pull request in it, and it is merged only once
+  `gh pr view <n>` says so.
 - `gh pr` does not work in cloud sessions. Use the API there:
   - open: `gh api repos/greyrock-labs/nix-config/pulls -f title=... -f head=<branch> -f base=main -F body=@<file>`
-  - merge: `gh api -X PUT repos/greyrock-labs/nix-config/pulls/<n>/merge -f merge_method=squash`
-  - with the merge queue on (not verified yet): `gh api graphql -f query='mutation($id:ID!,$sha:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$sha}){clientMutationId}}' -f id=<node_id> -f sha=<head sha>`,
+  - merge, through the queue (not verified yet): `gh api graphql -f query='mutation($id:ID!,$sha:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$sha}){clientMutationId}}' -f id=<node_id> -f sha=<head sha>`,
     with both values from `gh api repos/greyrock-labs/nix-config/pulls/<n>`
+  - confirm: it is merged only once `gh api repos/greyrock-labs/nix-config/pulls/<n> --jq .merged` answers `true`.
 - One PR per goal; follow-ups the owner asks for go into it while it is open. Split only when one part has to be live first, or a risky
   change should be easy to undo. Finish, test and review the whole diff on a branch, docs included, before opening it: every push that
   Kritika reviews counts against a limited plan. Amend your own unmerged branch and push it with `--force-with-lease`.
@@ -101,8 +102,10 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - Answer findings in one ordinary comment that does not mention the bot, never in a thread: every reply there starts a model run. Then
   resolve only the threads that are fixed or do not apply; resolving one dismisses its finding.
 - Small `docs/` edits stay in the change's PR. Larger `docs/` work gets its own PR that changes only `docs/`, which Kritika skips. So do
-  `docs/` fixes found after the PR is open, unless it needs another push anyway. Docs that belong to a change go first, named in a
-  `Docs: none - <reason>` line in a commit message where the check needs it.
+  `docs/` fixes found after the PR is open, unless it needs another push anyway. Docs split off before the change's PR is
+  open get their PR first, named in a `Docs: none - <reason>` line in a commit message of the change where the check needs it.
+- Do branch work in a separate git worktree, or a clone when the scripts under Validation have to run
+  ([docs/ci.md](docs/ci.md)), and remove it after the merge. The owner and other sessions use the main checkout: leave it on `main`.
 - Before pushing, `git status` must be clean: evaluation reads the working tree, and a flake sees only files tracked by git, so
   `git add` new files before evaluating.
 - On a rename or replacement, fix every reference to the old name in the same change.

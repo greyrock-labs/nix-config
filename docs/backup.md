@@ -49,8 +49,7 @@ every machine.
 1. In this repository, turn the trait on in the host's `nixos/hosts/<host>/default.nix` (`mySystem.traits.homeBackup =
    true;`), add the machine to the table above, and merge it through a pull request. A host that needs more
    exclusions sets `mySystem.backup.home.extraExclude`.
-2. Owner, on the NAS: create the bucket and a key that can use only that bucket. `key create` prints the secret once, for the
-   prompts in step 3.
+2. Owner, on the NAS (or the agent, see below): create the bucket and a key that can use only that bucket. `key create` prints the secret once, for step 3.
 
    ```sh
    m=todds-workstation
@@ -60,8 +59,7 @@ every machine.
    ```
 
 3. Owner, with your OpenBao login: store the credentials. The key is typed at the prompts, so it stays out of the
-   shell history, and the restic password is generated. Record the key in the tables of
-   [nas](servers/nas.md#garages-setup) and home-ops `docs/nas/README.md`:
+   shell history, and the restic password is generated. Record the key in the tables of [nas](servers/nas.md#garages-setup) and home-ops `docs/nas/README.md`:
 
    ```fish
    set m todds-workstation; read -s -P 'S3 access key: ' ak; read -s -P 'S3 secret key: ' sk; bao kv put kv/workstation/garage-s3-restic-$m access_key_id=$ak secret_access_key=$sk; set -e ak sk
@@ -69,7 +67,15 @@ every machine.
    bao kv put kv/workstation/backup-$m repository=s3:https://s3.greyrock.io/restic-$m password=(head -c 32 /dev/urandom | od -An -tx1 | string join '' | string replace -a ' ' '')
    ```
 
-4. Owner, on the machine: write the environment file. This works before or after the configuration is applied. A failed
+   When the owner asked the agent for the credential, the agent does steps 2 and 3 itself, but not with these blocks, because
+   `key create` would print the secret into its transcript:
+
+   - It uses its own AppRole token as `BAO_TOKEN`, never `bao-login` or the owner's token, and first checks with `bao token capabilities`
+     that it may write both paths and their metadata. If not, both steps are the owner's.
+   - One shell command captures the output of `key create`, parses it and sends the values to `bao kv put <path> -` as JSON on stdin.
+     Nothing secret is printed, logged or passed as an argument, and the same goes for the restic password.
+
+4. Owner, or the agent for an approved task, on the machine: write the environment file. This works before or after the configuration is applied. A failed
    OpenBao lookup leaves an existing file as it is; the `stat` should show `root 600` and a size above zero:
 
    ```fish
