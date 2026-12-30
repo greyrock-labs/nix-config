@@ -7,10 +7,12 @@ the NetBox IP addresses tagged dhcp-reservation, whose comments carry
 whose user-context names that router DHCP server.
 
 It syncs at startup, every SYNC_INTERVAL seconds, and whenever NetBox's
-webhook arrives at POST /hook (signed with WEBHOOK_SECRET). A changed config is
-checked with Kea's config-test over its control socket (/run/kea; kea-sync
-runs as Kea's user) before it is written, then Kea reloads it. At
-startup, before Kea runs, the config is only written. GET /healthz answers 200
+webhook arrives at POST /hook (signed with WEBHOOK_SECRET). A changed config goes
+to Kea over its control socket (/run/kea; kea-sync runs as Kea's user) with
+config-test and config-set, and is written only once Kea has taken it, so a
+restarted Kea reads one that worked. When that fails, the next sync tries
+again. At startup, before Kea runs, the config is only written. NetBox unreachable, or an answer that is empty or not complete,
+changes nothing. GET /healthz answers 200
 once a config exists. One copy serves both dns hosts (nixos/modules/dns,
 from home-ops docker/dns-0x/05-kea).
 """
@@ -28,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE = os.environ.get("KEA_BASE", "/script/kea-base.json")
 OUT = os.environ.get("KEA_CONFIG", "/config/kea-dhcp4.conf")
+HASH = OUT + ".hash"
 KEA_SOCKET = os.environ.get("KEA_SOCKET", "/run/kea/kea4-ctrl-socket")
 KEA_INTERFACE = os.environ["KEA_INTERFACE"]
 KEA_SERVER_NAME = os.environ["KEA_SERVER_NAME"]
@@ -52,7 +55,10 @@ def netbox_reservations():
         headers={"Authorization": f"{auth} {NETBOX_TOKEN}", "Accept": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=30) as r:
-        rows = json.load(r)["results"]
+        page = json.load(r)
+    rows = page["results"]
+    if page["next"] or not rows:
+        raise ValueError(f"got {len(rows)} of {page['count']} reservations")
     out = {}
     for r in rows:
         mac = re.search(r"MAC ([0-9A-Fa-f:]{17})", r["comments"])
@@ -95,21 +101,39 @@ def kea(command, arguments=None):
         s.sendall(json.dumps(body).encode())
         data = b""
         while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                raise ConnectionError(f"Kea closed the connection before answering {command}")
+            data += chunk
             try:
-                data += s.recv(65536)
                 reply = json.loads(data)
                 break
-            except json.JSONDecodeError:
+            except ValueError:  # not all of it yet
                 continue
     return reply[0] if isinstance(reply, list) else reply
 
 
 def kea_running():
+    """False only when nothing listens; a Kea that does not answer is an error."""
     try:
         kea("version-get")
         return True
-    except OSError:
+    except (FileNotFoundError, ConnectionRefusedError):
         return False
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def write(path, text):
+    with open(path + ".tmp", "w") as f:
+        f.write(text)
+    os.replace(path + ".tmp", path)
 
 
 def sync(reason):
@@ -119,29 +143,48 @@ def sync(reason):
         except Exception as e:  # NetBox unreachable or a bad entry: keep the current config
             log(f"sync ({reason}): NetBox read failed, config unchanged: {e}")
             return False
-        text = json.dumps(cfg, indent=2) + "\n"
         try:
-            with open(OUT) as f:
-                if f.read() == text:
-                    return True
-        except FileNotFoundError:
-            pass
-        running = kea_running()
-        if running:
-            result = kea("config-test", cfg)
-            if result.get("result") != 0:
-                log(f"sync ({reason}): Kea rejected the new config, not applied: {result.get('text')}")
-                return False
-        tmp = OUT + ".tmp"
-        with open(tmp, "w") as f:
-            f.write(text)
-        os.replace(tmp, OUT)
-        if running:
-            result = kea("config-reload")
-            log(f"sync ({reason}): {count} reservations written; config-reload: {result.get('text')}")
-            return result.get("result") == 0
+            return apply(reason, cfg, count)
+        except Exception as e:  # must not end the periodic thread
+            log(f"sync ({reason}): not applied, the next sync tries again: {e!r}")
+            return False
+
+
+def apply(reason, cfg, count):
+    """Bring Kea and OUT to this config.
+
+    HASH holds Kea's own hash of OUT and exists only while Kea is known to have
+    taken it. A sync is done only when OUT is this config and Kea still reports that
+    hash, so the next one puts right a change that failed or a Kea that started with
+    an older file. While Kea is stopped OUT is always written: it may be the
+    correction that lets Kea start.
+    """
+    text = json.dumps(cfg, indent=2) + "\n"
+    current, confirmed = read(OUT), read(HASH)
+    if not kea_running():
+        if current == text:
+            return True
+        if confirmed:
+            os.remove(HASH)
+        write(OUT, text)
         log(f"sync ({reason}): {count} reservations written (Kea not running yet)")
         return True
+    if current == text and confirmed and kea("config-hash-get")["arguments"]["hash"] == confirmed:
+        return True
+    result = kea("config-test", cfg)
+    if result.get("result") != 0:
+        log(f"sync ({reason}): Kea rejected the new config, not applied: {result.get('text')}")
+        return False
+    if confirmed:
+        os.remove(HASH)
+    result = kea("config-set", cfg)
+    if result.get("result") != 0:
+        log(f"sync ({reason}): config-set failed, the next sync tries again: {result.get('text')}")
+        return False
+    write(OUT, text)
+    write(HASH, result["arguments"]["hash"])
+    log(f"sync ({reason}): {count} reservations written; config-set: {result.get('text')}")
+    return True
 
 
 class Handler(BaseHTTPRequestHandler):

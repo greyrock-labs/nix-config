@@ -12,8 +12,8 @@ A name or address held by a hand-made record with different data is logged
 and left alone.
 
 Syncs at startup, every SYNC_INTERVAL seconds, and whenever NetBox's webhook
-arrives at POST /hook (signed with WEBHOOK_SECRET). NetBox unreachable or
-returning no names changes nothing; a run that would delete more than
+arrives at POST /hook (signed with WEBHOOK_SECRET). NetBox unreachable,
+returning no names or not all of them changes nothing; a run that would delete more than
 MAX_DELETES records skips its deletes. DRY_RUN=1 only logs the plan. Writes go
 to the cluster primary (this host's Technitium); the secondary follows by
 zone transfer.
@@ -63,7 +63,10 @@ def netbox_names():
         headers={"Authorization": f"{auth} {NETBOX_TOKEN}", "Accept": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=30) as r:
-        rows = json.load(r)["results"]
+        page = json.load(r)
+    rows = page["results"]
+    if page["next"]:
+        raise ValueError(f"got {len(rows)} of {page['count']} names")
     out = []
     for r in rows:
         name = r["dns_name"].strip(".").lower()

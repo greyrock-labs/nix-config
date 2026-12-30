@@ -110,10 +110,10 @@ in
       after = [ "kea-sync.service" ];
     };
 
-    # docker/dns-0x/05-kea/kea-sync.py, unchanged but its docstring: syncs at start, every 15 minutes, and on NetBox's
-    # signed webhook (https://<host>-kea-sync.greyrock.io/hook, through Caddy); tests a changed configuration with
-    # Kea's config-test, then reloads Kea. It runs as Kea's user so it can write the configuration and use the control
-    # socket; systemd shares the state and runtime directories between the two units.
+    # docker/dns-0x/05-kea/kea-sync.py: syncs at start, every 15 minutes, and on NetBox's signed webhook
+    # (https://<host>-kea-sync.greyrock.io/hook, through Caddy); sends a changed configuration to Kea (config-test,
+    # then config-set), writes it once Kea has taken it, and retries when that fails. It runs as Kea's user so it can write
+    # the configuration and use the control socket; systemd shares the state and runtime directories between the two units.
     systemd.services.kea-sync = {
       description = "Kea configuration from NetBox (kea-sync)";
       wantedBy = [ "multi-user.target" ];
