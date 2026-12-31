@@ -225,7 +225,7 @@ the PTR of its address without a look at the DHCID (`nc_remove.cc`, 3.2.1), also
 - A wanted name whose A record is not exactly the wanted one, or has a DHCID (Kea would delete it with the lease): delete A and DHCID, add A (TTL 300).
 - **The PTR is compared by itself**, also when the A record is right: if the address is in `10.1.0.0/16` or `10.255.255.0/24` and its PTR is not exactly the name, or has a DHCID, delete PTR and DHCID there and add
   the PTR. When a name has moved, the PTR at the address in `applied` goes, if it still points to this name; also when the new address has no reverse zone here.
-- A name in `applied` and not in `wanted`: delete the A and PTR it wrote, and only if they still hold the value it wrote.
+- A name in `applied` and not in `wanted`: delete the A and PTR it wrote, and only if they still hold the value it wrote and have no DHCID (then they are Kea's).
 - Nothing to do gives an empty plan and no serial change.
 - It sends them with `nsupdate -k /run/named/session.key` to `127.0.0.1` port 5301, **one update per zone**, since a DNS update has exactly one zone. Before it sends, it adds the wanted addresses to `applied.json`, and only
   after `NOERROR` from every zone it drops the old ones, so nothing is forgotten that half a run wrote. After a part has failed, the unit fails and tries again; the next run compares with the live records, so what already went through is no
@@ -277,7 +277,8 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 | `reinstall` | `dhcp1`'s zone files deleted: it comes back with the same serial, names and DHCIDs. With `dhcp2` off, BIND does not start; when `dhcp2` returns, **BIND** starts within a minute without a command |
 
 - [x] All subtests pass. Not each was seen to fail first: `conflict`, `failover`, `kea-lost-update` and the exporters' were, and each showed a mistake; the others were written with the code.
-- [x] The lint, the evaluation of every host and both VM tests pass; CI runs `scripts/flake-lint.sh`, `scripts/flake-check.sh` and `scripts/flake-vm-tests.sh`. One test alone:
+- [x] The lint, the evaluation of every host and both VM tests pass; CI runs `scripts/flake-lint.sh`, `scripts/flake-check.sh` and `scripts/flake-vm-tests.sh`, which leaves out `dhcp-move`
+  since the owner does not want its quarter of an hour in CI. One test alone:
   `NIX_KVM=1 scripts/nix-in-container.sh build -L --no-link .#checks.x86_64-linux.dhcp`.
 - [x] Every row of [Results](#results) that says "VM" is filled in.
 - [x] Docs: `docs/ci.md`, `AGENTS.md`, a section "DHCP nodes" in `docs/servers/README.md`.
@@ -361,7 +362,7 @@ and 7, without what dns-01 carried over, and fills in every value. For each:
 
 Nothing here changes anything live.
 
-- [ ] Subtests `move`, `move-back`, `release` and `conflict` are good.
+- [ ] The check `dhcp-move` passes on the `main` of that day. CI does not run it: `NIX_KVM=1 scripts/nix-in-container.sh build -L --no-link .#checks.x86_64-linux.dhcp-move`.
 - [ ] The new hosts' Kea configuration. On each pair (dns-02 with dhcp-02, dns-01 with dhcp-01) the two `/var/lib/kea/kea-dhcp4.conf` differ only in the interface's
   name. Compare them on the machines, printing only the paths that differ. `kea-dhcp4 -t` refuses a file whose address the interface does not have, so test a copy
   on tmpfs with the host's own address put in its place.
@@ -525,7 +526,7 @@ in `hot-standby`.
 
 When both moves are a week old, and before step 6. [Step 3](step-3-new-stack.md) does not wait for it: it starts after task 7. After it, going back to the old hosts means a revert and new secrets.
 
-- [ ] nix-config K: trait `kea` off on dns-01 and dns-02; `mySystem.kea` of both and `addresses.dns-0x.kea` go; `haSources` is the two DHCP
+- [ ] nix-config K: the check `dhcp-move` goes (`flake.nix`, `nixos/tests/dhcp-move.py`, `docs/ci.md`); trait `kea` off on dns-01 and dns-02; `mySystem.kea` of both and `addresses.dns-0x.kea` go; `haSources` is the two DHCP
   nodes' addresses; `dns-01-kea-sync` and `dns-02-kea-sync` leave the DNSEndpoint. Trait `dns` keeps its own reboot check, which asks the other Technitium.
   Technitium and the unlocker do not restart: read CI's diff. On dhcp-01 and dhcp-02 only the firewall changes.
 - [ ] Merge. DNS from both, `hot-standby` as before, no failed unit.

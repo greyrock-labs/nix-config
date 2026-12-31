@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Boot the VM tests (nixos/tests/limine.nix, nas.nix, knot.nix and dhcp.nix). It needs /dev/kvm. Nix runs a test again only when something in
 # it changed, so with nothing to test this takes seconds.
+# Not here: dhcp-move, a quarter of an hour of rehearsing a move that happens once (docs/ci.md).
 # NIX_BUILD_CORES and NIX_MAX_JOBS cap the parallelism as in scripts/flake-build.sh.
 set -euo pipefail
 
@@ -14,4 +15,4 @@ NIX_KVM=1 exec "$here/nix-in-container.sh" build -L --no-link \
   --option extra-substituters "${NIKS3_SERVER_URL:-$NIKS3_URL}" \
   --option extra-trusted-public-keys "$CACHE_PUBLIC_KEY" \
   .#checks.x86_64-linux.limine .#checks.x86_64-linux.limine-server .#checks.x86_64-linux.nas \
-  .#checks.x86_64-linux.knot .#checks.x86_64-linux.dhcp .#checks.x86_64-linux.dhcp-move
+  .#checks.x86_64-linux.knot .#checks.x86_64-linux.dhcp

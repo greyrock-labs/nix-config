@@ -61,6 +61,11 @@ class Plan(unittest.TestCase):
         live = {(f"a.{FWD}", "A"): {"10.1.10.9"}, (ptr("10.1.20.5"), "PTR"): {f"b.{FWD}"}}
         self.assertEqual(sr.plan({}, self.WAS, live), {})
 
+    def test_removed_name_that_kea_holds_stays(self):
+        """A takeover that was taken back before the zone accepted it: the records are Kea's still."""
+        kea = {(owner, "DHCID"): {"AAEB"} for owner in (f"a.{FWD}", ptr("10.1.20.5"))}
+        self.assertEqual(sr.plan({}, self.WAS, records(a="10.1.20.5") | kea), {})
+
     def test_right_a_and_missing_ptr(self):
         live = records(a="10.1.20.5")
         del live[ptr("10.1.20.5"), "PTR"]

@@ -38,12 +38,16 @@ def plan(wanted, applied, live):
     def add(zone, *new):
         lines.setdefault(zone, []).extend(new)
 
+    # With a DHCID a record is Kea's, not ours: our own have none.
+    def ours(name, kind, value):
+        return value in live.get((name, kind), ()) and not live.get((name, "DHCID"))
+
     # First what goes, then what comes, so that a removal never hits a record written in the same update.
     for name, address in [(name, address) for name, addresses in applied.items() for address in addresses]:
         fqdn, zone = f"{name}.{ZONE}", reverse_zone(address)
-        if name not in wanted and address in live.get((fqdn, "A"), ()):
+        if name not in wanted and ours(fqdn, "A", address):
             add(ZONE, f"update delete {fqdn}. A {address}")
-        if wanted.get(name) != address and zone and fqdn in live.get((reverse_name(address), "PTR"), ()):
+        if wanted.get(name) != address and zone and ours(reverse_name(address), "PTR", fqdn):
             add(zone, f"update delete {reverse_name(address)}. PTR {fqdn}.")
 
     def replace(zone, name, kind, value):
