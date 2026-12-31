@@ -1,5 +1,6 @@
 # What both parts of the test use; dhcp-names.py or dhcp-move.py follows (dhcp.nix).
 import json
+import re
 import time
 
 INTERNAL, REVERSE = "internal.greyrock.io", "1.10.in-addr.arpa"
@@ -102,12 +103,13 @@ class Device:
         wait_for(f"a lease for {self.name}", self.count, 60)
         return self.last()
 
-    def renew(self, timeout=20):
-        """At once, as at T1: by unicast to the server that gave the lease; after that fails, by broadcast."""
+    def renew(self, timeout=20, moves=False):
+        """At once, as at T1: by unicast to the server that gave the lease; after that fails, by broadcast. `moves`: its
+        address is no longer to be had, so it gets another one."""
         before, address = self.count(), self.last()[1]
         client.succeed(f"kill -USR1 $(cat /run/{self.name}.pid)")
         wait_for(f"{self.name} renews", lambda: self.count() > before, timeout)
-        assert self.last()[1] == address, self.last()
+        assert (self.last()[1] != address) == moves, self.last()
         return self.last()
 
     def stop(self):
@@ -134,14 +136,27 @@ def serials(node):
     return [int(dig(node, zone, "SOA")[0].split()[2]) for zone in ZONES]
 
 
+def equal_serials(a, b):
+    """Also false while one of them has no answer yet."""
+    one, other = ([dig(node, zone, "SOA") for zone in ZONES] for node in (a, b))
+    return all(one) and all(other) and serials(a) == serials(b)
+
+
 def has_name(node, name, address):
     return dig(node, f"{name}.{INTERNAL}") == [address] and dig(node, ptr(address), "PTR") == [f"{name}.{INTERNAL}."]
 
 
 def no_name(node, name, address):
     """The name is gone, and its DHCID records with it."""
-    answers = [dig(node, n, kind) for n in (f"{name}.{INTERNAL}", ptr(address)) for kind in ("A", "PTR", "DHCID")]
-    return not any(answers)
+    for asked in (f"{name}.{INTERNAL}", ptr(address)):
+        for kind in ("A", "PTR", "DHCID"):
+            answer = "\n".join(dig(node, asked, kind, "+noall +comments +answer"))
+            # An error is no proof.
+            assert "status: NOERROR" in answer or "status: NXDOMAIN" in answer, answer
+            assert re.search(r"flags:[^;]* aa[ ;]", answer), answer
+            if [line for line in answer.split("\n") if line and not line.startswith(";")]:
+                return False
+    return True
 
 
 def wait_name(name, address, nodes=None):

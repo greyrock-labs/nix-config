@@ -6,6 +6,7 @@
 }:
 let
   addresses = import ../../addresses.nix;
+  zones = import ../bind/internal-zones.nix;
   cfg = config.mySystem.dhcpNode;
   inherit (config.mySystem) kea;
   keaSocket = "/run/kea/kea4-ctrl-socket";
@@ -38,16 +39,18 @@ in
       ]
       ++ lib.optional kea.active config.services.prometheus.exporters.kea.port;
 
-      # The check of the DHCP pair is in ../kea. This one: the other node still answers for the internal names.
+      # The check of the DHCP pair is in ../kea. This one: the other node still answers for every internal zone.
       autoReboot.checks.bind-peer = lib.getExe (
         pkgs.writeShellApplication {
           name = "reboot-check-bind-peer";
           runtimeInputs = [ pkgs.dig ];
           text = ''
-            answer=$(dig +short +norecurse +time=3 +tries=2 -p 5301 @${
-              addresses.${cfg.partner}.address
-            } internal.greyrock.io SOA)
-            [[ "$answer" == dhcp-01.* ]] || { echo "BIND on ${cfg.partner} does not answer"; exit 1; }
+            for zone in ${toString ([ zones.internal ] ++ zones.reverse)}; do
+              answer=$(dig +short +norecurse +time=3 +tries=2 -p 5301 @${
+                addresses.${cfg.partner}.address
+              } "$zone" SOA)
+              [[ "$answer" == dhcp-01.* ]] || { echo "BIND on ${cfg.partner} does not answer for $zone"; exit 1; }
+            done
           '';
         }
       );

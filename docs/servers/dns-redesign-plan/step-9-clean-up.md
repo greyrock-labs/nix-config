@@ -15,7 +15,7 @@ One pull request, after the go for task 4 and before it.
   the backup. Nothing is left of `nixos/modules/dns/` and `mySystem.dns`: both go.
 - [ ] `git grep -n -i technitium` finds: history in `docs/servers/README.md`, the design, this plan. Comments that explain today's code by Technitium are rewritten.
 - [ ] `docs/servers/README.md` gets what stays true from the design and this plan: the nodes, the zones and who writes them, the start after a power cut, reinstalling a DNS node (from
-  nothing), a DHCP node (dhcp-01 takes the zones from a secondary, and its leases from dhcp-02; never set `firstInstall` for a reinstall while another copy lives) and
+  nothing), a DHCP node (dhcp-01 takes the zones from a secondary, and its leases from dhcp-02; never set `newZones` for a reinstall while another copy lives) and
   util-01, and adding a static name.
 - [ ] `docs/README.md` and `AGENTS.md`: twelve servers, no open plan for DNS. The design and the plan stay as the record, with their status changed.
 - [ ] `scripts/flake-diff.sh`: no host changes by more than comments and the textfile flag.

@@ -16,7 +16,7 @@ with subtest("first-boot-waits: nothing starts without its keys, and all of it s
 
 with subtest("static: every name of the list, on both, with its PTR"):
     assert len(STATIC) == 28
-    wait_for("dhcp2 has the zones", lambda: serials(dhcp1) == serials(dhcp2), 30)
+    wait_for("dhcp2 has the zones", lambda: equal_serials(dhcp1, dhcp2), 30)
     for node in (dhcp1, dhcp2):
         for name, address in STATIC.items():
             assert dig(node, f"{name}.{INTERNAL}") == [address], name
@@ -83,6 +83,7 @@ with subtest("kea-add, kea-renew: an unreserved device registers the name it sen
     assert (seconds, int(t1, 16)) == ("28800", 14400), phone.last()
     wait_name("phone", phone_address)
     dhcid = dig(dhcp1, f"phone.{INTERNAL}", "DHCID")
+    assert dhcid
     phone.renew()
     time.sleep(3)
     assert has_name(dhcp1, "phone", phone_address) and dig(dhcp1, f"phone.{INTERNAL}", "DHCID") == dhcid
@@ -141,7 +142,7 @@ with subtest("reinstall: dhcp-01 takes its zones back, and does not start withou
     # The one setting of the first install is off by then.
     dhcp1.succeed("/run/current-system/specialisation/installed/bin/switch-to-configuration test")
     dhcp1.wait_for_unit("bind")
-    wait_for("equal serials", lambda: serials(dhcp1) == serials(dhcp2), 30)
+    wait_for("equal serials", lambda: equal_serials(dhcp1, dhcp2), 30)
     wait_pair(dhcp1, dhcp2)
     before = serials(dhcp1), [dig(dhcp1, f"{n}.{INTERNAL}", k) for n in ("phone", "late", "desktop-a") for k in ("A", "DHCID")]
     dhcp1.succeed("systemctl stop bind; rm -r /var/lib/named/*")
@@ -159,6 +160,17 @@ with subtest("reinstall: dhcp-01 takes its zones back, and does not start withou
     # A damaged file counts as lost.
     dhcp1.succeed(f"systemctl stop bind; truncate -s 60 /var/lib/named/{INTERNAL}.zone; systemctl start bind")
     assert serials(dhcp1) == before[0]
+    # So does a damaged journal.
+    dhcp1.succeed(f"systemctl stop bind; head -c 4096 /dev/urandom >/var/lib/named/{INTERNAL}.zone.jnl; systemctl start bind")
+    assert serials(dhcp1) == before[0]
+    # dhcp-01 does not reboot itself while its partner lacks one of the zones.
+    dhcp1.succeed("/etc/reboot-check-bind-peer")
+    dhcp1.succeed("systemctl stop bind")
+    dhcp2.succeed(f"systemctl stop bind; rm /var/lib/named/{REVERSE}.zone*; systemctl start bind")
+    assert f"for {REVERSE}" in dhcp1.fail("/etc/reboot-check-bind-peer")
+    dhcp1.succeed("systemctl start bind")
+    dhcp2.succeed("systemctl restart bind")
+    wait_for("equal serials", lambda: equal_serials(dhcp1, dhcp2), 90)
     # A write still reaches the copy: the serials go on from where they were.
     dhcp1.succeed(
         f"printf 'server 127.0.0.1 5301\\nzone {INTERNAL}\\nupdate delete probe.{INTERNAL}\\nsend\\n' | runuser -u named -- nsupdate -k /run/named/session.key"

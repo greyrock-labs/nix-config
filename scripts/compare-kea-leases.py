@@ -21,9 +21,13 @@ def leases(file):
     if answer.get("result") not in (0, 3):
         print(f"{file} is an error, not a list of leases: {answer.get('text')}", file=sys.stderr)
         sys.exit(2)
+    found = answer.get("arguments", {}).get("leases", [] if answer["result"] == 3 else None)
+    if not isinstance(found, list):
+        print(f"{file} is no answer to lease4-get-all: it has no leases", file=sys.stderr)
+        sys.exit(2)
     return {
         lease["ip-address"]: [lease.get(field) or "" for field in FIELDS] + [lease["cltt"] + lease["valid-lft"]]
-        for lease in answer.get("arguments", {}).get("leases", [])
+        for lease in found
     }
 
 

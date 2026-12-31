@@ -150,7 +150,7 @@ mySystem.bind = {
   recursion               # bool, default false; the DNS nodes set it in step 3
   internal = {
     role                  # "primary" or "secondary"
-    firstInstall          # bool, default false: may start with empty zones; primary only
+    newZones              # list of zones that may start empty when their file is missing, default [ ]; primary only
     primaries             # list of host names it copies the zones from, default [ "dhcp-01" ]; secondary only
     updaters              # list of host names whose Kea may update, default [ ]; primary only
     secondaries           # list of host names that transfer the internal zones from here, default [ ]
@@ -201,8 +201,8 @@ options:  recursion no; allow-query { any; }; dnssec-validation no; allow-transf
   refuses a zone whose NS has no address.
 - `bind-zones.sh`, primary only, as the first part of `bind.service`'s own `preStart` (`lib.mkBefore`), as user `named`; `bind.service` gets `Restart = "on-failure"`,
   `RestartSec = 30` and `StartLimitIntervalSec = 0`. It is no unit of its own: when a required unit fails, systemd drops BIND's start and does not take it up again. For each internal zone:
-  1. The file is there and `named-checkzone` reads it: done. BIND itself would start with a damaged file and answer SERVFAIL.
-  2. `firstInstall`: write the seed file.
+  1. The file is there and `named-checkzone -j` reads it and its journal: done. BIND itself would start with a damaged one and answer SERVFAIL.
+  2. It is in `newZones`: write the seed file.
   3. Otherwise fetch it from each secondary: `dig @<secondary> -p 5301 <zone> AXFR +onesoa -k /var/lib/dns-keys/transfer-<secondary>.conf`, check it with
      `named-checkzone`, keep the one with the newer serial (RFC 1982: `(a - b) mod 2^32` between 1 and `2^31 - 1`), remove an old journal, and move it into place. The serial and the
      DHCID records stay as they were.
@@ -220,15 +220,15 @@ in it from the start with the addresses of task 1; nothing answers there yet.
 `static-records.py`, on the primary only, as `named`, at start, when the list changes and every 15 minutes, after `bind.service`. The timer is there because Kea, when a lease ends, deletes
 the PTR of its address without a look at the DHCID (`nc_remove.cc`, 3.2.1), also one that is now static:
 
-- `plan(wanted: dict[str, str], applied: dict[str, str], live: dict[tuple[str, str], set[str]]) -> dict[str, list[str]]` returns `nsupdate` lines **per zone** and is what the unit test
-  covers. `live` holds A, PTR and DHCID records, by name and type. `applied` is what this service wrote before (`/var/lib/dns-static/applied.json`).
+- `plan(wanted: dict[str, str], applied: dict[str, list[str]], live: dict[tuple[str, str], set[str]]) -> dict[str, list[str]]` returns `nsupdate` lines **per zone** and is what the unit test
+  covers. `live` holds A, PTR and DHCID records, by name and type. `applied` has, for each name, every address this service may have written before (`/var/lib/dns-static/applied.json`).
 - A wanted name whose A record is not exactly the wanted one, or has a DHCID (Kea would delete it with the lease): delete A and DHCID, add A (TTL 300).
 - **The PTR is compared by itself**, also when the A record is right: if the address is in `10.1.0.0/16` or `10.255.255.0/24` and its PTR is not exactly the name, or has a DHCID, delete PTR and DHCID there and add
   the PTR. When a name has moved, the PTR at the address in `applied` goes, if it still points to this name; also when the new address has no reverse zone here.
 - A name in `applied` and not in `wanted`: delete the A and PTR it wrote, and only if they still hold the value it wrote.
 - Nothing to do gives an empty plan and no serial change.
-- It sends them with `nsupdate -k /run/named/session.key` to `127.0.0.1` port 5301, **one update per zone**, since a DNS update has exactly one zone. It writes `applied.json` only
-  after `NOERROR` from every zone. After a part has failed, the unit fails and tries again; the next run compares with the live records, so what already went through is no
+- It sends them with `nsupdate -k /run/named/session.key` to `127.0.0.1` port 5301, **one update per zone**, since a DNS update has exactly one zone. Before it sends, it adds the wanted addresses to `applied.json`, and only
+  after `NOERROR` from every zone it drops the old ones, so nothing is forgotten that half a run wrote. After a part has failed, the unit fails and tries again; the next run compares with the live records, so what already went through is no
   longer in the plan. The session key's path is BIND's default; set `session-keyfile` if the module runs it elsewhere.
 
 Unit tests: `test_adds_a_and_ptr`, `test_nothing_to_do_is_empty`, `test_changed_address_replaces_both`, `test_removed_name_goes`, `test_removed_name_with_foreign_value_stays`,
@@ -240,7 +240,7 @@ Unit tests: `test_adds_a_and_ptr`, `test_nothing_to_do_is_empty`, `test_changed_
 - The Kea address on a DHCP node gets `DuplicateAddressDetection = "ipv4"`: systemd-networkd then probes before it uses the address, and gives it up on a conflict
   (systemd.network(5), RFC 5227). It is the second guard against two machines with one address; the first is the order of task 6.
   `network.static.probeExtraAddresses`, default false, so no other host's file changes.
-- Reboot checks: `kea-ha-check.py` comes with the Kea module, and `bind-peer` asks the partner's BIND for `internal.greyrock.io SOA` on port 5301.
+- Reboot checks: `kea-ha-check.py` comes with the Kea module, and `bind-peer` asks the partner's BIND for the SOA of each internal zone on port 5301.
 - `kea-dhcp-ddns` when `ddns` is on; its settings are in [task 7](#task-7-kea-writes-names). The Kea exporter (`services.prometheus.exporters.kea`, 9547) listens on the own address,
   through `mySystem.monitoring.ports`, while Kea is active. It reads `kea-dhcp4`'s socket only: version 0.7.1 exits when it is given the one of `kea-dhcp-ddns`.
 - **No Caddy**, no certificate and no console name. `syncListen` is the own address, and 8090 is open to the three cluster nodes only, since NetBox's requests leave from its
@@ -262,7 +262,7 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 | Subtest | Asserts |
 |---|---|
 | `move` | The whole of task 6, by switching each machine between two built configurations: after each part `client` keeps its address, both new servers have every lease, and `client` never waits longer than a retry. Every state named in task 6 is seen |
-| `move-back` | In the first move from every point in [the table of ways back](#the-way-back), in the second after the address was given up: the pair is `hot-standby` again with all leases. The one that stays crashes while alone: it comes back by itself. Not tested: the moves backwards after both |
+| `move-back` | In the first move from every point in [the table of ways back](#the-way-back), in the second after the address was given up and while the new server copies: the pair is `hot-standby` again with all leases. The one that stays crashes while alone: it comes back by itself. Not tested: the moves backwards after both |
 | `release` | After `active = false` and the switch, the address is gone from the interface and does not answer ARP |
 | `conflict` | `dhcp2` told to take an address `dns2` still has: it does not use it, Kea does not start, `dns2` is undisturbed. When `dns2` lets go, `dhcp2` takes it by itself |
 | `transfer` | A record added on `dhcp1` is on `dhcp2` within 5 s; a transfer without a key, or with one of Kea's, is refused |
@@ -319,7 +319,7 @@ nix-config C (both hosts), the installs, D (after them); home-ops B (targets, do
   |---|---|---|
   | `kea.serverName`, `keaAddress` | `dns-01`, `10.1.20.29` | `dns-02`, `10.1.20.30` |
   | `kea.active` | **false** | **false** |
-  | `bind.internal` | `primary`, `firstInstall = true`, `updaters = [ "dhcp-01" "dhcp-02" ]`, `secondaries = [ "dhcp-02" ]` | `secondary`, no `secondaries` before step 3 |
+  | `bind.internal` | `primary`, `newZones` = all three, `updaters = [ "dhcp-01" "dhcp-02" ]`, `secondaries = [ "dhcp-02" ]` | `secondary`, no `secondaries` before step 3 |
   | `comin.deployDelay` | 1800, as dns-01 | 0, as dns-02 |
   | `autoReboot.schedule` | `*-*-01/2 05:00:00` | `*-*-02/2 05:00:00` |
 
@@ -341,7 +341,7 @@ and 7, without what dns-01 carried over, and fills in every value. For each:
   [disk-encryption.md](../../migration/disk-encryption.md#what-it-gives).
 - [ ] nixos-anywhere for `.#<host>`. It wipes the disk named above: the agent states its model and serial again when asking.
 - [ ] First boot with the passphrase. The owner makes the Secure Boot keys ([secure-boot.md](../../migration/secure-boot.md#turning-it-on), step 1).
-- [ ] nix-config D, once both run: `boot.secureBoot.enable` on both, and `firstInstall` gone. Merge as soon as dhcp-02 has the zones. dhcp-01 restarts BIND with the zones it has.
+- [ ] nix-config D, once both run: `boot.secureBoot.enable` on both, and `newZones` gone. Merge as soon as dhcp-02 has the zones. dhcp-01 restarts BIND with the zones it has.
 - [ ] Then the rest of that document, one host after the other, and the TPM by [disk-encryption.md](../../migration/disk-encryption.md#4-first-boot-and-the-tpm), with
   `/dev/disk/by-partlabel/` as on dns-02.
 
@@ -404,7 +404,7 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
 - [ ] 1. `status-get` on both: `hot-standby`, in touch. Copy dns-02's leases to tmpfs.
 - [ ] 2. On **dns-01**: `ha-maintenance-start`. `status-get`: dns-01 `partner-in-maintenance`, dns-02 `in-maintenance`. A client renews.
 - [ ] 3. Merge E. dns-02 deploys at once: Kea stops, the address goes. **Wait until dns-01 is `partner-down`.** If the address is on a new server before that, both stay in
-  maintenance (seen in the VM test); `ha-maintenance-cancel` on dns-01 ends it, and both go to `hot-standby`. The same holds for each way back.
+  maintenance (seen in the VM test); `ha-maintenance-cancel` on dns-01 ends it, and both go to `hot-standby`. The same holds for [each way back](#the-way-back).
 - [ ] 4. **The address is gone:** `ip -4 a` on dns-02 does not have `10.1.20.30`, and from another host on VLAN 20 `arping -c 3 10.1.20.30` gets no answer. If
   dns-02 still has it, the owner removes it with `ip addr del`. Do not go on before.
 - [ ] 5. Merge F. dhcp-02 deploys at once: it probes and takes the address, and Kea starts as `dns-02`. If somebody still had the address, systemd-networkd goes on
@@ -458,8 +458,8 @@ At every point one server has all leases and serves. It is the one that must not
 | Where | Who serves | Back |
 |---|---|---|
 | After 2 | the one that stays | `ha-maintenance-cancel` on it; both return to `hot-standby` |
-| After 3 or 4 | the one that stays, alone | Revert E (or G). The old host takes the address again, copies the leases and both are `hot-standby` |
-| After 5, not `hot-standby` | the one that stays, alone or with a partner that copies | Revert F (or H) first, see that the address is **gone from the new host** by both checks, then revert E (or G). Never both reverts in one merge |
+| After 3 or 4 | the one that stays, alone | **Once it is `partner-down`**, revert E (or G). If both hang in maintenance: `ha-maintenance-cancel` on the one that stays. The old host takes the address again, copies the leases and both are `hot-standby` |
+| After 5, not `hot-standby` | the one that stays, alone or with a partner that copies | Revert F (or H) first, see that the address is **gone from the new host** by both checks and that the one that stays is `partner-down`, then revert E (or G). Never both reverts in one merge |
 | After 7 | both | Not needed. If the new host must go: from 2, in the other direction |
 | The one that stays fails while alone | nobody | Get it up first: it starts by itself and serves 60 seconds later. If it cannot, put the other on its feet, by the revert or by taking the address, whichever is nearer. It serves after 60 seconds. Leases are not recovered: they are all static (the owner, 2026-12-31), so each device gets its address from its reservation |
 | After both moves | dhcp-01, dhcp-02 | The same moves backwards; possible until task 8 |
@@ -507,7 +507,7 @@ in `hot-standby`.
   - The desktop: `hostnamectl` as before.
   - All: A and PTR in BIND on dhcp-01 and dhcp-02, lease 7 days, next renewal in four hours.
   - If a machine is renamed: stop, and report which. The design allows sending names to DNS only, or making that machine ignore them.
-- [ ] Unreserved clients on the five VLANs register the name they send; none on guest, work and VLAN 1. No refused update for a reason other than a conflict: read
+- [ ] Unreserved clients on the five VLANs register the name they send (a whole name in another domain is not registered; no zone here is for it); none on guest, work and VLAN 1. No refused update for a reason other than a conflict: read
   both daemons' logs and write down the conflicts.
 - [ ] Pull request J: `hostnames` goes, so it is `all`.
 - [ ] NetBox: the tag `dhcp-reservation` comes off `dns-01`, `dns-02`, `scrypted-internal` and `bambuddy`. Kea hands out none of these: both hosts log the new count, four lower.
@@ -544,7 +544,7 @@ Fill in each: result, date, and where it was seen. "Blocks" is what must not sta
 | What | Where | Blocks | Result |
 |---|---|---|---|
 | networkd removes the released address; probes the new one | VM | task 6 | Yes, both; while another machine has the address it goes on probing, and takes it when it is free; 2026-12-31, check `dhcp-move`, `release`, `conflict` |
-| Kea's move and every way back | VM | task 6 | Both moves, all leases on the new servers; back from every point of the first move and from the given-up address of the second; 2026-12-31, check `dhcp-move`. Not tested: the moves backwards after both |
+| Kea's move and every way back | VM | task 6 | Both moves, all leases on the new servers; back from every point of the first move in the second after the address was given up and while dhcp-01 copies; 2026-12-31, check `dhcp-move`. Not tested: the moves backwards after both |
 | Every lease arrived; no client lost its address | live | second move; task 7 | |
 | dhcp-01 reinstalled takes its zones back | VM | task 7 | Yes, same serials, names and DHCIDs; without dhcp-02 BIND waits. 2026-12-31, check `dhcp`, `reinstall`. It also showed that the zone files must be flushed to the disk: a crash seconds later left them empty |
 | Kea against the update policy: add, renew, expire, conflict | VM; live | task 7; step 3 | VM: all four work with `A DHCID` and `PTR DHCID`, no `ANY` needed; 2026-12-31, check `dhcp`, `kea-*`. Live: open |

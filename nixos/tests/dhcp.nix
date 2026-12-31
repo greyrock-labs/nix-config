@@ -82,7 +82,15 @@ let
     args: partner: bind:
     { config, ... }:
     {
-      imports = [ (server args) ];
+      imports = [
+        (server args)
+        (
+          { config, ... }:
+          {
+            environment.etc."reboot-check-bind-peer".source = config.mySystem.autoReboot.checks.bind-peer;
+          }
+        )
+      ];
       mySystem = {
         traits.dhcpNode = true;
         dhcpNode = { inherit partner; };
@@ -98,7 +106,7 @@ let
       }
       // lib.optionalAttrs (bind.role == "primary") {
         # Once the first install is over.
-        installed.configuration.mySystem.bind.internal.firstInstall = false;
+        installed.configuration.mySystem.bind.internal.newZones = [ ];
       };
     };
 in
@@ -119,7 +127,11 @@ pkgs.testers.runNixOSTest {
       "dhcp-02"
       {
         role = "primary";
-        firstInstall = lib.mkDefault true;
+        newZones = lib.mkDefault [
+          "internal.greyrock.io"
+          "1.10.in-addr.arpa"
+          "255.255.10.in-addr.arpa"
+        ];
         updaters = [
           "dhcp-01"
           "dhcp-02"
@@ -173,6 +185,7 @@ pkgs.testers.runNixOSTest {
       text = ''
         #!/bin/sh
         case "$1" in
+          deconfig) ip addr flush dev "$interface" ;;
           bound | renew)
             ip addr flush dev "$interface"
             ip addr add "$ip/24" dev "$interface"

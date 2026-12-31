@@ -1,19 +1,20 @@
 # See that the primary has its zones before BIND starts (default.nix). A primary that lost them must not start empty: its
 # secondaries would ignore it or copy the empty zones. It fetches them back, serials and DHCID records included.
-# bind-zones <directory> <key directory> <port> first-install|fetch [<zone> <seed file>]... -- [<address>=<key name>]...
-dir="$1" keys="$2" port="$3" mode="$4"
-shift 4
+# bind-zones <directory> <key directory> <port> [<zone> <seed file>|-]... -- [<address>=<key name>]...
+# Only a zone with a seed file may start empty.
+dir="$1" keys="$2" port="$3"
+shift 3
 missing=() seeded=
 while [ "$1" != -- ]; do
   zone="$1" seed="$2"
   shift 2
   if [ -s "$dir/$zone.zone" ]; then
-    # BIND would start with a damaged file too, and answer SERVFAIL.
-    named-checkzone -q "$zone" "$dir/$zone.zone" && continue
-    echo "$zone: the file is damaged"
+    # BIND would start with a damaged file or journal (-j) too, and answer SERVFAIL.
+    named-checkzone -q -j "$zone" "$dir/$zone.zone" && continue
+    echo "$zone: the file or its journal is damaged"
     missing+=("$zone")
-  elif [ "$mode" = first-install ]; then
-    echo "$zone: first install, starting empty"
+  elif [ "$seed" != - ]; then
+    echo "$zone: new, starting empty"
     # BIND would play the old journal into the new zone, or refuse it.
     rm -f "${dir:?}/${zone:?}.zone.jnl"
     install -m 0640 "$seed" "$dir/$zone.zone"

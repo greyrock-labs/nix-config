@@ -1,8 +1,9 @@
 """Put the static names (nixos/dns-static.nix) into BIND's zones: static-records.py WANTED.json APPLIED.json
 
 BIND owns the file of a zone that takes updates, so the list goes in by DNS update: A records, and PTRs where this server
-has the reverse zone. A static name wins over one that Kea has registered. APPLIED.json is what an earlier run wrote; a
-name that is gone from the list is removed only if it still has the value written then.
+has the reverse zone. A static name wins over one that Kea has registered. APPLIED.json has every
+address that earlier runs may have written for a name; a name that is gone from the list is removed only if it still has one
+of them.
 """
 
 import ipaddress
@@ -38,7 +39,7 @@ def plan(wanted, applied, live):
         lines.setdefault(zone, []).extend(new)
 
     # First what goes, then what comes, so that a removal never hits a record written in the same update.
-    for name, address in applied.items():
+    for name, address in [(name, address) for name, addresses in applied.items() for address in addresses]:
         fqdn, zone = f"{name}.{ZONE}", reverse_zone(address)
         if name not in wanted and address in live.get((fqdn, "A"), ()):
             add(ZONE, f"update delete {fqdn}. A {address}")
@@ -85,19 +86,33 @@ def send(zone, lines):
         raise RuntimeError(f"{zone}: {done.stderr.strip()}")
 
 
+def save(file, applied):
+    new = file.with_suffix(".tmp")
+    new.write_text(json.dumps(applied, indent=1))
+    os.replace(new, file)
+
+
 def main(wanted_file, applied_file):
     wanted = json.loads(pathlib.Path(wanted_file).read_text())
     applied_file = pathlib.Path(applied_file)
     applied = json.loads(applied_file.read_text()) if applied_file.exists() else {}
 
     keys = set()
-    for name, address in [*wanted.items(), *applied.items()]:
+    # Written down before anything is sent: one zone can take its update and the next refuse.
+    maybe = {name: list(addresses) for name, addresses in applied.items()}
+    for name, address in wanted.items():
+        if address not in maybe.setdefault(name, []):
+            maybe[name].append(address)
+    for name, address in [(name, address) for name, addresses in maybe.items() for address in addresses]:
         keys |= {(f"{name}.{ZONE}", kind) for kind in ("A", "DHCID")}
         if reverse_zone(address):
             keys |= {(reverse_name(address), kind) for kind in ("PTR", "DHCID")}
 
+    lines_by_zone = plan(wanted, applied, lookup(sorted(keys)))
+    if maybe != applied:
+        save(applied_file, maybe)
     failed = False
-    for zone, lines in plan(wanted, applied, lookup(sorted(keys))).items():
+    for zone, lines in lines_by_zone.items():
         try:
             send(zone, lines)
             print(f"{zone}: {len(lines)} changes")
@@ -107,9 +122,9 @@ def main(wanted_file, applied_file):
     if failed:
         # What went through is live, so the next run plans only the rest.
         sys.exit(1)
-    new = applied_file.with_suffix(".tmp")
-    new.write_text(json.dumps(wanted, indent=1))
-    os.replace(new, applied_file)
+    now = {name: [address] for name, address in wanted.items()}
+    if now != maybe:
+        save(applied_file, now)
 
 
 if __name__ == "__main__":

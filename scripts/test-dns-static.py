@@ -33,6 +33,7 @@ def records(**names):
 
 class Plan(unittest.TestCase):
     A = {"a": "10.1.20.5"}
+    WAS = {"a": ["10.1.20.5"]}
 
     def test_adds_a_and_ptr(self):
         self.assertEqual(sr.plan(self.A, {}, {}), {
@@ -42,47 +43,47 @@ class Plan(unittest.TestCase):
         })
 
     def test_nothing_to_do_is_empty(self):
-        self.assertEqual(sr.plan(self.A, self.A, records(a="10.1.20.5")), {})
+        self.assertEqual(sr.plan(self.A, self.WAS, records(a="10.1.20.5")), {})
 
     def test_changed_address_replaces_both(self):
-        p = sr.plan({"a": "10.1.20.6"}, self.A, records(a="10.1.20.5"))
+        p = sr.plan({"a": "10.1.20.6"}, self.WAS, records(a="10.1.20.5"))
         self.assertIn(f"update add a.{FWD}. 300 A 10.1.20.6", p[FWD])
         self.assertIn(f"update add 6.20.1.10.in-addr.arpa. 300 PTR a.{FWD}.", p[REV])
         self.assertIn(f"update delete 5.20.1.10.in-addr.arpa. PTR a.{FWD}.", p[REV])
 
     def test_removed_name_goes(self):
-        self.assertEqual(sr.plan({}, self.A, records(a="10.1.20.5")), {
+        self.assertEqual(sr.plan({}, self.WAS, records(a="10.1.20.5")), {
             FWD: [f"update delete a.{FWD}. A 10.1.20.5"],
             REV: [f"update delete 5.20.1.10.in-addr.arpa. PTR a.{FWD}."],
         })
 
     def test_removed_name_with_foreign_value_stays(self):
         live = {(f"a.{FWD}", "A"): {"10.1.10.9"}, (ptr("10.1.20.5"), "PTR"): {f"b.{FWD}"}}
-        self.assertEqual(sr.plan({}, self.A, live), {})
+        self.assertEqual(sr.plan({}, self.WAS, live), {})
 
     def test_right_a_and_missing_ptr(self):
         live = records(a="10.1.20.5")
         del live[ptr("10.1.20.5"), "PTR"]
-        self.assertEqual(list(sr.plan(self.A, self.A, live)), [REV])
+        self.assertEqual(list(sr.plan(self.A, self.WAS, live)), [REV])
 
     def test_right_a_and_wrong_ptr(self):
         live = records(a="10.1.20.5") | {(ptr("10.1.20.5"), "PTR"): {f"a.{FWD}", f"b.{FWD}"}}
-        p = sr.plan(self.A, self.A, live)
+        p = sr.plan(self.A, self.WAS, live)
         self.assertEqual(list(p), [REV])
         self.assertIn("update delete 5.20.1.10.in-addr.arpa. PTR", p[REV])
 
     def test_move_retires_old_ptr(self):
         """The old PTR goes even when an earlier run already changed the A record."""
         live = records(a="10.1.20.6") | {(ptr("10.1.20.5"), "PTR"): {f"a.{FWD}"}}
-        self.assertEqual(sr.plan({"a": "10.1.20.6"}, self.A, live), {REV: [f"update delete 5.20.1.10.in-addr.arpa. PTR a.{FWD}."]})
+        self.assertEqual(sr.plan({"a": "10.1.20.6"}, self.WAS, live), {REV: [f"update delete 5.20.1.10.in-addr.arpa. PTR a.{FWD}."]})
 
     def test_move_out_of_the_reverse_zones(self):
-        p = sr.plan({"a": "10.254.53.2"}, self.A, records(a="10.1.20.5"))
+        p = sr.plan({"a": "10.254.53.2"}, self.WAS, records(a="10.1.20.5"))
         self.assertEqual(p[REV], [f"update delete 5.20.1.10.in-addr.arpa. PTR a.{FWD}."])
 
     def test_two_names_swap_addresses(self):
         """No removal may hit the PTR that the other name has just got."""
-        p = sr.plan({"a": "10.1.20.6", "b": "10.1.20.5"}, {"a": "10.1.20.5", "b": "10.1.20.6"}, records(a="10.1.20.5", b="10.1.20.6"))
+        p = sr.plan({"a": "10.1.20.6", "b": "10.1.20.5"}, {"a": ["10.1.20.5"], "b": ["10.1.20.6"]}, records(a="10.1.20.5", b="10.1.20.6"))
         self.assertEqual([line for line in p[REV] if line.startswith("update add")], [
             f"update add 6.20.1.10.in-addr.arpa. 300 PTR a.{FWD}.", f"update add 5.20.1.10.in-addr.arpa. 300 PTR b.{FWD}."])
         for address in ("5", "6"):
@@ -109,7 +110,7 @@ class Plan(unittest.TestCase):
         name, reverse = f"a.{FWD}", ptr("10.1.20.5")
         for owner, zone in ((name, FWD), (reverse, REV)):
             live = records(a="10.1.20.5") | {(owner, "DHCID"): {"AAEB"}}
-            p = sr.plan(self.A, self.A, live)
+            p = sr.plan(self.A, self.WAS, live)
             self.assertEqual(list(p), [zone])
             self.assertIn(f"update delete {owner}. DHCID", p[zone])
 
@@ -149,12 +150,29 @@ class Run(unittest.TestCase):
         self.refuse = {REV}
         with self.assertRaises(SystemExit):
             self.run_with({"a": "10.1.20.5"})
-        self.assertFalse(self.applied.exists())
         self.assertEqual(set(self.sent), {FWD, REV})
         self.refuse = set()
         self.run_with({"a": "10.1.20.5"})
         self.assertEqual(self.sent, [REV])
-        self.assertEqual(json.loads(self.applied.read_text()), {"a": "10.1.20.5"})
+        self.assertEqual(json.loads(self.applied.read_text()), {"a": ["10.1.20.5"]})
+
+    def test_what_half_a_run_wrote_is_not_forgotten(self):
+        """One zone took the change, another refused it, and then the change was taken back."""
+        self.run_with({"b": "10.1.20.9"})
+        for changed in ({"a": "10.1.20.5", "b": "10.1.20.9"}, {"b": "10.1.20.6"}):
+            for refused in (FWD, REV):
+                self.refuse = {refused}
+                with self.assertRaises(SystemExit):
+                    self.run_with(changed)
+                self.refuse = set()
+                self.run_with({"b": "10.1.20.9"})
+                self.assertEqual({k: v for k, v in self.live.items() if v}, records(b="10.1.20.9"))
+        self.refuse = {REV}
+        with self.assertRaises(SystemExit):
+            self.run_with({"b": "10.1.20.6"})
+        self.refuse = set()
+        self.run_with({})
+        self.assertEqual({k: v for k, v in self.live.items() if v}, {})
 
     def test_second_run_sends_nothing(self):
         self.run_with({"a": "10.1.20.5"})

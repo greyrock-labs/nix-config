@@ -110,10 +110,11 @@ with subtest("the one that stays fails while it is alone: it comes back by itsel
     before = leases(dns1)
     dns1.crash()
     boot(dns1)
-    write_token(dns1)
     wait_state(dns1, "partner-down")
     assert leases(dns1).keys() == before.keys()
     renews("10.1.20.29")
+    # Only now, so that all of it came from its own disk.
+    write_token(dns1)
     switch(dns2)
     wait_pair(dns1, dns2)
 
@@ -153,6 +154,21 @@ with subtest("move-back in the second move, after the address was given up"):
     wait_pair(dns1, dhcp2)
     same_leases(dhcp2, dns1)
 
+with subtest("move-back in the second move, while the new server copies"):
+    maintenance(dhcp2, dns1)
+    switch(dns1, "idle")
+    wait_state(dhcp2, "partner-down", 30)
+    gone(dns1, "10.1.20.29")
+    switch(dhcp1, "moved")
+    wait_for("dhcp1's Kea runs", lambda: state(dhcp1), 30)
+    assert has_address(dhcp1, "10.1.20.29") and state(dhcp1)[0] in ("waiting", "syncing", "ready"), state(dhcp1)
+    switch(dhcp1, "idle")
+    gone(dhcp1, "10.1.20.29")
+    wait_state(dhcp2, "partner-down", 60)
+    switch(dns1)
+    wait_pair(dns1, dhcp2)
+    same_leases(dhcp2, dns1)
+
 with subtest("move: 10.1.20.29 from dns1 to dhcp1"):
     maintenance(dhcp2, dns1)
     new = Device("tablet", "02:00:00:00:00:06", 10, "tablet")
@@ -175,13 +191,8 @@ with subtest("names: switched on after the move, one server at a time"):
         switch(node)
         wait_pair(dhcp1, dhcp2)
     for device in devices:
-        if device.last()[1] != "10.1.10.6":
-            device.renew(60)
-            continue
-        # Out of the pool from here on, because it is bambuddy's: whoever has it gets another one.
-        device.stop()
-        client.succeed(f"rm {device.log}")
-        assert device.ask()[1] != "10.1.10.6", device.last()
+        # .6 is out of the pool from here on, because it is bambuddy's: whoever has it gets another address.
+        device.renew(60, moves=device.last()[1] == "10.1.10.6")
     for device, name in zip(devices, ("server-a", "desktop-a", "phone", "tablet")):
         wait_name(name, device.last()[1])
     same_leases(dhcp1, dhcp2)

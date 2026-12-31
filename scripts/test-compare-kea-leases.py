@@ -62,6 +62,12 @@ class Compare(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("b.json", err)
 
+    def test_another_commands_answer_is_no_empty_list(self):
+        for wrong in ({"result": 0, "arguments": {"high-availability": []}}, {"result": 0, "text": "ok"}):
+            code, _, err = self.compare(wrong, wrong)
+            self.assertEqual(code, 2)
+            self.assertIn("a.json", err)
+
     def test_no_leases_at_all(self):
         self.assertEqual(self.compare(answer(), {"result": 3, "text": "0 IPv4 lease(s) found."})[0], 0)
 

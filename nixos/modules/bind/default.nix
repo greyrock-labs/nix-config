@@ -128,13 +128,13 @@ in
         ];
         description = "Whether the zones are changed here (dhcp-01) or copied from there.";
       };
-      firstInstall = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
+      newZones = lib.mkOption {
+        type = lib.types.listOf (lib.types.enum allZones);
+        default = [ ];
         description = ''
-          Primary only: whether it may start with empty zones when it has none. Only true for the very first install, and
-          for the deployment that adds a zone: it fills in what is missing and touches no zone that is there. Otherwise a primary without zones fetches them from its secondaries and does not start when it cannot: they would copy the
-          empty zones.
+          Primary only: the zones that may start empty when their file is missing. All of them for the very first install, a
+          zone that is added for that one deployment, otherwise none: a primary fetches a lost zone from its secondaries,
+          and does not start when it cannot, because they would copy the empty one.
         '';
       };
       primaries = hostList [ "dhcp-01" ] "Secondary only: the hosts it copies the zones from.";
@@ -150,8 +150,8 @@ in
         message = "mySystem.bind needs mySystem.traits.openbaoAgent (the TSIG keys).";
       }
       {
-        assertion = primary || !(internal.firstInstall || internal.updaters != [ ]);
-        message = "mySystem.bind.internal: firstInstall and updaters are for the primary.";
+        assertion = primary || (internal.newZones == [ ] && internal.updaters == [ ]);
+        message = "mySystem.bind.internal: newZones and updaters are for the primary.";
       }
     ];
 
@@ -206,11 +206,10 @@ in
                 dir
                 keyDir
                 (toString port)
-                (if internal.firstInstall then "first-install" else "fetch")
               ]
               ++ lib.concatMap (z: [
                 z
-                "${seed z}"
+                (if lib.elem z internal.newZones then "${seed z}" else "-")
               ]) allZones
               ++ [ "--" ]
               ++ map (h: "${addresses.${h}.address}=${transferKey h}") internal.secondaries

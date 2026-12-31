@@ -42,7 +42,8 @@ lib.recursiveUpdate base {
       s
       // lib.optionalAttrs (lib.elem s.id named) {
         ddns-send-updates = true;
-        # Here only: it also changes the name sent to the client.
+        # Here only: it also changes the name sent to the client. A device that sends a whole name in another domain
+        # gets no record.
         ddns-qualifying-suffix = "internal.greyrock.io";
         renew-timer = 14400;
       }

@@ -299,7 +299,8 @@ dhcp-02 are installed in [step 2, task 4](dns-redesign-plan/step-2-dhcp-nodes.md
 - `mySystem.kea.ddns` makes Kea register names in BIND on dhcp-01 (`ddns.nix`, `kea-dhcp-ddns`). It is off by default, and `kea-base.json` is unchanged by it.
 - BIND (`nixos/modules/bind/`) listens on port 5301, on loopback and the node's own address. dhcp-01 is the primary; dhcp-02 copies each change at once. The zone
   files in `/var/lib/named` are the only place with the names Kea wrote. A primary without them fetches them from dhcp-02, and does not start when it cannot;
-  `firstInstall` is for the very first install, and for the deployment that adds a zone.
+  `newZones`
+  names the zones that may start empty: all at the very first install, a zone that is added, otherwise none.
 - The hosts' fixed names are in `nixos/dns-static.nix`. `dns-static.service` writes them, with their PTR records, on dhcp-01, at
   the start, on a change and every 15 minutes: a lease that ends can take a static PTR with it.
 - No Caddy: NetBox's signed webhook goes to `http://<host>:8090/hook`, open to the three cluster nodes only.
