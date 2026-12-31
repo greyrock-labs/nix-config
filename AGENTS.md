@@ -33,7 +33,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 - Dependency reviews need upstream evidence (release notes, changelogs, source diffs). Report missing evidence as unverified;
   never invent tool results or compatibility claims.
 - Every change updates the docs it makes stale (`docs/`, READMEs, this file, skills) in the same PR, including the checklist of an
-  open plan, except where the `docs/` split under "Changes and pull requests" applies. A change to `nixos/` or `flake.nix` without Markdown is blocked (hook and `Docs check` workflow) unless a commit message or
+  open plan. A change to `nixos/` or `flake.nix` without Markdown is blocked (hook and `Docs check` workflow) unless a commit message or
   the PR description has `Docs: none - <reason>`. Nothing checks that the docs are
   still true: read what describes the change before pushing.
 - Docs are for the next agent: what is true, how it was verified, what is not done. Tick a checklist item only with the command
@@ -81,7 +81,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   merge once CI passes and report it. Ask first only when the PR goes beyond what was approved, CI flags a problem,
   small improvements from the review are still open (below), or it risks data loss.
 - Never force-merge past a failing or pending check, even as admin: only the owner overrides, per PR.
-- `Build Success` and `Docs updated` are the required checks. Kritika reviews too, except changes to `docs/` alone, but is
+- `Build Success` and `Docs updated` are the required checks. Kritika reviews too, `docs/` included, but is
   not required. Do not ask for a new review.
 - `main` has a merge queue ([docs/ci.md](docs/ci.md#merge-queue)): `gh pr merge <n>` puts the pull request in it, and it is merged only once
   `gh pr view <n>` says so.
@@ -97,16 +97,15 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   extra review costs less than the wait.
   Amend your own unmerged branch and push it with `--force-with-lease`.
 - A finding is real if leaving it would make behavior, security or a doc wrong. Check the whole diff for the same problem, fix all real
-  ones in one push, and let the review run again before merging. A fix only in `docs/` follows the `docs/` rule below. Anything else is
+  ones in one push, and let the review run again before merging. Anything else is
   minor: include it if a push is happening anyway, otherwise ask the owner before merging whether to make it now or decline it; never
   leave it for a later PR. Decline a wrong one with the reason.
 - If a problem comes back, or a fix causes a new one, stop pushing and work out why. Bring it to the owner if the cause is unclear or
   the approach would change. Also ask before pushing for a new, real problem that has nothing to do with the fix.
 - Answer findings in one ordinary comment that does not mention the bot, never in a thread: every reply there starts a model run. Then
   resolve only the threads that are fixed or do not apply; resolving one dismisses its finding.
-- Small `docs/` edits stay in the change's PR. Larger `docs/` work gets its own PR that changes only `docs/`, which Kritika skips. So do
-  `docs/` fixes found after the PR is open, unless it needs another push anyway. Docs split off before the change's PR is
-  open get their PR first, named in a `Docs: none - <reason>` line in a commit message of the change where the check needs it.
+- `docs/` changes go in the PR of the change they belong to, whatever their size, including fixes found after it is open. Splitting
+  them off saves no review.
 - Do branch work in a separate git worktree, or a clone when the scripts under Validation have to run
   ([docs/ci.md](docs/ci.md)), and remove it after the merge. The owner and other sessions use the main checkout: leave it on `main`.
 - Before pushing, `git status` must be clean: evaluation reads the working tree, and a flake sees only files tracked by git, so
