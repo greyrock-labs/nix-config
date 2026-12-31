@@ -15,9 +15,9 @@
   resolver-01 = "192.210.150.84";
   resolver-02 = "64.188.8.13";
 
-  # The cluster nodes. A pod's traffic leaves from its node's address; the VPSs' tunnels admit only kerfuffle's, where
+  # The cluster nodes. A pod's traffic leaves from its node's address; the VPSs' tunnels admit only k8s-01's, where
   # Prometheus and Alertmanager run.
-  kerfuffle = "10.1.20.10";
+  k8s-01 = "10.1.20.10";
   k8s-02 = "10.1.20.31";
   k8s-03 = "10.1.20.33";
 

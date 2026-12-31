@@ -119,16 +119,16 @@ in
       }
     ];
 
-    # Through the tunnel: kerfuffle, whose Prometheus scrapes the exporters (beside office-gw, the NAS OpenBao and
+    # Through the tunnel: k8s-01, whose Prometheus scrapes the exporters (beside office-gw, the NAS OpenBao and
     # envoy-internal, which wg-home.nix adds). Nothing public goes home: Fluxer answers on this host.
-    mySystem.wgHome.allowedIPs = [ "${addresses.kerfuffle}/32" ];
+    mySystem.wgHome.allowedIPs = [ "${addresses.k8s-01}/32" ];
     mySystem.monitoring = {
-      scrapers = [ addresses.kerfuffle ];
+      scrapers = [ addresses.k8s-01 ];
       interface = "wg-home";
     };
 
     # As on Fedora (firewalld zone public: ssh, 80, 443, 443/udp, 7881, 7882/udp). Fluxer's own HTTP port, 8080, stays
-    # closed: only Caddy reaches it, over loopback. On the tunnel only the exporters are open, to kerfuffle, as the
+    # closed: only Caddy reaches it, over loopback. On the tunnel only the exporters are open, to k8s-01, as the
     # Fedora zone wg-home allowed only node-exporter.
     networking.firewall = {
       allowedTCPPorts = [

@@ -45,11 +45,11 @@ in
   options.mySystem.resolver = {
     dnsClients = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      # dns-01, dns-02 and kerfuffle (the blackbox probes; pods leave as the node's address).
+      # dns-01, dns-02 and k8s-01 (the blackbox probes; pods leave as the node's address).
       default = [
         addresses.dns-01.address
         addresses.dns-02.address
-        addresses.kerfuffle
+        addresses.k8s-01
       ];
       description = "Home addresses that may query the resolver (Technitium's recursion ACL and the firewall).";
     };
@@ -58,8 +58,8 @@ in
       default = [
         # Internal: browsers reaching the Technitium console and the Gatus page.
         addresses.internalNetwork
-        # kerfuffle: Alertmanager's Watchdog heartbeat to Gatus.
-        addresses.kerfuffle
+        # k8s-01: Alertmanager's Watchdog heartbeat to Gatus.
+        addresses.k8s-01
       ];
       description = "Home addresses that may reach Caddy (443) on the tunnel address.";
     };
@@ -77,9 +77,9 @@ in
       cfg.dnsClients ++ cfg.consoleSources
     );
 
-    # Prometheus scrapes over the tunnel from kerfuffle, the only scraper in its allowed IPs.
+    # Prometheus scrapes over the tunnel from k8s-01, the only scraper in its allowed IPs.
     mySystem.monitoring = {
-      scrapers = [ addresses.kerfuffle ];
+      scrapers = [ addresses.k8s-01 ];
       interface = "wg-home";
     };
 
