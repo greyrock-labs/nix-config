@@ -19,11 +19,11 @@ in
       eza
       ghostty
       hwatch
-      k9s
       krew
       kubecolor
       neovim
       rtk
+      sofka
       starship
       yamllint
     ];
@@ -97,16 +97,13 @@ in
         source = files + "/ghostty";
         recursive = true;
       };
-      "k9s" = {
-        source = files + "/k9s";
-        recursive = true;
-      };
       "krewfile/krewfile".source = files + "/krewfile/krewfile";
       "nvim" = {
         source = files + "/nvim";
         recursive = true;
       };
       "rtk/config.toml".source = files + "/rtk/config.toml";
+      "sofka/config.toml".source = files + "/sofka/config.toml";
       "yamllint/config".source = files + "/yamllint/config";
     };
   };

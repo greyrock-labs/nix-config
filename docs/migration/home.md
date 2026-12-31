@@ -58,7 +58,7 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
 
 | Slice | State |
 | --- | --- |
-| Shell and terminal: fish, starship, atuin, bat, ghostty, curl, nvim, k9s, krewfile, yamllint, rtk | ported (this page's first slice) |
+| Shell and terminal: fish, starship, atuin, bat, ghostty, curl, nvim, k9s (now sofka, below), krewfile, yamllint, rtk | ported (this page's first slice) |
 | git, gh, mise, ssh, sops, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from OpenBao (below) |
 | KWin window rules, OpenRGB user service, autostart entries (`nixos/home/desktop.nix`) | ported |
 | VS Code settings and extensions (`nixos/home/vscode.nix`) | ported |
@@ -137,6 +137,14 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   chose that over Ghostty taking Ctrl+V itself, which would break Claude Code's image paste and Vim's Ctrl+V. Tested
   in a pseudo-terminal: Ctrl+V in an interactive fish sent the query and pasted the reply (BEL and ESC `\`
   terminated), no reply gives up after 1 s.
+- `sofka/config.toml` (new): [sofka](https://github.com/nklmilojevic/sofka) from nixpkgs (`home.packages`) replaced k9s on
+  2026-12-31. Of the k9s files only the skin is carried over: sofka 0.44.1 has all eight aliases built in, and `sofka import k9s`
+  imports none of the plugins, because they paste object names into a shell script. In their place:
+  - Suspend, resume and reconcile: the `t` menu, without the `flux` binary. "Reconcile now" only sends the request; the READY
+    and MESSAGE columns show the outcome. `flux reconcile` in a shell still waits for it.
+  - Suspended objects in every namespace: the filter `suspended=true` with all namespaces shown, `sofka hr -A --filter suspended=true`
+    (or `ks`) from a shell. `Ctrl+Z` shows every fault in the current scope, not only suspended objects.
+  - mise no longer lists k9s, but keeps a copy it installed, with its shim, until `mise uninstall --all k9s`.
 - `mise/config.toml`: adds `all_compile = false`, so mise installs precompiled tools (they run through `nix-ld`)
   instead of compiling them, which fails without a C compiler.
 - `fish/functions/bao-login.fish`: the template set `BAO_ADDR` for itself only (`set -lx`); the variable is now set for
