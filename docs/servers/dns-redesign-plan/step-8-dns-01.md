@@ -13,7 +13,7 @@ is live.
 ## Task 1: the other ends of dns-01's keys
 
 - [ ] Make `kv/hosts/dns-01/bind-cluster-tsig` and `kv/hosts/dns-01/bind-transfer-tsig`.
-- [ ] home-ops A: `cluster-dns-01` on the secondaries, transfer and notify for `10.1.20.23` port 5301. **In the same pull request** the annotation
+- [ ] home-ops A: `cluster-dns-01` on the secondaries, transfer and notify for `10.1.20.23` port 5301; the primary's init container gets the same key and dns-01 in `/config/copies`. **In the same pull request** the annotation
   `kustomize.toolkit.fluxcd.io/prune: disabled` on every object of `nix-config-source.yaml` and `nix-config-webhook.yaml`, for task 4. Merge; check that the live
   objects carry it.
 - [ ] nix-config A: dns-01 joins `bind.internal.secondaries` on dhcp-01 and dhcp-02. Merge. It has to be live on both (dhcp-01 30 minutes after the merge) before task 3,

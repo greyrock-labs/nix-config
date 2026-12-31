@@ -338,7 +338,9 @@ and `external-dns/bind`; read them first.
   `kv/hosts/dns-03/bind-cluster-tsig`. dns-02's and dns-01's come in steps 6 and 8.
 - [ ] Kustomizations `bind-primary` (depends on `miroir`), `bind-secondary` (depends on `bind-primary`), `externaldns-bind` and `externaldns-bind-crd` (depend on
   `bind-primary`). Images with plain version tags that Renovate reads. Each key goes in as an ExternalSecret that renders `keys.conf`; Reloader restarts on change.
-- [ ] Primary: a Deployment with `Recreate`, a 1 Gi `miroir-local` volume, a ClusterIP Service `bind-primary` at `10.96.0.53`.
+- [ ] Primary: a Deployment with `Recreate`, a ClusterIP Service `bind-primary` at `10.96.0.53`. Its volume comes from the component
+  `kopiur/backup`, as every app's does: `APP: bind-primary`, `KOPIUR_CAPACITY: 1Gi`, the mover's UID and GID those BIND runs as. It is backed up hourly, and a new volume is
+  filled from the latest snapshot. Zone file and journal are in the same snapshot, so BIND replays the journal.
 
   ```
   zone "greyrock.io" {
@@ -352,31 +354,39 @@ and `external-dns/bind`; read them first.
 
   Seed zone: `$TTL 300`, SOA with refresh 15 min, retry 1 min, expire 28 days, negative TTL 60 s; NS `bind-secondary.network.svc.cluster.local.`, outside the zone, so it
   needs no address.
-- [ ] The init container of the primary, with the volume and the keys:
+- [ ] The init container of the primary, with the volume and the keys. A restored volume can be up to an hour old, and a server that holds a newer serial would ignore the
+  primary until its serial has caught up. So the init container starts from the newest copy it can reach:
 
   ```sh
   set -eu
   zone=/var/lib/bind/greyrock.io.zone
-  [ -s "$zone" ] && exit 0
-  rm -f "$zone.jnl"
-  if [ "${FIRST_INSTALL:-no}" = yes ]; then cp /seed/greyrock.io.zone "$zone"; exit 0; fi
-  best=-1
-  for s in 10.96.0.54 10.96.0.55; do
-    dig @"$s" greyrock.io AXFR +onesoa -k /keys/cluster-transfer.conf > /tmp/zone || continue
+  serial() { awk '$4 == "SOA" { print $7; exit }' "$1"; }
+  best=-1; new=
+  # What the volume has, with its journal.
+  if [ -s "$zone" ]; then
+    if [ -e "$zone.jnl" ]; then j=-j; else j=; fi
+    named-compilezone $j -o /tmp/own greyrock.io "$zone" || { echo "the zone on the volume is damaged"; exit 1; }
+    best=$(serial /tmp/own)
+  fi
+  # COPIES: "address port key file" per line: both secondaries, and each DNS node from its step on.
+  while read -r s port key; do
+    dig @"$s" -p "$port" greyrock.io AXFR +onesoa +time=3 +tries=1 -k "$key" > /tmp/zone || continue
     named-checkzone greyrock.io /tmp/zone || continue
-    serial=$(awk '$4 == "SOA" { print $7; exit }' /tmp/zone)
-    if [ "$serial" -gt "$best" ]; then best=$serial; cp /tmp/zone "$zone.new"; fi
-  done
-  [ "$best" -ge 0 ] || { echo "no secondary has the zone: refusing to start empty"; exit 1; }
-  mv "$zone.new" "$zone"
+    n=$(serial /tmp/zone)
+    if [ "$n" -gt "$best" ]; then best=$n; cp /tmp/zone /tmp/newest; new=1; fi
+  done < /config/copies
+  if [ -n "$new" ]; then rm -f "$zone.jnl"; cp /tmp/newest "$zone.new"; mv "$zone.new" "$zone"; exit 0; fi
+  [ "$best" -ge 0 ] && exit 0
+  if [ "${FIRST_INSTALL:-no}" = yes ]; then cp /seed/greyrock.io.zone "$zone"; exit 0; fi
+  echo "no backup and no copy of the zone: refusing to start empty"; exit 1
   ```
 
+  Not run yet. Try it in a container with four cases: normal restart with a journal, older volume, empty volume, nobody reachable.
 - [ ] Secondaries: a StatefulSet of two, `podManagementPolicy: Parallel`, required anti-affinity between them, a PodDisruptionBudget with `minAvailable: 1`,
   `emptyDir`. One Service of type LoadBalancer per pod (selector `statefulset.kubernetes.io/pod-name`), `lbipam.cilium.io/ips`, `externalTrafficPolicy: Local`,
   fixed cluster address. `primaries { 10.96.0.53 key "cluster-transfer"; }`, `allow-notify { key "cluster-transfer"; }`,
-  `allow-transfer { key "cluster-transfer"; key "cluster-dns-03"; }`, `also-notify { <dns-03> port 5301 key "cluster-dns-03"; }`. An `emptyDir` survives a restart
-  of the container, not of the pod: with both secondaries new and the primary's volume lost at once, the zone is only on the nodes. The runbook says how to copy it
-  back.
+  `allow-transfer { key "cluster-transfer"; key "cluster-dns-03"; }`, `also-notify { <dns-03> port 5301 key "cluster-dns-03"; }`. They need no backup: they copy the zone
+  again from the primary.
 - [ ] A bind-exporter in each pod with a PodMonitor, and a CiliumNetworkPolicy each. Primary: 53 from the secondaries and the two external-dns; the exporter from
   Prometheus. Secondaries: 53 from the primary, the DNS nodes and the cluster; the exporter from Prometheus.
 - [ ] external-dns: two HelmReleases on the chart the repository already uses (1.24.0, external-dns 0.24.0).
@@ -398,13 +408,14 @@ and `external-dns/bind`; read them first.
 - [ ] Pull request B with `FIRST_INSTALL=yes` on the init container. `flux-local` or the repository's own CI passes. Merge.
 - [ ] Within ten minutes: `dig @10.1.25.45` and `@10.1.25.46 greyrock.io SOA` have the same serial. The names in the zone (an AXFR from the primary's pod) are those
   of the Technitium zone that carry external-dns's TXT, compared as sets. Neither instance logs an error, and each has only its own records.
-- [ ] **A rebuilt cluster** (home-ops `docs/cluster-rebuild.md`, done once on 2026-12-31) has neither the primary's volume nor the secondaries' copies, so the init container would
-  refuse to start for good. The DNS nodes still hold the zone, with the current serial. Let the init container ask them after the secondaries: each node allows a transfer of
-  `greyrock.io` with its key `cluster-<host>`. From step 5 on that is the normal way; before dns-03 exists a rebuild needs `FIRST_INSTALL` again. Test it in the VM test `dns`, and write
-  it into `cluster-rebuild.md`.
+- [ ] **A rebuilt cluster** (home-ops `docs/cluster-rebuild.md`): kopiur fills the primary's volume, and the init container then takes a newer copy from a DNS node if there is one.
+  Each node allows a transfer of `greyrock.io` with its key `cluster-<host>`, which the primary's init container also gets; its network policy allows the nodes' port 5301. Add
+  dns-03 to `/config/copies` in task 6, dns-02 and dns-01 in steps 6 and 8. Write it into `cluster-rebuild.md`.
 - [ ] Pull request C removes `FIRST_INSTALL`, at once. After it the primary restarts and the serial does not go back.
-- [ ] Volume emptied: scale the primary to 0, delete its volume claim and let Flux make a new one, scale up. This is a claim made today, holding only what the
-  secondaries hold. The names and the serial are as before, compared with a transfer taken before. Record.
+- [ ] A first snapshot of `bind-primary` succeeded, and holds the zone file.
+- [ ] Restore: after that snapshot, let external-dns add one test name. Take a transfer for comparison. Scale the primary to 0, delete its volume claim, let Flux make a new one,
+  scale up. The Restore reports `resolution: Snapshot`; names and serial equal the transfer, the test name included, which came from a secondary. Record.
+- [ ] Restore alone: the same with both secondaries at 0. The primary starts from the snapshot, external-dns adds the missing name again, and the secondaries get the zone. Record.
 - [ ] A secondary deleted: the other answers all the time (a `dig` loop), and the new pod has the zone within a minute.
 - [ ] Docs: `docs/platform.md` ("Gateways and routes": three instances now), `docs/apps.md`, `docs/network/dns-dhcp.md` (a section "BIND in the cluster", the keys'
   records), a runbook entry "Zone `greyrock.io` lost" in `docs/runbooks.md`.

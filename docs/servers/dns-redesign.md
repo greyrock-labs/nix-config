@@ -208,7 +208,7 @@ setting that is removed afterwards. If all copies are lost, the names come back 
 
 Follows zariel's `bind/primary`, `bind/secondary` and `external-dns/bind`, in home-ops `kubernetes/apps/network/`:
 
-- **Primary:** one pod with a volume, `greyrock.io` as a zone that takes updates from the two external-dns keys only. Reached only inside the cluster.
+- **Primary:** one pod with a volume that kopiur backs up hourly and restores by itself, `greyrock.io` as a zone that takes updates from the two external-dns keys only. Reached only inside the cluster.
 - **Secondaries:** a StatefulSet of two, with a disruption budget and spread over nodes, notified by the primary with a key. Each has its own load-balancer address
   from Cilium's pool.
 - Each has a bind-exporter and a network policy.
@@ -216,8 +216,8 @@ Follows zariel's `bind/primary`, `bind/secondary` and `external-dns/bind`, in ho
 Two things differ from zariel's, because the nodes keep a copy: the secondaries allow transfers to the three nodes, with a key per node, and notify them. The
 nodes list both, so one can be down.
 
-The primary has the same rule as dhcp-01: if its volume is lost it takes the zone from a secondary before it starts, and does not start empty after the
-first install.
+If the primary's volume is lost, or the cluster is rebuilt, kopiur fills the new volume from the last snapshot. Before BIND starts, it takes the zone from a secondary or a DNS node
+if one has a newer serial, because a snapshot can be an hour old. It does not start empty after the first install.
 
 ### The shared address
 
