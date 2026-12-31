@@ -19,7 +19,7 @@ dhcp-01, dhcp-02 and util-01.
 |---|---|---|---|---|---|
 | 1 | [VPSs to Knot](dns-redesign-plan/step-1-vps-knot.md) | nix-config 2, home-ops 1 | no | nothing | Knot on both VPSs, the check name `upstream-check.internal.greyrock.io` |
 | 2 | [The DHCP nodes](dns-redesign-plan/step-2-dhcp-nodes.md) | nix-config 11, home-ops 4 | **yes**, before Kea moves; the owner installs both | nothing | Kea on dhcp-01 and dhcp-02, writing names into BIND there; the static list; no Kea on dns-01 and dns-02 |
-| 3 | [dns-03, the cluster's BIND, the NAS on DHCP](dns-redesign-plan/step-3-new-stack.md) | nix-config 4, home-ops 5 | no; the owner installs dns-03 and the NAS's switch waits for their word | step 1, and step 2's tasks 1 to 7, live | The whole new stack, serving nobody; both writers of `greyrock.io`; monitoring |
+| 3 | [dns-03, the cluster's BIND, the NAS on DHCP](dns-redesign-plan/step-3-new-stack.md) | nix-config 4, home-ops 5 | no; the owner installs dns-03 and the NAS's switch waits for their word | step 1, and step 2's tasks 1 to 7, live; tasks 1, 2 and 4 earlier, see below | The whole new stack, serving nobody; both writers of `greyrock.io`; monitoring |
 | 4 | [Compare](dns-redesign-plan/step-4-compare.md) | nix-config 1 | no | step 3 live, NAS on DHCP, a full day of renewals | The comparison script and an explained list of differences |
 | 5 | [Shared address](dns-redesign-plan/step-5-shared-address.md) | nix-config 3, home-ops 1; router | **yes** | step 4 without an open difference; every result that blocks step 5 good | `10.1.25.22` from dns-03, VLAN 50 on it |
 | 6 | [dns-02](dns-redesign-plan/step-6-dns-02.md) | nix-config 2, home-ops 1 | **yes** | step 5 live for a day; step 2's task 8 done | Two nodes, ECMP tested |
@@ -30,6 +30,9 @@ dhcp-01, dhcp-02 and util-01.
 
 A step is live when its last box is ticked. Then, and not before, the next one starts. The one exception is step 2's task 8, the removal of Kea from dns-01 and
 dns-02 a week after the move: step 3 does not wait for it.
+
+**Before the new machines are there** (two M720qs were still to be bought on 2026-12-31): step 1; step 2's tasks 1 to 3; step 3's tasks 1, 2 and 4, once step 1 is live and, for
+task 2, step 2's task 3 is merged. They serve nobody, so they do not wait for Kea's move. Everything else keeps its order.
 
 **In parallel:** steps 1 and 2 may run side by side. Step U runs beside any step from 2 to 7, but its change of `next-server` not during step 2's Kea move, and its
 unlocker part (from the copy of the data on) not during the NAS's change to DHCP (step 3, task 3) or a change to dns-01. Inside a step its file has the order.

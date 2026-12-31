@@ -6,7 +6,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 **Result:** dns-03 runs the whole stack and the cluster has its BIND; no client uses either. The internal zones come from the DHCP nodes, `greyrock.io` from the two
 new external-dns, beside `dns-sync` and the Technitium external-dns, which carry on.
 
-**Start only when** step 1 is live and so are tasks 1 to 7 of [step 2](step-2-dhcp-nodes.md); its task 8 may still be open. Kea runs on dhcp-01 and dhcp-02 and writes names, and no result of step 2 that blocks
+**Tasks 1, 2 and 4** may start when step 1 is live, task 2 also needs step 2's task 3 merged. **The rest starts only when** step 1 is live and so are tasks 1 to 7 of [step 2](step-2-dhcp-nodes.md); its task 8 may still be open. Kea runs on dhcp-01 and dhcp-02 and writes names, and no result of step 2 that blocks
 step 3 is open. Read step 2's [record](step-2-dhcp-nodes.md#record) for the addresses.
 
 | Task | Pull requests | After | Can run beside |
