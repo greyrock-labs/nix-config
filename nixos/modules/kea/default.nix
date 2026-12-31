@@ -13,6 +13,10 @@ let
   # user and share its state directory (/var/lib/private/kea, DynamicUser), where the leases are too.
   keaConfig = "/var/lib/kea/kea-dhcp4.conf";
   keaSyncPort = 8090;
+  # The two places of the pair, with their addresses.
+  peers = lib.concatMap (
+    hook: lib.concatMap (ha: ha.peers) (hook.parameters.high-availability or [ ])
+  ) (lib.importJSON ./kea-base.json).Dhcp4.hooks-libraries;
   waitForConfigAndAddress = pkgs.writeShellApplication {
     name = "kea-wait-for-config-and-address";
     runtimeInputs = [
@@ -95,6 +99,10 @@ in
     lib.mkMerge [
       {
         assertions = [
+          {
+            assertion = lib.any (p: p.name == cfg.serverName && lib.hasInfix "/${cfg.keaAddress}:" p.url) peers;
+            message = "mySystem.kea.keaAddress is not the address that kea-base.json gives ${cfg.serverName} (mySystem.kea.serverName).";
+          }
           {
             assertion = config.mySystem.traits.openbaoAgent;
             message = "mySystem.traits.kea needs mySystem.traits.openbaoAgent (kea-sync's secrets).";

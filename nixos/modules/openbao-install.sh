@@ -5,7 +5,7 @@ shift 5
 
 # The agent's staging directory is empty after a boot, so it renders everything anew. A file kept on the disk is then the
 # same, and its readers, which started with it, need no restart.
-if [ -e "$path" ] && cmp -s "$staged" "$path"; then
+if [ -f "$path" ] && [ ! -L "$path" ] && cmp -s "$staged" "$path"; then
   chown "$owner:$group" "$path"
   chmod "$mode" "$path"
   exit 0

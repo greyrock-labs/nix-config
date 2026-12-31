@@ -25,7 +25,7 @@ The lint runs every time (6 s). Nix runs a VM test only when something in it cha
 modules. PRs 8 to 10 left both unchanged. They come last, so the hosts are in the cache even when one fails. Measured on
 todds-workstation on 2026-12-29, builds included: `limine` 83 s, `nas` 148 s, and 8 s for both when nothing changed.
 
-`fan.sh` (NAS) and `home-secrets-sync.sh` are not in the lint's `shellcheck`: `writeShellApplication` runs `shellcheck` on them when it builds them. Not tested on a
+`fan.sh` (NAS), `openbao-install.sh`, `wait-for-config-and-address.sh` (Kea) and `home-secrets-sync.sh` are not in the lint's `shellcheck`: `writeShellApplication` runs `shellcheck` on them when it builds them. Not tested on a
 change to the script itself: `update-package-hashes.sh`, which does something only when a package's version or `flake.lock` changes.
 
 The scripts under `scripts/` run the same way locally, but not in a linked git worktree: `nix-in-container.sh` copies the directory, and a

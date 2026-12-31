@@ -554,7 +554,8 @@ has a cache:
 | Knot on the VPSs | the same metrics, job `knot-upstream` | Includes the servers on the internet |
 | Tunnel | blackbox `wg_upstream` | The round trip alone |
 
-- Each time **includes the layers below it**. The dashboard says so in its header, and no panel subtracts percentiles, which gives wrong numbers. A slow layer shows as the first row, from the bottom, that rises.
+- Each time **includes the layers that query went through below it**, and not every query goes through all: a cached or blocked answer stops at its layer, and BIND and the public fallback are asked by dnsdist directly. The tunnel's round trip is a probe of its own. The dashboard
+  says so in its header, and no panel subtracts percentiles, which gives wrong numbers. The first row, from the bottom, that rises is where to look first.
 - Below the rows: CPU and memory of each part's unit if node-exporter has them, otherwise of the node.
 - Check that the histograms come through Vector unchanged: the same buckets as on loopback.
 - [ ] Proof: delay the tunnel in the VM, or compare a fresh name with a cached one on dns-03: the right rows rise and the others do not.

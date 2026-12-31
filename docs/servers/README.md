@@ -222,9 +222,10 @@ Fedora greenboot health check are host configuration, written as modules.
   owner and mode, then `systemctl try-restart`s the units, so a changed value reaches them within the render interval (5
   minutes for KV v2). When `path` already has the same contents, the hook restarts nothing: that is so after a boot for a file
   outside `/run`. Each file has a oneshot `openbao-secret-<name>` that waits until the file exists; the listed units require
-  it and start after it, so they never start before the first render. The wait ends after 5 minutes and the units stay down,
+  it and start after it. A file outside `/run` is there after a boot, so its readers start at once with the last value; those of
+  `/run/secrets` wait for the first render. The wait ends after 5 minutes and the units stay down,
   except with `mySystem.openbaoAgent.waitForServer`, which the NAS sets and the trait `kea` (dns-01 and dns-02): there it has
-  no limit.
+  no limit, and a deployment that starts such a unit while OpenBao is away waits as long. DHCP goes on in the meantime.
 - The AppRole `role_id` and `secret_id` are the files `role_id` and `secret_id` in `/var/lib/openbao-agent/approle/`
   (root, mode 0400), placed at install: nixos-anywhere `--extra-files` from a tmpfs directory, as Ansible writes
   `/var/opt/doco-cd/openbao-approle` today. The owner mints a new `secret_id` for the host's AppRole for the install

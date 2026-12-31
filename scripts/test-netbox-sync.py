@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 MODULES = pathlib.Path(__file__).resolve().parent.parent / "nixos/modules"
 os.environ.update(KEA_INTERFACE="eth0", KEA_SERVER_NAME="test", LISTEN="127.0.0.1:0", NETBOX_TOKEN="test",
                   TECHNITIUM_TOKEN="test", WEBHOOK_SECRET="test")
+os.environ.pop("KEA_HOSTNAMES", None)
 
 
 def load(path):
@@ -212,6 +213,7 @@ class NetBox(unittest.TestCase):
 
     def test_hostname_is_the_short_name(self):
         self.assertEqual(self.hostnames("all"), ["a"])
+        self.assertEqual(self.hostnames("all", "a.internal.greyrock.io."), ["a"])
 
     def test_no_hostname_unless_wanted(self):
         with netbox([self.row]):

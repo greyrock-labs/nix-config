@@ -54,6 +54,7 @@ def log(msg):
 
 def hostname(dns_name):
     """The short name Kea may use for a reservation, or None."""
+    dns_name = dns_name.rstrip(".")
     short = dns_name.removesuffix(ZONE)
     if short in ("", dns_name) or not (KEA_HOSTNAMES == "all" or short in KEA_HOSTNAMES.split(",")):
         return None

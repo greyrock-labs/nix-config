@@ -46,5 +46,14 @@ expect "a new value restarts" 2 two 440
 render three 0400
 expect "a secret without units" 2 three 400
 
+mv "$tmp/etc/secret" "$tmp/elsewhere"
+ln -s "$tmp/elsewhere" "$tmp/etc/secret"
+render three 0440 a.service
+expect "a link to the same contents is replaced" 3 three 440
+if [ -L "$tmp/etc/secret" ] || [ "$(stat -c %a "$tmp/elsewhere")" != 400 ]; then
+  echo "FAIL: the link stayed, or its target was changed" >&2
+  exit 1
+fi
+
 [ ! -e "$tmp/etc/secret.openbao-tmp" ] || { echo "FAIL: the temporary file is left behind" >&2; exit 1; }
 echo "openbao-install: ok"
