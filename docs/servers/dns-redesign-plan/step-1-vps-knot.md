@@ -69,7 +69,7 @@ One pull request, nix-config. resolver-01 keeps Technitium, so home always has a
 
   Differs from the first plan: the site had the address as its name. Caddy then answers a request by host name, such as Prometheus's, with an empty 200.
 
-  2026-12-31, a VM with resolver-02's own Knot settings and this site: `/knot/metrics` gives `resolver_request_total` and the rest, by address and by host name; `/`, `/v1/config` and
+  2026-12-31, the VM test `knot` (`nixos/tests/knot.nix`: resolver-02's own Knot settings and this site): `/knot/metrics` gives `resolver_request_total` and the rest, by address and by host name; `/`, `/v1/config` and
   `/knot/metrics/../../v1/config` are cut off; port 8453 refuses from outside.
 - [x] The resolver's settings, in `resolver.nix` under `lib.mkIf cfg.knot`:
 
@@ -134,7 +134,8 @@ One pull request, nix-config, at the earliest half a day after task 1.
 - [ ] Merge; wait for `comin_deployment_info` of both hosts (resolver-01 30 minutes after resolver-02).
 - [ ] The checks of task 1 against `10.254.53.2`, from outside against `192.210.150.84`.
 - [ ] Both dns hosts still get answers when one VPS does not answer. Do not stop one for it: compare Knot's request counters on both; Technitium asks both for each query, so
-  both rise.
+  both rise. That shows both are asked, not that one is enough. For that, look at a moment when one was away (a switch or a restart,
+  `probe_success{job="dns_upstream"}` 0 for one host): `dns_home_public` has to be 1 for both dns hosts then. Say so here if no probe caught one.
 
 **Rollback:** revert. If only resolver-01 is bad, home goes on with resolver-02 meanwhile.
 
@@ -147,8 +148,12 @@ One pull request, home-ops, right after task 2 is live.
 - [ ] A ScrapeConfig `knot-upstream` in `kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/` (and its `kustomization.yaml`), modelled on
   `node-exporter.yaml`: targets
   `resolver-01.internal.greyrock.io:9153` and `resolver-02…`, `metricsPath: /knot/metrics`. After the merge `up{job="knot-upstream"}` is 1 twice.
-- [ ] No reader is left: `git grep -n 'resolver-0[12]/technitium'` finds nothing in either repository but this plan and the design. Then soft-delete
+- [ ] No reader is left: on both hosts' deployed commit, `nix eval` of `mySystem.openbaoAgent.secrets` has no `technitium-admin` and there is no unit
+  `technitium-settings`; `git grep -n 'technitium' -- nixos` in nix-config and a search for `resolver-0[12]/technitium` in home-ops show no other reader (what is left in
+  `docs/` is history). Then soft-delete
   `kv/hosts/resolver-01/technitium` and `kv/hosts/resolver-02/technitium`. The login was the admin of a server that no longer runs, so there is nothing to revoke.
+- [ ] The agent does not remove what it rendered before, so the password is still in `/run`, root-only, until each VPS restarts. The owner deletes
+  `/run/secrets/technitium-admin` and `/run/openbao-agent/staging/technitium-admin` on both, or both have restarted since task 2.
 - [ ] After it: both hosts' `openbao-agent-host` log no error for five minutes, and `up` of both hosts' exporters is 1.
 
 Technitium's state directory on both VPSs stays until step 9.
