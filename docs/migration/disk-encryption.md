@@ -389,9 +389,16 @@ but **the serial is `PHWL4343005F800RGN`**. One pull request has both Secure Boo
 - **OpenBao.** The NAS's OpenBao unseals through dns-01. While dns-01 is down, do not restart the NAS or its OpenBao: it would stay sealed.
 - **The TPM is never cleared** in the firmware: the unlocker's keys in `/var/lib/openbao-unseal` are encrypted to it.
 - **The way back in** (step 2) is an installer image mounted in the JetKVM. Network boot is served by dns-01 itself.
+- **Step 4**: dns-01 has no `sbctl` before it runs the new system, so the second line takes the staged system's own:
+
+  ```fish
+  command ssh dns-01.internal.greyrock.io 'set s (sudo grep -m1 -o "/nix/store/[^ ]*-nixos-system[^ /]*" /boot/limine/limine.conf); and grep cryptroot $s/etc/fstab; and sudo $s/sw/bin/sbctl verify /boot/EFI/limine/BOOTX64.EFI'
+  ```
+
 - **Step 5** also stops `openbao` and `dns-sync`, and `S` also has `var/lib/openbao-unseal`. To give up, start those two as well.
 - **DHCP** moves to dns-02 at once, instead of after a minute without an answer, when dns-02's Kea gets `ha-maintenance-start` before dns-01 stops
   (`scripts/kea-command.py`, as in step 3; seen 2026-12-31). It lasts for one stop: when dns-01 is back, both return to `hot-standby` by themselves.
+  Giving up before dns-01's Kea was stopped: send dns-02 `ha-maintenance-cancel`, then check `state` as in step 3.
 - **`command ssh`, not `ssh`,** in Ghostty. Without its terminfo on the host, Ghostty 1.4.0's `ssh` wrapper runs the remote command twice, the first
   time with `command -v tic` behind it (dns-01's journal, 2026-12-31).
 
@@ -409,6 +416,8 @@ Before the encryption:
 Then steps 3 to 12 and the first boot, as on dns-02. In addition, after the first boot:
 
 - [ ] `openbao` runs on dns-01 and is unsealed, and `https://bao.greyrock.io/v1/sys/health` answers 200.
+- [ ] The NAS reaches the unlocker, which that 200 does not show. After `sudo systemctl start openbao-backup` on the NAS, its journal says
+  `unlocker certificate valid until`. Only then may the NAS restart.
 - [ ] The old systemd-boot is off the ESP, as in [Limine](../limine.md).
 
 ## andys-desktop
