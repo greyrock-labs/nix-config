@@ -50,11 +50,6 @@ spec:
       recordType: A
       targets:
         - "10.1.25.21"
-    # resolver-01
-    - dnsName: resolver-01.greyrock.io
-      recordType: A
-      targets:
-        - "10.254.53.2"
     # nas
     - dnsName: rustfs.greyrock.io
       recordType: A
