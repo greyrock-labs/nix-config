@@ -70,7 +70,7 @@ Nothing else overlaps.
 | Kea's names for the pair | `dns-01` for the primary at `.29`, `dns-02` for the standby at `.30`, whichever machine has the address; they never change |
 | Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, checked in step 3 |
 | Traits | `dnsNode` (the new stack), `dhcpNode` (Kea with names, and BIND), `kea` (Kea and `kea-sync` alone; `dhcpNode` sets it), `netboot` and `openbaoUnseal` (util-01), `dns` (Technitium until step 8) |
-| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback}`; `mySystem.kea.{interface,address,syncListen,keaAddress,serverName,active,haSources,ddns}`; `mySystem.bind.{enable,address,recursion,internal.{role,firstInstall,updaters,secondaries}}`; `mySystem.netboot.address`; `mySystem.openbaoUnseal.{address,staticKey,previous}` |
+| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback}`; `mySystem.kea.{interface,address,syncListen,keaAddress,serverName,active,haSources,ddns,hostnames}`; `mySystem.bind.{enable,address,recursion,internal.{role,newZones,primaries,updaters,secondaries}}`; `mySystem.dhcpNode.partner`; `mySystem.netboot.address`; `mySystem.openbaoUnseal.{address,staticKey,previous}` |
 | Ports on a DHCP node | DHCP 67; Kea's failover 8005, `kea-sync` 8090 on the own address, for the cluster nodes only, `kea-dhcp-ddns` `127.0.0.1:53001`; BIND 5301 on loopback and the node's own address |
 | Ports on util-01 | TFTP 69; the unlocker 8200, for the NAS only, and 9201 for its metrics |
 | Ports on a DNS node | dnsdist 53, and `127.0.0.1:5304` (always recursion); BIND 5301 on loopback and the node's address; Knot `127.0.0.1:5302`; Blocky `127.0.0.1:5303` |

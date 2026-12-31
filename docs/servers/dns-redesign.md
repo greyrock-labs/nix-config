@@ -254,8 +254,8 @@ Therefore:
 
 - `kea-sync` adds `hostname` to each reservation from NetBox's `dns_name`. **It does not today**: it sends only the MAC, the address and a description.
 - Kea sends updates through `kea-dhcp-ddns` on the same host, to dhcp-01's BIND.
-- `ddns-update-on-renew` is on. An update lost while dhcp-01 was down is made again at the next renewal. A lost removal is
-  not: the old name stays until it is used again or removed by hand. The alert on failed updates covers it, and the command goes in the runbook. My call.
+- `ddns-update-on-renew` is on, and Kea's lease cache is off (`cache-threshold` 0), because a renewal from the cache sends no update. An update lost while dhcp-01 was down is made again at the next renewal. A lost removal is
+  not: the old name stays until it is used again or removed by hand. The alert on failed updates covers it once it has a source ([step 2, task 7](dns-redesign-plan/step-2-dhcp-nodes.md#task-7-kea-writes-names)), and the command goes in the runbook. My call.
 - Devices without a reservation register the name they send, on VLANs 10, 20, 50, 60 and 99. Guest, Work and VLAN 1 register nothing. My call.
 - Conflict handling stays at `check-with-dhcid`: a device cannot take over a static name or another device's.
 

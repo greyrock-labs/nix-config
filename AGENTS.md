@@ -142,7 +142,7 @@ What it manages and the automerge policy: [docs/dependencies.md](docs/dependenci
 - `scripts/flake-check.sh`: evaluates every configuration and the flake's `checks`.
 - `scripts/flake-build.sh [host...]`: builds the named hosts, or every host and package (heavy).
 - `scripts/flake-lint.sh`: formatting, shell scripts, workflows and the scripts' own tests.
-- `scripts/flake-vm-tests.sh`: boots the VM tests `limine`, `limine-server`, `nas` and `knot`; needs `/dev/kvm`.
+- `scripts/flake-vm-tests.sh`: boots the VM tests `limine`, `limine-server`, `nas`, `knot` and `dhcp`; needs `/dev/kvm`.
 - `scripts/flake-diff.sh [base-ref]`: each host's package changes against `origin/main`.
 - `scripts/nix-in-container.sh <nix arguments>`: anything else. Update `flake.lock` as a separate run.
 
