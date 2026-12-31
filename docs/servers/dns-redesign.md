@@ -19,7 +19,7 @@ Goals:
 - What works today still works: blocking per network, rebinding protection, internal names under `greyrock.io` with public fallback, and a query
   history for the filtered and guest networks.
 
-Not goals: DHCP failover, replacing NetBox or `kea-sync`, DNS for the Work network (it
+Not goals: a third DHCP server, replacing NetBox or `kea-sync`, DNS for the Work network (it
 keeps 1.1.1.1 and 8.8.8.8), IPv6 service addresses, changes to public DNS at deSEC.
 
 It has failed if a cluster outage or an internet outage takes down internal names, if the house loses DNS during the change, or if a name that
@@ -31,19 +31,19 @@ something depends on disappears unnoticed.
 |---|---|
 | Owner, 2026-12-31 | No VMs |
 | Owner, 2026-12-31 | The DNS nodes are three NUCs: dns-01, dns-02 and one more, a NUC i7, here called dns-03 |
-| Owner, 2026-12-31 | Kea leaves the DNS nodes for one machine of its own, here called dhcp-01, a NUC i7. One is enough: its downtime is short. It runs its own BIND for the DHCP names, as zariel's gateway does |
-| Owner, 2026-12-31 | All new machines have encrypted system disks that unlock by TPM 2.0. The M900s have none, so they are not used |
-| Owner, 2026-12-31 | The OpenBao unlocker and netboot leave dns-01 for a utility node, an M720q, here called util-01, so the three DNS nodes are exactly the same. It has little to do with DNS; it is in this plan because the owner wants it done along with it |
+| Owner, 2026-12-31 | Kea leaves the DNS nodes for two machines of its own, M720qs, here called dhcp-01 and dhcp-02. They run their own BIND for the DHCP names, as zariel's gateway does. The owner has one and buys the second |
+| Owner, 2026-12-31 | Every new machine has a TPM 2.0 and an encrypted system disk that unlocks by it. The M900s have none, so they are not used |
+| Owner, 2026-12-31 | The OpenBao unlocker and netboot leave dns-01 for a utility node, the other NUC i7, here called util-01, so the three DNS nodes are exactly the same. It has little to do with DNS; it is in this plan because the owner wants it done along with it |
 | Owner, 2026-12-31 | The VPS resolvers run Knot Resolver and are the upstream of the home ones |
 | Owner, 2026-12-31 | `dns-sync` goes. Kea does the DNS registration, with the hostnames from `kea-sync`'s reservations |
 | Owner, 2026-12-31 | Devices with a hard-coded address get their names from a small static list |
-| Owner, 2026-12-31 | The DNS nodes, dhcp-01 and util-01 have hard-coded addresses |
+| Owner, 2026-12-31 | The DNS nodes, the DHCP nodes and util-01 have hard-coded addresses |
 | Owner, 2026-12-31 | The NAS takes its address from DHCP, with its reservation |
 | Owner, 2026-12-31 | The router and all switches keep hard-coded addresses. The static list below is complete |
 | Owner, 2026-12-31 | BIND runs in the cluster as zariel has it: a primary that external-dns writes to, and two secondaries |
 | Owner, 2026-12-31 | Two external-dns for BIND, as zariel has: one for routes and services, one for DNSEndpoints |
 | Owner, 2026-12-31 | Query logs go to the central log store, as zariel's do |
-| Agent | dhcp-01's BIND is the primary of the internal zones. The static list goes into the same zone, so there too |
+| Agent | dhcp-01's BIND is the primary of the internal zones, dhcp-02's a secondary. The static list goes into the same zone, so there too |
 | Agent, approved with the design | The other choices marked "my call" below |
 
 ## Approaches
@@ -85,7 +85,7 @@ client ─► 10.1.25.22 (BGP, ECMP) ─► dns-01 │ dns-02 │ dns-03      ea
   recursion = local Knot ─► resolver-01 / resolver-02 (Knot, from the root, over WireGuard)
               if that fails ─► Quad9, Cloudflare over TLS
 
-internal names:  Kea, static list ─ TSIG updates ─► BIND primary, all on dhcp-01 ─ transfer ─► dns-01, dns-02, dns-03
+internal names:  Kea (dhcp-01, dhcp-02), static list ─ TSIG updates ─► BIND primary on dhcp-01, secondary on dhcp-02 ─ transfer ─► dns-01, dns-02, dns-03
 
 greyrock.io:     external-dns ─ TSIG updates ─► BIND primary in the cluster ─► 2 secondaries there ─ transfer ─► dns-01, dns-02, dns-03
 ```
@@ -94,7 +94,8 @@ greyrock.io:     external-dns ─ TSIG updates ─► BIND primary in the cluste
 |---|---|---|
 | dns-01 | dnsdist, Blocky, Knot, BIND (secondary of every zone), FRR | |
 | dns-02, dns-03 | the same | |
-| dhcp-01 | Kea, `kea-dhcp-ddns`, `kea-sync`, BIND primary of the internal zones | |
+| dhcp-01 | Kea primary, `kea-dhcp-ddns`, `kea-sync`, BIND primary of the internal zones | |
+| dhcp-02 | Kea standby, `kea-dhcp-ddns`, `kea-sync`, BIND secondary of the internal zones | |
 | util-01 | the OpenBao unlocker, netboot | |
 | resolver-01, resolver-02 | Knot | Gatus, Caddy, CrowdSec |
 
@@ -103,21 +104,19 @@ The three DNS nodes are the same but for name, address and keys: any of them can
 `nixpkgs-stable` has modules for every part: `services.dnsdist` (2.1.3), `services.blocky` (0.38.0), `services.knot-resolver` (6.5.1), `services.bind`
 (9.20), `services.kea.dhcp-ddns` (3.2.1) and `services.frr`.
 
-## The DHCP node
+## The DHCP nodes
 
-dhcp-01 runs Kea alone; the high-availability pair of dns-01 and dns-02 ends. Work on the DNS nodes no longer touches DHCP.
+Kea stays a hot-standby pair with automatic failover, as today, on two machines that serve no clients' DNS. Work on the DNS nodes no longer touches DHCP.
 
-- **Address:** a hard-coded one of its own, and Kea's `10.1.20.29`, taken over from dns-01, so the relays keep working. `10.1.20.30` ends with dns-02's Kea and then
-  leaves the relays on the router and on office-crs309.
-- **The move:** dhcp-01 first takes dns-01's place in the pair, with dns-02 as its standby. High availability copies the leases to it, and failover is there while the new
-  machine proves itself. A week later the pair is dissolved: Kea leaves dns-02, and dhcp-01 runs without the high-availability hook. The peers' names have to
-  agree on both servers as long as there are two.
-- **`kea-sync`** runs there with its own NetBox token, webhook and secret. Those of dns-01 and dns-02 are revoked and deleted after the move.
-- **BIND** listens for the DNS nodes and Kea only; no client asks it.
-- **While dhcp-01 is down** nobody gets a new address. Devices that have one keep it at least 4 hours, on guest 2 hours and on VLAN 1 five minutes; reserved devices with
-  7-day leases more than 6 days, unless they restart. Every name stays: the DNS nodes answer from their copies for 4 weeks. An alert is critical at 5 minutes.
-- **If it dies,** it is reinstalled on another machine with this configuration: reservations come from NetBox, zones from a DNS node. Leases of unreserved devices are
-  lost, so Kea must not hand out an address that somebody still uses. How it checks that is for the builder.
+- **Addresses:** each has a hard-coded address of its own and takes over one of today's Kea addresses, `10.1.20.29` (dhcp-01) and `10.1.20.30` (dhcp-02). So the relays on
+  the router and the switch, and Kea's peers, stay as they are.
+- **The move** is one server at a time. The new machine gets the Kea address, starts without leases, and Kea's high availability copies them from the partner; the
+  second moves once both are in `hot-standby` again. The peers' names in the configuration have to agree on both servers at every point of it.
+- **`kea-sync`** runs on each with its own NetBox token, webhook and secret. Those of dns-01 and dns-02 are revoked and deleted after the move.
+- **BIND** listens for the DNS nodes, the partner and Kea only; no client asks it.
+- If dhcp-01 fails, dhcp-02 gives out addresses by itself, and every name stays: dhcp-02 and the DNS nodes answer from their copies for 4 weeks. Only names of new
+  devices are missing until dhcp-01 is back, and come with the next renewal. Nothing has to be promoted by hand.
+- The disks are encrypted and unlock by TPM, so both start without anybody after a power cut.
 
 ## The utility node
 
@@ -129,7 +128,7 @@ on dns-01.
 **The unlocker** is the one-node OpenBao with the transit key `nas-unseal`, through which the NAS's OpenBao unseals. It keeps today's rules: its API is open to the NAS
 only, its keys are encrypted to its TPM, it starts by itself after a power cut, and it never reboots while the NAS's OpenBao is down or sealed.
 
-- **It needs a TPM 2.0**, for its keys. The M720q has one, says the owner; the install reads it before anything else.
+- **It needs a TPM 2.0** for its keys. The NUC has one, says the owner; the install reads it before anything else.
 - **The transit key moves, it is not replaced.** The NAS's OpenBao and all its snapshots in B2 are sealed with it. The unlocker's data is copied from dns-01; the NAS's token is in
   it. The static key and the TLS key and certificate are new, made by the owner, with originals in the owner's 1Password as today.
 - The NAS's token at the unlocker is renewed only at the one in use and lapses after 768 hours. So the NAS has to use util-01 within 32 days of the copy, or the data is
@@ -181,25 +180,25 @@ asked both at once. Its stale limit is one day by default, and today's is three.
 
 | Zones | Primary | Secondaries |
 |---|---|---|
-| `internal.greyrock.io`, `1.10.in-addr.arpa`, `255.255.10.in-addr.arpa` | dhcp-01 | all three DNS nodes |
+| `internal.greyrock.io`, `1.10.in-addr.arpa`, `255.255.10.in-addr.arpa` | dhcp-01 | dhcp-02, and from both all three DNS nodes |
 | `greyrock.io` | the cluster ([below](#bind-in-the-cluster)) | two in the cluster, and from them all three DNS nodes |
 
 Secondaries transfer on notify and keep answering without their primary (SOA expiry 4 weeks, my call). Other private reverse names are answered by empty
 zones that the configuration declares: BIND drops its built-in ones under a global `forward only`.
 
-On dhcp-01, each writer has its own key and an `update-policy` that limits it:
+On dhcp-01, each writer has its own TSIG key and an `update-policy` that limits it:
 
 | Key for | May change |
 |---|---|
-| Kea | A and DHCID in `internal.greyrock.io`; PTR and DHCID in the reverse zones |
+| Kea on dhcp-01 and dhcp-02, one each | A and DHCID in `internal.greyrock.io`; PTR and DHCID in the reverse zones |
 | the static list | `internal.greyrock.io` and the reverse zones, through BIND's local session key |
-| the three DNS nodes | nothing; transfers only |
+| dhcp-02 and the three DNS nodes | nothing; transfers only |
 
 On the DNS nodes BIND allows recursion only to dnsdist on the same node and forwards it to the local Knot, so that an alias to a public name gets a full answer.
 
 The secondaries are the backup of dhcp-01's zones, and `TechnitiumBackup` with its B2 bucket goes. **A reinstalled dhcp-01 must not start empty**: the secondaries
 would either ignore it or copy the empty zones, and the names would be gone everywhere. If its zone files are missing, it first fetches the zones, with their
-serials and DHCID records, from a DNS node, and does not start as primary when it cannot. Only the very first install starts empty, with an explicit
+serials and DHCID records, from dhcp-02 or a DNS node, and does not start as primary when it cannot. Only the very first install starts empty, with an explicit
 setting that is removed afterwards. If all copies are lost, the names come back from this repository and the next renewals.
 
 ### BIND in the cluster
@@ -230,7 +229,7 @@ DHCP hands out the shared address first and dns-03's own address second, so clie
 
 ### Starting after a power cut
 
-OpenBao runs on the NAS, `bao.greyrock.io` is an internal name, and the NAS will get its address from Kea. So **the DNS nodes and dhcp-01 must each start with nothing
+OpenBao runs on the NAS, `bao.greyrock.io` is an internal name, and the NAS will get its address from Kea. So **the DNS nodes and the DHCP nodes must each start with nothing
 else running**. With today's modules they would not:
 
 - A unit that reads a secret waits for its file in `/run/secrets`, which is empty after a boot until OpenBao answers. BIND would wait for its TSIG keys,
@@ -243,7 +242,7 @@ Therefore:
   agent still replaces them when they change. All these machines have encrypted system disks.
 - Kea starts from the configuration on its disk and no longer waits for `kea-sync`; only a first install does. `kea-sync` waits for its secrets without
   a limit (`waitForServer`).
-- The DNS nodes and dhcp-01 have `bao.greyrock.io` in `/etc/hosts`, as the VPSs do.
+- The DNS and DHCP nodes have `bao.greyrock.io` in `/etc/hosts`, as the VPSs do.
 - Blocky keeps its lists on disk and starts without downloading them.
 
 ## Names
@@ -275,7 +274,7 @@ the leases in both Keas' logs for 24 hours (three lease times), and each one wit
 | Kind | Names | Count | Hard-coded according to |
 |---|---|---|---|
 | DNS nodes | `dns-01`, `dns-02`, and `dns-03` to come | 3 | `network.static` here; `ip a` on the first two shows no dynamic address |
-| DHCP node | `dhcp-01`, to come | 1 | `network.static` here |
+| DHCP nodes | `dhcp-01`, `dhcp-02`, both to come | 2 | `network.static` here |
 | Utility node | `util-01`, to come | 1 | `network.static` here |
 | Pods with a fixed address | `bambuddy`, `scrypted-internal`, `scrypted-video` | 3 | their HelmReleases in home-ops |
 | Router and switches | `office-gw`, `office-crs309`, `gameroom-crs309`, `garage-crs309`, `office-c08zp`, `office-c08pf`, `gameroom-c08zp`, `gameroom-c08pf`, `garage-c08zp`, `garage-c08pf` | 10 | `netbox-inbound`, which reads the static addresses from the running configurations hourly; its last run had no errors |
@@ -283,7 +282,7 @@ the leases in both Keas' logs for 24 hours (three lease times), and each one wit
 | VPS tunnel addresses | `resolver-01`, `resolver-02`, `public-edge`, `fluxer` | 4 | `wgHome.address` here |
 | Not a device | `k8s` (the API's address), `wpad` (sinkhole), `dns-probe` (monitoring) | 3 | |
 
-27 names. Everything else uses DHCP and gets its name from Kea, including the eight other APs, the Talos nodes, the KVMs, the NTP servers, the cameras and
+28 names. Everything else uses DHCP and gets its name from Kea, including the eight other APs, the Talos nodes, the KVMs, the NTP servers, the cameras and
 tailscale-exit-01; all of these took a lease in that day. `living-room-tv` and `withings-thermometer` did not, and did not answer a ping: they are off, and
 come back with their next lease. dns-01 and dns-02 each took a lease while being installed and have been static since. The `.vps.greyrock.io` names in
 NetBox are public and stay at deSEC.
@@ -333,7 +332,7 @@ This part does not depend on the home nodes: today's Technitium can use Knot ups
 
 ## Monitoring
 
-Prometheus scrapes dnsdist, Blocky, Knot and BIND on every DNS node, Kea and BIND on dhcp-01, and the cluster's three BINDs. Alerts: a part is down; a node does not announce the address; a zone's serial differs between
+Prometheus scrapes dnsdist, Blocky, Knot and BIND on every DNS node, Kea and BIND on the DHCP nodes, and the cluster's three BINDs. Alerts: a part is down; a node does not announce the address; a zone's serial differs between
 its servers for 15 minutes; dnsdist is using the public fallback; `kea-dhcp-ddns` fails updates; a blocklist is older than 48 hours; a
 node sends no query logs. The blackbox probes
 ask each node and the shared address for an internal, a `greyrock.io` and a public name.
@@ -344,17 +343,17 @@ Each is new, has one consumer and is recorded in the pull request that uses it.
 
 | Secret | Path | Used by |
 |---|---|---|
-| TSIG key, Kea | `kv/hosts/dhcp-01/kea-ddns-tsig` | Kea on dhcp-01 |
-| NetBox token and webhook secret | `kv/hosts/dhcp-01/kea-sync` | `kea-sync` on dhcp-01 |
-| Caddy's deSEC token and Google EAB key | `kv/hosts/dhcp-01/desec-caddy` and `google-trust-services-eab-caddy` | Caddy on dhcp-01, for the `kea-sync` webhook |
-| TSIG key, transfer | `kv/hosts/<host>/bind-transfer-tsig`, one per host | BIND on each DNS node, from dhcp-01 |
+| TSIG key, Kea | `kv/hosts/<host>/kea-ddns-tsig`, one per host | Kea on dhcp-01 and dhcp-02 |
+| NetBox token and webhook secret | `kv/hosts/<host>/kea-sync`, one per host | `kea-sync` on dhcp-01 and dhcp-02 |
+| Caddy's deSEC token and Google EAB key | `kv/hosts/<host>/desec-caddy` and `google-trust-services-eab-caddy` | Caddy on dhcp-01 and dhcp-02, for the `kea-sync` webhook |
+| TSIG key, transfer | `kv/hosts/<host>/bind-transfer-tsig`, one per host | BIND on dhcp-02 and on each DNS node, from dhcp-01 and dhcp-02 |
 | TSIG key, external-dns | `kv/cluster/bind-external-dns` | `external-dns-bind`, to the cluster's primary |
 | TSIG key, external-dns for DNSEndpoints | `kv/cluster/bind-external-dns-crd` | `external-dns-bind-crd`, to the cluster's primary |
 | TSIG key, cluster transfer and notify | `kv/cluster/bind-transfer` | the cluster's primary and secondaries |
 | TSIG key, `greyrock.io` transfer | `kv/hosts/<host>/bind-cluster-tsig`, one per host | BIND on each DNS node, from the cluster's secondaries |
 
-Whoever checks a key reads it too: dhcp-01 the transfer keys of the DNS nodes, the cluster the nodes' `bind-cluster-tsig`. The
-policies have to allow exactly those paths. dns-03 and dhcp-01 each need an AppRole.
+Whoever checks a key reads it too: dhcp-01 the Kea key of dhcp-02 and all transfer keys, dhcp-02 the transfer keys of the DNS nodes, the cluster the nodes' `bind-cluster-tsig`. The
+policies have to allow exactly those paths. dns-03, dhcp-01 and dhcp-02 each need an AppRole.
 
 These lose their reader and are revoked and soft-deleted in the step that removes it: `kv/shared/technitium`, `kv/cluster/technitium-external-dns`,
 `kv/hosts/dns-01/` `technitium-dns-sync`, `netbox-dns-sync`, `technitium-backup`, `technitium-backups-age` and
@@ -368,8 +367,8 @@ Three of them, `kv/shared/technitium`, `technitium-backups-age` and `backblaze-b
 Each step is live before the next starts, except that 1 and 2 can run side by side. The owner's go is needed before Kea moves in step 2, and before each of steps 5 to 9.
 
 1. **VPSs to Knot**, resolver-02 first.
-2. **The DHCP node.** Install dhcp-01 with BIND, and apply the static list. Kea moves there from dns-01, with dns-02 as its standby. Then Kea registers names, a few
-   devices first. A week after the move the pair is dissolved and Kea leaves dns-02. `dns-sync` carries on writing to Technitium, so clients notice nothing.
+2. **The DHCP nodes.** Install dhcp-01 and dhcp-02 with BIND, and apply the static list. Move Kea to them, one server at a time. Then Kea registers names, a few
+   devices first. `dns-sync` carries on writing to Technitium, so clients notice nothing.
 3. **dns-03 and BIND in the cluster**, the whole new stack, serving nobody. The two new external-dns write to the cluster's BIND **beside the old one**, which carries on.
    The NAS moves to DHCP.
    So the zones start empty, are filled by what will fill them for good, and stay current through every later step. Nothing is imported, which Kea and
@@ -395,11 +394,11 @@ restore of the last Technitium backup, so that is deleted only 30 days after ste
 | NXDOMAIN from BIND restarts on recursion, and SERVFAIL from Knot on the fallback, within a client's 2-second timeout | Knot takes over the split between BIND and public names |
 | Aliases from `greyrock.io` to `internal.greyrock.io` and to public names get full answers | external-dns writes addresses instead |
 | Multipath on office-gw and on office-crs309 with hardware routing, for UDP and TCP. Step 3 checks versions (7.25.2 and 7.25.1 in NetBox, both above 7.22) and syntax; only step 6 has two nodes to prove it with | One node is preferred |
-| The 7-day lease for reserved devices, and names surviving a restart of dhcp-01 | Longer leases for every client on those VLANs |
+| The 7-day lease for reserved devices, and names surviving a failover between the two Keas | Longer leases for every client on those VLANs |
 | All nodes start with OpenBao, NetBox, the cluster and the internet unreachable: internal names, DHCP, and the NAS getting its address | Fix before step 5 |
 | Reserved hostnames, which Kea also sends to the client, do not rename a machine. The Talos nodes set their own name (`HostnameConfig`), so they should not be affected; check one worker first | Send them to DNS only, or make the machine ignore them; before Kea gets the hostnames |
-| Kea's move: the new server gets every lease from its partner, and no client loses its address; and the same when the pair is dissolved | Revert: the old server takes its address back and copies the leases the same way |
-| dhcp-01 reinstalled: it takes its zones back from a DNS node, and no name disappears; and no unreserved address is given out twice (in the VM test; there is no copy of the zones before dns-03) | Fix before step 5 |
+| Kea's move: the new server gets every lease from its partner, and no client loses its address | Revert: the old server takes its address back and copies the leases the same way |
+| dhcp-01 reinstalled: it takes its zones back from a secondary, and no name disappears | Fix before Kea writes names |
 | With the cluster stopped, all nodes still answer `greyrock.io` names; with the primary's volume emptied, no name disappears | Fix before step 5 |
 | The NAS's OpenBao unseals through util-01, and an old snapshot still opens (step U) | The NAS goes on using dns-01's unlocker, which still runs |
 | `kea-dhcp-ddns` against BIND with these policies: add, renew, expire, conflict | Adjust the policy |

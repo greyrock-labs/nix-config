@@ -19,7 +19,7 @@ vault `OpenBao`**, nor a key file on a host.
 | Netboot | 1 The modules and the host | nix-config A, home-ops A | |
 | | 2 The install | nix-config B | 1 |
 | | 3 `next-server`, then off on dns-01 | nix-config C, D | 2 |
-| Unlocker | 4 Module and VM test | nix-config E | TPM 2.0 seen in task 1 |
+| Unlocker | 4 Module and VM test | nix-config E | 1 |
 | | 5 The data and the keys | nix-config F, G | 2, 4 |
 | | 6 Proof beside the running one | home-ops B | 5 |
 | | 7 The NAS changes over | nix-config H, home-ops C | 6, the owner's go |
@@ -34,16 +34,15 @@ vault `OpenBao`**, nor a key file on a host.
 **Files:** `nixos/modules/dns/netboot.nix` and `openbao-unseal.nix` move to `nixos/modules/utility/`; `nixos/hosts/util-01/{default,hardware,disko}.nix`;
 `nixos/hosts/dns-01/default.nix`; `flake.nix`; docs.
 
-- [ ] The owner names the M900 or boots it with any Linux. Read there and write into [Record](#record): model, `ip -br link`, `lsblk -o NAME,SIZE,MODEL,SERIAL` and
+- [ ] The machine is a NUC i7. The owner boots it with any Linux. Read there and write into [Record](#record): model, `ip -br link`, `lsblk -o NAME,SIZE,MODEL,SERIAL` and
   the disk's `/dev/disk/by-id/` name, UEFI, memory, `systemd-analyze has-tpm2` and `cat /sys/class/tpm/tpm0/tpm_version_major`. MAC and serial go in NetBox.
-- [ ] **No TPM 2.0:** part 1 goes on, with an unencrypted disk, since netboot has no secret. Part 2 stops before it starts, the unlocker stays on dns-01, and the
-  owner is told; their answer goes in the record.
+- [ ] The TPM version read is `2`, as the owner says. If not, stop and tell the owner.
 - [ ] Neither module needs the trait `dns` or `mySystem.dns.address` any more: `mySystem.netboot.address` and `mySystem.openbaoUnseal.address`, both without a
   default. dns-01 sets both to its own address. Its generated units are the same as before, byte for byte: compare `netboot-tftp.service` and `openbao.service` in
   `nix eval`.
 - [ ] util-01: traits `server`, `sshServer`, `comin`, `nodeExporter`, `smartctlExporter`, `netboot`. **No `openbaoAgent`**: what unseals OpenBao must not need it.
   If a module insists on the agent, change that module. `network.static` with the address from step 2, gateway `10.1.20.1`, `dns` dns-01 and dns-02, the four NTP
-  servers. The disk as dns-02's, LUKS2 with `tpm2-device=auto`, when there is a TPM 2.0.
+  servers. The disk as dns-02's, LUKS2 with `tpm2-device=auto`.
 - [ ] `comin.deployDelay = 1800`, half an hour before the NAS. `autoReboot.schedule = "*-*-01/2 06:00:00"`. The NAS does not reboot by itself. From task 5 on,
   util-01 has the check `nas-openbao` of the unlocker's module: it reboots only while the NAS's OpenBao is up and unsealed.
 - [ ] home-ops A: targets in `node-exporter`, `smartctl-exporter`, `comin`; `docs/overview.md`.
@@ -54,7 +53,7 @@ vault `OpenBao`**, nor a key file on a host.
 
 The owner runs it. The agent writes the block from [Install (step 23)](../README.md#install-step-23), step 7: no AppRole, no `--extra-files`, every value filled in.
 
-- [ ] With a TPM 2.0: a disk passphrase, `util-01 - Disk Recovery Key` in the owner's 1Password, given with `--disk-encryption-keys`; recorded in the table of
+- [ ] A disk passphrase, `util-01 - Disk Recovery Key` in the owner's 1Password, given with `--disk-encryption-keys`; recorded in the table of
   [disk-encryption.md](../../migration/disk-encryption.md#what-it-gives).
 - [ ] nixos-anywhere for `.#util-01`. It wipes the disk named in task 1: the agent states its model and serial again when asking.
 - [ ] First boot; the Secure Boot keys; pull request B with `boot.secureBoot.enable`; then the rest of [secure-boot.md](../../migration/secure-boot.md#turning-it-on) and the TPM by
@@ -207,7 +206,7 @@ Only after the reboot in task 7.
 
 | What | Where | Blocks | Result |
 |---|---|---|---|
-| TPM 2.0 on util-01 | the machine | part 2 | |
+| TPM 2.0 on util-01 | the machine | the install | |
 | The boot file from VLAN 10 and VLAN 20; a machine boots | live | task 3, D | |
 | The copied data starts as node `util-01`; the static key is replaced | VM; util-01 | task 6 | |
 | An old and a new snapshot open through util-01 | live | task 7 | |
@@ -216,5 +215,5 @@ Only after the reboot in task 7.
 ## Record
 
 - [ ] util-01: address, model, interface, MAC, disk, TPM.
-- [ ] Whether the unlocker moved or stays on dns-01, and the owner's word for that. Step 8 reads this line.
+- [ ] The day the unlocker moved. Step 8 reads this line.
 - [ ] The static key's id, the certificate's end, the day of the last copy. No value, hash or fingerprint.

@@ -267,11 +267,11 @@ nix-config C (both hosts), the installs, D (after them); home-ops B (targets, do
 
 ### Read on the machines first
 
-- [ ] The owner names the two M900s, or boots each with any Linux. Read there and write into [Record](#record): model, `ip -br link` (interface, MAC),
+- [ ] The machines are two M720qs; the owner has one and buys the second. Tasks 1 to 3 do not wait for it; this
+  task does. The owner boots each with any Linux. Read there and write into [Record](#record): model, `ip -br link` (interface, MAC),
   `lsblk -o NAME,SIZE,MODEL,SERIAL` and the disk's `/dev/disk/by-id/` name, UEFI or not, memory (nixos-anywhere's installer needs 1.5 GB), and
   `systemd-analyze has-tpm2` with `cat /sys/class/tpm/tpm0/tpm_version_major`.
-- [ ] **No TPM 2.0** on one of them: stop and ask the owner. The disk could not unlock by itself after a power cut, and an unencrypted one would hold the TSIG keys,
-  the NetBox token and the AppRole readable. Nothing in tasks 1 to 3 depends on the answer.
+- [ ] The TPM version read is `2` on both, as the owner says. If not, stop and tell the owner.
 - [ ] MAC, serial and the addresses of task 1 go in NetBox (device, interface). Do not move the Kea addresses yet.
 
 ### Secrets

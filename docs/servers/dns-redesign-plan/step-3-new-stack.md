@@ -410,8 +410,8 @@ nix-config C (the host), then the install, then D (Gatus); home-ops D (router, m
 
 ### Before the install
 
-- [ ] The owner names the machine, or boots it with any Linux. Read there and write here: model, `ip -br link` (interface, MAC), `lsblk -o NAME,SIZE,MODEL,SERIAL`
-  and the disk's `/dev/disk/by-id/` name, `systemd-analyze has-tpm2`, UEFI. MAC, serial and address go in NetBox (device, interface, the address step 2 reserved).
+- [ ] The machine is a NUC i7. The owner boots it with any Linux. Read there and write here: model, `ip -br link` (interface, MAC), `lsblk -o NAME,SIZE,MODEL,SERIAL`
+  and the disk's `/dev/disk/by-id/` name, `systemd-analyze has-tpm2` and `cat /sys/class/tpm/tpm0/tpm_version_major` (2), UEFI. MAC, serial and address go in NetBox (device, interface, the address step 2 reserved).
 - [ ] The key `kv/hosts/dns-03/bind-transfer-tsig`, as in [the plan](../dns-redesign-plan.md#making-a-tsig-key).
 - [ ] nix-config C: `nixos/hosts/dns-03/{default,hardware,disko}.nix`, modelled on dns-02's; `flake.nix`.
   - `network.static` with dns-03's address, gateway `10.1.20.1`, `dns = [ "127.0.0.1" ]` and then dns-01 and dns-02.

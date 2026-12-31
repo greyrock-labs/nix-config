@@ -8,8 +8,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 **Result:** three nodes that are the same but for name, address and keys. dns-01 has nothing but the DNS node's role.
 
 **Start only when** [step 7](step-7-everyone.md), task 6 is ticked, nobody has asked dns-01's Technitium since but the allowed, and [step U](step-u-utility-node.md)
-is live. If util-01 has no TPM 2.0, netboot must have moved and the owner must have said, in the record of step U, that the unlocker stays on dns-01; then the lines
-marked *unlocker stayed* below apply.
+is live.
 
 ## Task 1: the other ends of dns-01's keys
 
@@ -32,15 +31,11 @@ marked *unlocker stayed* below apply.
 
 - [ ] nix-config B: traits `dns`, `dnsSync` and `technitiumBackup` off, `dnsNode` on with `announce = true`; `network.static.dns` as dns-02's; dns-01 joins the
   reboot checks of the other two. The Technitium modules stay in the repository until step 9, so that a revert is enough. dns-01's host then sets what dns-02's
-  sets: compare the two files, only name, address, MAC, disk, `comin.deployDelay` and the reboot night differ. *Unlocker stayed:* `openbaoUnseal` stays too, with
-  its address option.
+  sets: compare the two files, only name, address, MAC, disk, `comin.deployDelay` and the reboot night differ.
 - [ ] Gone from the DNSEndpoint: `dns-01` and `dns-01-dns-sync`. Nothing else goes.
-- [ ] *Unlocker stayed:* it does not restart: the units that change (CI's diff, or `nixos-rebuild dry-activate` by the owner) do not include `openbao.service`. If they
-  do, the NAS must not restart in the meantime; say so.
 - [ ] Docs: `docs/servers/README.md`, `docs/dns-records.md`.
 - [ ] Owner's go. Merge. dns-02 and dns-03 change only their checks. dns-01 follows after 30 minutes; watch `comin_deployment_info`.
 - [ ] `10.1.20.23` passes step 5's table. Serials equal on all three nodes, both DHCP nodes and the cluster. Three next hops on both routers. A name Kea writes now arrives.
-  *Unlocker stayed:* `sealed false`, and `openbao-backup` on the NAS logs `unlocker certificate valid until`.
 
 **Rollback:** revert nix-config B. Technitium's state is on dns-01's disk and is as old as the switch; the revert of task 4 lets external-dns and `dns-sync` bring
 it up to date. Point DHCP and the redirect at it only after that. If the disk's state is unusable: the backup of task 2, by home-ops `docs/network/dns-dhcp.md`,

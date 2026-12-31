@@ -24,7 +24,7 @@ dhcp-01, dhcp-02 and util-01.
 | 5 | [Shared address](dns-redesign-plan/step-5-shared-address.md) | nix-config 3, home-ops 1; router | **yes** | step 4 without an open difference; every result that blocks step 5 good | `10.1.25.22` from dns-03, VLAN 50 on it |
 | 6 | [dns-02](dns-redesign-plan/step-6-dns-02.md) | nix-config 2, home-ops 1 | **yes** | step 5 live for a day; step 2's task 8 done | Two nodes, ECMP tested |
 | 7 | [Everyone](dns-redesign-plan/step-7-everyone.md) | nix-config 1, home-ops 1; router, switches, Talos | **yes** | step 6 live for a day | Nothing asks dns-01's Technitium |
-| 8 | [dns-01](dns-redesign-plan/step-8-dns-01.md) | nix-config 2, home-ops 2 | **yes** | a day without queries to dns-01's Technitium; step U live, or the owner's word that the unlocker stays | Three equal nodes, no Technitium |
+| 8 | [dns-01](dns-redesign-plan/step-8-dns-01.md) | nix-config 2, home-ops 2 | **yes** | a day without queries to dns-01's Technitium; step U live | Three equal nodes, no Technitium |
 | 9 | [Clean-up](dns-redesign-plan/step-9-clean-up.md) | nix-config 1, home-ops 1; the last part 30 days after step 8 | **yes** | step 8 live | No leftovers |
 | U | [util-01](dns-redesign-plan/step-u-utility-node.md): netboot, then the OpenBao unlocker | nix-config 9, home-ops 3 | **yes**, before the NAS uses it; the owner installs it and handles all keys | step 2's tasks 1 and 2 live | dns-01 without netboot and unlocker |
 
