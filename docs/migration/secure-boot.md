@@ -1,9 +1,9 @@
 # Secure Boot
 
-Secure Boot is on where `mySystem.boot.secureBoot.enable` is (`nixos/modules/secure-boot.nix`): todds-desktop and todds-workstation, and andys-desktop
-once it is installed. Of [Limine](../limine.md) only `EFI/limine/BOOTX64.EFI` is signed, with the owner's keys in `/var/lib/sbctl`. It carries the
+Secure Boot is on where `mySystem.boot.secureBoot.enable` is (`nixos/modules/secure-boot.nix`): todds-desktop and todds-workstation, dns-02 once the
+steps below are done there, and andys-desktop once it is installed. Of [Limine](../limine.md) only `EFI/limine/BOOTX64.EFI` is signed, with the owner's keys in `/var/lib/sbctl`. It carries the
 checksum of `limine.conf`, which has the checksums of the kernels and initrds, and refuses to boot when one does not match. `sbctl verify`
-therefore lists the kernels as not signed.
+therefore lists the kernels as not signed. A deployment that cannot sign it fails before it changes the boot files.
 
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
 are enrolled beside them, so Windows and option ROMs (the desktop's graphics card, network boot) still start. Each machine
@@ -20,6 +20,25 @@ Done on the workstation (2026-12-21; it has no Windows, so the Windows section d
 `kernel-*` file unsigned), `sbctl status` showed setup mode after the firmware's keys were cleared,
 `sbctl enroll-keys --microsoft` ran, and with Secure Boot switched on `bootctl status` shows `Secure Boot: enabled
 (user)`. Microsoft's keys are enrolled there too, for the option ROMs of network boot and Thunderbolt devices.
+
+## dns-02
+
+Not done yet. The steps are those of [Turning it on](#turning-it-on), through the JetKVM (`kvm-dns-02`), with these differences:
+
+- The keys (step 1) are made before the pull request that sets `boot.secureBoot.enable` is merged: comin deploys it, and without
+  `/var/lib/sbctl` the deployment fails. comin takes the place of the rebuild in step 2.
+- The firmware holds the vendor's keys (`SetupMode` is 0, read 2026-12-30), so they have to be cleared (step 3).
+- dns-01 serves DNS and DHCP during each reboot. Reboot dns-02 only while dns-01 is up.
+- dns-02 reboots itself at 04:30 on even days when a new kernel waits. If the steps are not finished before that, hold it with
+  `sudo systemctl stop auto-reboot.timer`; the next boot starts the timer again.
+
+- [x] Room on the 1 GiB ESP for Limine's files beside systemd-boot's: 909 MiB free, and the kernels and initrds of all 20 generations are
+  6 files, 170 MiB (2026-12-30).
+- [x] Keys made (the owner, 2026-12-30): `/var/lib/sbctl/keys` has `db`, `KEK` and `PK`.
+- [ ] After the deployment `sudo sbctl verify` shows `EFI/limine/BOOTX64.EFI` signed.
+- [ ] The boot at the end of step 3, still with Secure Boot off, went through Limine: `efibootmgr` has `BootCurrent` on it. Only then enroll the
+  keys. If it does not start, choose `Linux Boot Manager` (systemd-boot) in the firmware's boot menu.
+- [ ] `bootctl status` shows `Secure Boot: enabled (user)`.
 
 ## Turning it on
 

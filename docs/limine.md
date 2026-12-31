@@ -1,8 +1,10 @@
 # Limine
 
 The owner's decision (2026-12-27): the desktops boot through [Limine](https://github.com/limine-bootloader/limine) with the Catppuccin theme.
-The servers keep systemd-boot, the VPSs GRUB.
-`mySystem.boot.enable` gives a desktop Limine (`nixos/modules/limine.nix`) and a server systemd-boot (`nixos/modules/boot.nix`).
+A server with [Secure Boot](migration/secure-boot.md) boots through Limine too, because nixpkgs cannot sign systemd-boot; so far that is
+dns-02. The other home servers and the NAS have systemd-boot, the VPSs GRUB.
+`mySystem.boot.enable` gives a desktop, or a server with `mySystem.boot.secureBoot.enable`, Limine (`nixos/modules/limine.nix`), and any other
+server systemd-boot (`nixos/modules/boot.nix`).
 
 - The menu lists the newest 10 generations of the system profile and, as a group of its own, those of comin's profile. The first entry is the
   system installed last. Generations are the only snapshots: the system disks are ext4.
@@ -11,7 +13,7 @@ The servers keep systemd-boot, the VPSs GRUB.
 - [Secure Boot](migration/secure-boot.md) uses the same keys as before. The TPM unlock of an [encrypted disk](migration/disk-encryption.md) is bound to
   PCR 7, and Limine measures only into PCRs 8 and 9. On todds-desktop the TPM's event log has the owner's certificate in PCR 7 once, although
   it verified both systemd-boot and the kernel image, so Limine signed with it gives the same value: the disk unlocked without enrolling again.
-- `nixos/tests/limine.nix` boots it in a VM and takes a picture of the menu, with Secure Boot on. CI runs it when something in it changed ([CI](ci.md)).
+- `nixos/tests/limine.nix` boots it in a VM and takes a picture of the menu, with Secure Boot on, as a desktop and as a server. CI runs it when something in it changed ([CI](ci.md)).
 
 ## When it does not start
 
@@ -37,3 +39,5 @@ entry again:
 - [ ] andys-desktop: configured, so the install puts Limine on it; not installed yet. Its Windows entry needs `windowsEsp`, read at the install.
 - [x] Limine on every desktop without a setting in its host, and lanzaboote out of the flake (2026-12-27): all 11 systems evaluated to the same
   store path before and after.
+- [ ] dns-02: configured. After the switch `efibootmgr` must have `Limine` first in `BootOrder`; the old systemd-boot stays on the ESP as a way
+  back until Secure Boot is on, then its files (`EFI/systemd`, `EFI/BOOT`, `EFI/nixos`, `loader`) and firmware entry go.

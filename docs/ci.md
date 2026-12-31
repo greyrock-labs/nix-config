@@ -19,7 +19,7 @@ runner, and a second job would wait for the first. Its steps, in order:
 | Package hashes, DNS records | `ci-package-hashes.sh`, `ci-dns-records.sh` | A change is committed to the pull request and the rest is left to that commit's run ([package hashes](dependencies.md#package-hashes)) |
 | Lint | `flake-lint.sh` | The flake check `lint` (`nixos/tests/lint.nix`): `nixfmt`, `shellcheck`, `actionlint` and the tests of `ci-changes.sh`, the identity guard, `home-secrets-sync.sh`, `kea-sync.py` and `dns-sync.py` |
 | Evaluate and build | `ci-flake.sh` | Every host and package, pushed to the cache. When `flake.lock` or the comparison's scripts change, also each host's package changes, as a comment |
-| VM tests | `flake-vm-tests.sh` | `limine` and `nas` (`nixos/tests/`), with `/dev/kvm` of the runner's node |
+| VM tests | `flake-vm-tests.sh` | `limine`, `limine-server` and `nas` (`nixos/tests/`), with `/dev/kvm` of the runner's node |
 
 The lint runs every time (6 s). Nix runs a VM test only when something in it changed: mostly `flake.lock`, the NAS and the boot
 modules. PRs 8 to 10 left both unchanged. They come last, so the hosts are in the cache even when one fails. Measured on

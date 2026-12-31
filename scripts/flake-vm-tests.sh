@@ -13,4 +13,4 @@ NIX_KVM=1 exec "$here/nix-in-container.sh" build -L --no-link \
   --cores "${NIX_BUILD_CORES:-0}" --max-jobs "${NIX_MAX_JOBS:-auto}" \
   --option extra-substituters "${NIKS3_SERVER_URL:-$NIKS3_URL}" \
   --option extra-trusted-public-keys "$CACHE_PUBLIC_KEY" \
-  .#checks.x86_64-linux.limine .#checks.x86_64-linux.nas
+  .#checks.x86_64-linux.limine .#checks.x86_64-linux.limine-server .#checks.x86_64-linux.nas
