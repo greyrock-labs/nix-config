@@ -636,6 +636,9 @@ system on `main` is in niks3.
 
 #### resolver-01
 
+Since the [DNS redesign's step 1](dns-redesign-plan/step-1-vps-knot.md) this host runs Knot Resolver (`nixos/modules/resolver.nix`), and of the two HTTPS names only
+`status-resolver-01.greyrock.io` is left. What follows about Technitium, its console and `resolver-01.greyrock.io`, runbook included, is the install of 2026-12-22.
+
 `nixos/hosts/resolver-01/` (step 15, 2026-12-22): the role of [resolver-02](#resolver-02), every part in its table the
 same, with this host's values. Written from home-ops `ansible/dns-upstream/` (inventory host `resolver-01`,
 `templates/resolver-01.nmconnection`) and `docker/resolver-01/` (`git diff` against `docker/resolver-02/` as it was before
