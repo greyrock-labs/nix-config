@@ -249,7 +249,7 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 | Subtest | Asserts |
 |---|---|
 | `move` | The whole of task 6, by switching each machine between two built configurations: after each part `client` keeps its address, both new servers have every lease, and `client` never waits longer than a retry. Every state named in task 6 is seen |
-| `move-back` | From each of the points in [the table of ways back](#the-way-back), the pair is `hot-standby` again with all leases. Also: `client2` gets a lease after the old peer stopped, then the lone server dies for good; the other gets the missing lease while its Kea is stopped, and `client3` is not given that address. With an import that breaks off it gives out no lease; with only the saved copy it serves reserved devices and gives `client3` nothing |
+| `move-back` | From each of the points in [the table of ways back](#the-way-back), the pair is `hot-standby` again with all leases |
 | `release` | After `active = false` and the switch, the address is gone from the interface and does not answer ARP |
 | `conflict` | `dhcp2` told to take an address `dns2` still has: it does not use it, Kea does not start, `dns2` is undisturbed. When `dns2` lets go, `dhcp2` takes it by itself, or after the command that is then written into task 6 |
 | `transfer` | A record added on `dhcp1` is on `dhcp2` within 5 s; a transfer without a key, or with another host's, is refused |
@@ -389,8 +389,7 @@ Nothing here changes anything live.
 The standby goes first: it serves nobody in the normal state. Commands go through `scripts/kea-command.py`.
 
 - [ ] 1. `status-get` on both: `hot-standby`, in touch. Copy dns-02's leases to tmpfs.
-- [ ] 2. From now until both are `hot-standby`: save `lease4-get-all` of the server that stays every minute to tmpfs on this machine, the last good copy never overwritten by an empty
-  or failed answer. The way back needs it. On **dns-01**: `ha-maintenance-start`. `status-get`: dns-01 `partner-in-maintenance`, dns-02 `in-maintenance`. A client renews.
+- [ ] 2. On **dns-01**: `ha-maintenance-start`. `status-get`: dns-01 `partner-in-maintenance`, dns-02 `in-maintenance`. A client renews.
 - [ ] 3. Merge E. dns-02 deploys at once: Kea stops, the address goes. dns-01 is `partner-down` within seconds.
 - [ ] 4. **The address is gone:** `ip -4 a` on dns-02 does not have `10.1.20.30`, and from another host on VLAN 20 `arping -c 3 10.1.20.30` gets no answer. If
   dns-02 still has it, the owner removes it with `ip addr del`. Do not go on before.
@@ -410,7 +409,7 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
 ### Second move: `10.1.20.29`, dns-01 to dhcp-01
 
 - [ ] 1. As above, with dns-01's leases. A renewal by unicast works too: `networkctl renew` on a server of VLAN 20.
-- [ ] 2. The same copy every minute, of dhcp-02. On **dhcp-02**: `ha-maintenance-start`. dhcp-02 `partner-in-maintenance`, dns-01 `in-maintenance`. A client gets a **new** lease from dhcp-02, through the
+- [ ] 2. On **dhcp-02**: `ha-maintenance-start`. dhcp-02 `partner-in-maintenance`, dns-01 `in-maintenance`. A client gets a **new** lease from dhcp-02, through the
   router's relay and through office-crs309's (VLAN 10). This is the first time it serves alone, and the last point from which `ha-maintenance-cancel` undoes
   everything.
 - [ ] 3. Merge G. dns-01 waits 30 minutes; the owner may end that with `sudo comin confirmation accept`. Kea stops; dhcp-02 is `partner-down`.
@@ -444,18 +443,8 @@ At every point one server has all leases and serves. It is the one that must not
 | After 3 or 4 | the one that stays, alone | Revert E (or G). The old host takes the address again, copies the leases and both are `hot-standby` |
 | After 5, not `hot-standby` | the one that stays, alone or with a partner that copies | Revert F (or H) first, see that the address is **gone from the new host** by both checks, then revert E (or G). Never both reverts in one merge |
 | After 7 | both | Not needed. If the new host must go: from 2, in the other direction |
-| The one that stays fails while alone | nobody | Get it up first: it starts by itself and serves 60 seconds later. If it cannot, the other takes over, **but never with its old leases alone**: see below |
+| The one that stays fails while alone | nobody | Get it up first: it starts by itself and serves 60 seconds later. If it cannot, put the other on its feet, by the revert or by taking the address, whichever is nearer. It serves after 60 seconds. Leases are not recovered: they are all static (the owner, 2026-12-31), so each device gets its address from its reservation |
 | After both moves | dhcp-01, dhcp-02 | The same moves backwards; possible until task 8 |
-
-**When the lone server is lost for good.** The other one does not know the leases given since it stopped, and could give such an address to a second device.
-
-1. Take the newest leases there are: `/var/lib/kea` from the lost machine's disk if the owner can read it, otherwise the copy saved every minute.
-2. Put the other on its feet, by the revert or by taking the address, whichever is nearer, **with its Kea stopped**: `systemctl mask --runtime kea-dhcp4-server` before its address comes up.
-3. Write the leases into its lease file while Kea is stopped, and compare the file with the source: `compare-kea-leases.py` finds nothing missing. Only then unmask and start Kea. If the import
-   breaks off or the comparison shows a difference, Kea stays stopped.
-4. Leases from the lost machine's disk are complete: Kea starts with its pools. The copy saved every minute, or none at all, can lack the last leases: it starts **without the dynamic pools**, for
-   reserved devices only, until the longest lease has ended since the last good copy (8 hours, guest 4), or until the owner accepts the risk of a double address. Have this configuration
-   built and tested before the window.
 
 ## Task 7: Kea writes names
 
