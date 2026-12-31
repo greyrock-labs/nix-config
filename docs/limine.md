@@ -39,5 +39,5 @@ entry again:
 - [ ] andys-desktop: configured, so the install puts Limine on it; not installed yet. Its Windows entry needs `windowsEsp`, read at the install.
 - [x] Limine on every desktop without a setting in its host, and lanzaboote out of the flake (2026-12-27): all 11 systems evaluated to the same
   store path before and after.
-- [ ] dns-02: configured. After the switch `efibootmgr` must have `Limine` first in `BootOrder`; the old systemd-boot stays on the ESP as a way
-  back until Secure Boot is on, then its files (`EFI/systemd`, `EFI/BOOT`, `EFI/nixos`, `loader`) and firmware entry go.
+- [ ] dns-02: configured. Limine is first in the boot order (2026-12-30, `bootctl status`), and dns-02 booted through it. The old systemd-boot is a way
+  back only until the [disk is encrypted](migration/disk-encryption.md#dns-02): its generations expect the plain disk. Once Secure Boot is on, its files (`EFI/systemd`, `EFI/BOOT`, `EFI/nixos`, `loader`) and firmware entry go.

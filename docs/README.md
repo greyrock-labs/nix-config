@@ -30,7 +30,7 @@ dotfiles. Start at [migration/README.md](migration/README.md).
 - [FFXIV](migration/ffxiv.md)
 - [Home environment](migration/home.md): how the dotfiles are ported and the parity check.
 - [Secure Boot](migration/secure-boot.md): turning it on with the owner's keys, on a desktop or a server.
-- [Disk encryption](migration/disk-encryption.md): how the disks of todds-desktop and todds-workstation were encrypted with TPM unlock, how the install encrypts that of andys-desktop, and what to do when the TPM stops unlocking it.
+- [Disk encryption](migration/disk-encryption.md): how the disks of todds-desktop and todds-workstation were encrypted with TPM unlock, the steps for dns-02, how the install encrypts that of andys-desktop, and what to do when the TPM stops unlocking it.
 - [Install](migration/install.md): the desktops' disk layouts and install commands, run by the owner or, on his request, by an agent over SSH.
 - [Package mapping](migration/packages.md): every package on the old install and where it goes here.
 
