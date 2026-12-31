@@ -35,9 +35,11 @@ Not done yet. The steps are those of [Turning it on](#turning-it-on), through th
 - [x] Room on the 1 GiB ESP for Limine's files beside systemd-boot's: 909 MiB free, and the kernels and initrds of all 20 generations are
   6 files, 170 MiB (2026-12-30).
 - [x] Keys made (the owner, 2026-12-30): `/var/lib/sbctl/keys` has `db`, `KEK` and `PK`.
-- [ ] After the deployment `sudo sbctl verify` shows `EFI/limine/BOOTX64.EFI` signed.
-- [ ] The boot at the end of step 3, still with Secure Boot off, went through Limine: `efibootmgr` has `BootCurrent` on it. Only then enroll the
-  keys. If it does not start, choose `Linux Boot Manager` (systemd-boot) in the firmware's boot menu.
+- [x] After the deployment (2026-12-30) `sudo sbctl verify` shows `EFI/limine/BOOTX64.EFI` signed, and `bootctl status` lists Limine as the first entry
+  in the boot order.
+- [x] The boot at the end of step 3 (2026-12-30), still with Secure Boot off, went through Limine: `bootctl status` names it as the current boot loader. The keys were
+  enrolled after that; `sbctl list-enrolled-keys` lists ours and Microsoft's. `Linux Boot Manager` (systemd-boot) in the firmware's boot
+  menu is a way back only while the disk is plain; after that, step 12 of [the encryption](disk-encryption.md#dns-02).
 - [ ] `bootctl status` shows `Secure Boot: enabled (user)`.
 
 ## Turning it on

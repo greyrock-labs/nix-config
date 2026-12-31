@@ -91,6 +91,7 @@ pkgs.testers.runNixOSTest {
         machine.wait_for_unit("multi-user.target")
         assert "enabled (user)" in machine.succeed("bootctl status 2>/dev/null")
         machine.succeed("mv /root/db.key /var/lib/sbctl/keys/db/db.key")
-        machine.succeed("/run/current-system/bin/switch-to-configuration boot >&2")
+        # As nixos-rebuild runs it: in a unit, without the PATH of a shell.
+        machine.succeed("systemd-run --wait --collect --pipe --service-type=exec /run/current-system/bin/switch-to-configuration boot >&2")
   '';
 }

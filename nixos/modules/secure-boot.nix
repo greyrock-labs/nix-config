@@ -26,8 +26,8 @@ in
       [ -d "$keys" ] || exit 0
       case "''${2-}" in
         switch | boot)
-          tmp=$(mktemp -d)
-          trap 'rm -rf "$tmp"' EXIT
+          tmp=$(${lib.getExe' pkgs.coreutils "mktemp"} -d)
+          trap '${lib.getExe' pkgs.coreutils "rm"} -rf "$tmp"' EXIT
           ${lib.getExe' pkgs.sbsigntool "sbsign"} --key "$keys/db.key" --cert "$keys/db.pem" --output "$tmp/limine.efi" \
             ${config.boot.loader.limine.package}/share/limine/BOOTX64.EFI
           ;;
