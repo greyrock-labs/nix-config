@@ -1,7 +1,7 @@
 # DNS without Technitium: design
 
-Status: **approved by the owner on 2026-12-31**. Nothing is built. Kea's own machines were the owner's change on the same day, after
-the approval. The approval covers the design; the owner's go is still needed where [Order](#order) says. Facts were read on 2026-12-31 from both repositories, NetBox, Kea's log on
+Status: **approved by the owner on 2026-12-31**. Nothing is built. The own machines for Kea and for the OpenBao
+unlocker were the owner's changes on the same day, after the approval. The approval covers the design; the owner's go is still needed where [Order](#order) says. Facts were read on 2026-12-31 from both repositories, NetBox, Kea's log on
 dns-01 and dns-02, and the upstream documentation of the versions in `nixpkgs-stable`; what is only planned or untested says so. What runs today is
 home-ops `docs/network/dns-dhcp.md` and `docs/network/upstream-dns.md`.
 
@@ -32,10 +32,11 @@ something depends on disappears unnoticed.
 | Owner, 2026-12-31 | No VMs |
 | Owner, 2026-12-31 | The DNS nodes are three NUCs: dns-01, dns-02 and one more, here called dns-03 |
 | Owner, 2026-12-31 | Kea leaves the DNS nodes for two machines of its own, M900 Tinys, here called dhcp-01 and dhcp-02. They run their own BIND for the DHCP names, as zariel's gateway does |
+| Owner, 2026-12-31 | The OpenBao unlocker leaves dns-01 for a third M900 Tiny, here called unlocker-01. It has nothing to do with DNS; it is in this plan because the owner wants it done along with it |
 | Owner, 2026-12-31 | The VPS resolvers run Knot Resolver and are the upstream of the home ones |
 | Owner, 2026-12-31 | `dns-sync` goes. Kea does the DNS registration, with the hostnames from `kea-sync`'s reservations |
 | Owner, 2026-12-31 | Devices with a hard-coded address get their names from a small static list |
-| Owner, 2026-12-31 | The DNS nodes and the DHCP nodes have hard-coded addresses |
+| Owner, 2026-12-31 | The DNS nodes, the DHCP nodes and unlocker-01 have hard-coded addresses |
 | Owner, 2026-12-31 | The NAS takes its address from DHCP, with its reservation |
 | Owner, 2026-12-31 | The router and all switches keep hard-coded addresses. The static list below is complete |
 | Owner, 2026-12-31 | BIND runs in the cluster as zariel has it: a primary that external-dns writes to, and two secondaries |
@@ -90,14 +91,15 @@ greyrock.io:     external-dns ─ TSIG updates ─► BIND primary in the cluste
 
 | Host | Runs | Also keeps |
 |---|---|---|
-| dns-01 | dnsdist, Blocky, Knot, BIND (secondary of every zone), FRR | OpenBao unlocker, netboot |
+| dns-01 | dnsdist, Blocky, Knot, BIND (secondary of every zone), FRR | netboot |
 | dns-02, dns-03 | the same | |
 | dhcp-01 | Kea primary, `kea-dhcp-ddns`, `kea-sync`, BIND primary of the internal zones | |
 | dhcp-02 | Kea standby, `kea-dhcp-ddns`, `kea-sync`, BIND secondary of the internal zones | |
+| unlocker-01 | the OpenBao unlocker, nothing else | |
 | resolver-01, resolver-02 | Knot | Gatus, Caddy, CrowdSec |
 
-The three DNS nodes are equal: any of them can be reinstalled from nothing and fetches its zones again. The unlocker and netboot stay on dns-01, so the NAS's
-policy and the `next-server` option do not change.
+The three DNS nodes are equal: any of them can be reinstalled from nothing and fetches its zones again. Netboot stays on dns-01, so the `next-server` option does not
+change.
 
 `nixpkgs-stable` has modules for every part: `services.dnsdist` (2.1.3), `services.blocky` (0.38.0), `services.knot-resolver` (6.5.1), `services.bind`
 (9.20), `services.kea.dhcp-ddns` (3.2.1) and `services.frr`.
@@ -115,6 +117,18 @@ Kea stays a hot-standby pair with automatic failover, as today, on two machines 
 - If dhcp-01 fails, dhcp-02 gives out addresses by itself, and every name stays: dhcp-02 and the DNS nodes answer from their copies for 4 weeks. Only names of new
   devices are missing until dhcp-01 is back, and come with the next renewal. Nothing has to be promoted by hand.
 - The disks are encrypted and unlock by TPM like the NUCs', if the M900s have a TPM 2.0. Read that on the machines first; they must start without anybody after a power cut.
+
+## The unlocker
+
+unlocker-01 runs only the one-node OpenBao with the transit key `nas-unseal`, through which the NAS's OpenBao unseals. It keeps today's rules: its API is open to the NAS
+only, its keys are encrypted to its TPM, it starts by itself after a power cut, and it never reboots while the NAS's OpenBao is down or sealed.
+
+- **It needs a TPM 2.0.** Without one its keys would lie readable on the disk, so check that on the M900 before anything else; if it has none, the unlocker stays where it is.
+- **The transit key moves, it is not replaced.** The NAS's OpenBao and all its snapshots in B2 are sealed with it. The unlocker's data is copied from dns-01; the NAS's token is in
+  it. The static key and the TLS key and certificate are new, made by the owner, with originals in the owner's 1Password as today.
+- **No OpenBao agent** on this machine: what unseals OpenBao must not need it. My call.
+- **The move:** both unlockers run side by side until the NAS has unsealed through the new one. Only then does the NAS's `seal "transit"` stop pointing at dns-01. The NAS must not
+  restart while that is unproven. dns-01's copy is deleted after a full reboot of the NAS has unsealed through unlocker-01, and the old static and TLS keys go with it.
 
 ## The DNS nodes
 
@@ -254,13 +268,14 @@ the leases in both Keas' logs for 24 hours (three lease times), and each one wit
 |---|---|---|---|
 | DNS nodes | `dns-01`, `dns-02`, and `dns-03` to come | 3 | `network.static` here; `ip a` on the first two shows no dynamic address |
 | DHCP nodes | `dhcp-01`, `dhcp-02`, both to come | 2 | `network.static` here |
+| Unlocker | `unlocker-01`, to come | 1 | `network.static` here |
 | Pods with a fixed address | `bambuddy`, `scrypted-internal`, `scrypted-video` | 3 | their HelmReleases in home-ops |
 | Router and switches | `office-gw`, `office-crs309`, `gameroom-crs309`, `garage-crs309`, `office-c08zp`, `office-c08pf`, `gameroom-c08zp`, `gameroom-c08pf`, `garage-c08zp`, `garage-c08pf` | 10 | `netbox-inbound`, which reads the static addresses from the running configurations hourly; its last run had no errors |
 | Ruckus Unleashed | `unleashed` (floats to the master), `unleashed-master` (the R750) | 2 | home-ops `docs/network/wifi-baseline.md`, and no lease; not read on the controller |
 | VPS tunnel addresses | `resolver-01`, `resolver-02`, `public-edge`, `fluxer` | 4 | `wgHome.address` here |
 | Not a device | `k8s` (the API's address), `wpad` (sinkhole), `dns-probe` (monitoring) | 3 | |
 
-27 names. Everything else uses DHCP and gets its name from Kea, including the eight other APs, the Talos nodes, the KVMs, the NTP servers, the cameras and
+28 names. Everything else uses DHCP and gets its name from Kea, including the eight other APs, the Talos nodes, the KVMs, the NTP servers, the cameras and
 tailscale-exit-01; all of these took a lease in that day. `living-room-tv` and `withings-thermometer` did not, and did not answer a ping: they are off, and
 come back with their next lease. dns-01 and dns-02 each took a lease while being installed and have been static since. The `.vps.greyrock.io` names in
 NetBox are public and stay at deSEC.
@@ -357,10 +372,13 @@ Each step is live before the next starts, except that 1 and 2 can run side by si
 8. **dns-01**: Technitium out, the new stack in. `dns-sync`, the Technitium external-dns and the backup stop.
 9. **Clean-up**: secrets, the B2 bucket, Technitium's state, alerts and documentation.
 
+**The unlocker** is a side step, U: at any time before step 8, but never while the NAS's change to DHCP (step 3) or a change to dns-01 is under way. The owner's go is needed
+before the NAS uses it.
+
 Until step 8 dns-01's Technitium stays complete, and going back means pointing DHCP and the redirect at it again. After it, going back is a revert and a
 restore of the last Technitium backup, so that is deleted only 30 days after step 8.
 
-## To prove in steps 2 and 3
+## To prove on the way
 
 | What | If it fails |
 |---|---|
@@ -373,6 +391,7 @@ restore of the last Technitium backup, so that is deleted only 30 days after ste
 | Kea's move: the new server gets every lease from its partner, and no client loses its address | Revert: the old server takes its address back and copies the leases the same way |
 | dhcp-01 reinstalled: it takes its zones back from a secondary, and no name disappears | Fix before Kea writes names |
 | With the cluster stopped, all nodes still answer `greyrock.io` names; with the primary's volume emptied, no name disappears | Fix before step 5 |
+| The NAS's OpenBao unseals through unlocker-01, and an old snapshot still opens (step U) | The NAS goes on using dns-01's unlocker, which still runs |
 | `kea-dhcp-ddns` against BIND with these policies: add, renew, expire, conflict | Adjust the policy |
 
 A VM test in `nixos/tests/` covers everything except the router: rules, fallback, zone transfer, Kea to BIND, withdrawal of the address, and a start without OpenBao.
