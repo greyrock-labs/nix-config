@@ -22,7 +22,7 @@ and result that verified it.
 | `Todds Desktop - Disk Recovery Key` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
 | `Todds Workstation - Disk Recovery Key` (LUKS passphrase, not the desktop's) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the workstation's boot prompt and in its steps |
 | `dns-02 - Disk Recovery Key` (LUKS passphrase, that machine's own) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-02's boot prompt (JetKVM) and in its steps |
-| `dns-01 - Disk Recovery Key` (LUKS passphrase, that machine's own; **not made yet**) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-01's boot prompt (JetKVM) and in its steps |
+| `dns-01 - Disk Recovery Key` (LUKS passphrase, that machine's own) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-01's boot prompt (JetKVM) and in its steps |
 | `Andys Desktop - Disk Recovery Key` (LUKS passphrase, his machine's own; **not made yet**) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the install, the boot prompt and the TPM enrolment |
 
 ## Measured 2026-12-26, before the encryption
@@ -395,7 +395,8 @@ Before the encryption:
 
 - [x] Measured (2026-12-30): root is 799,090,409,472 bytes, ext4 of 195,090,432 blocks, 6.6G used; 909 MiB free on the ESP; TPM 2.0 usable; the disk
   has no reallocated or pending sector; kexec is allowed.
-- [ ] The Secure Boot keys are made and the passphrase is in 1Password.
+- [x] (2026-12-31) The Secure Boot keys are made (`/var/lib/sbctl/keys` has `db`, `KEK` and `PK`) and the passphrase is in 1Password: read back, it
+  has 6 words.
 - [ ] In the firmware the vendor's keys are cleared, with Secure Boot off; the installer image starts; then, from the disk, `sudo sbctl enroll-keys
   --microsoft` ran, and after one more reboot `bootctl status` shows `Secure Boot: disabled` without `(setup)`.
 

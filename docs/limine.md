@@ -40,6 +40,7 @@ entry again:
 - [x] Limine on every desktop without a setting in its host, and lanzaboote out of the flake (2026-12-27): all 11 systems evaluated to the same
   store path before and after.
 - [x] dns-02 (2026-12-30): `bootctl status` shows `Secure Boot: enabled (user)` and Limine as the current boot loader, and the disk unlocks by the TPM.
-- [ ] dns-02: the old systemd-boot is off the ESP (`EFI/systemd`, `EFI/BOOT`, `EFI/nixos`, `EFI/Linux`, `loader`; its entries expect the disk
-  before the encryption), and its firmware entry is deleted.
+- [x] dns-02 (2026-12-31): the old systemd-boot is off the ESP (`EFI/systemd`, `EFI/BOOT`, `EFI/nixos`, `EFI/Linux`, `loader`) and its firmware
+  entry `Linux Boot Manager` is deleted: `ls /boot /boot/EFI` shows only `limine` beside `EFI`, and `sbctl verify` has Limine signed. `efibootmgr`
+  still lists the firmware's own `UEFI OS` entry, second after Limine; its file is gone.
 - [ ] dns-01: configured, with [its encryption](migration/disk-encryption.md#dns-01).
