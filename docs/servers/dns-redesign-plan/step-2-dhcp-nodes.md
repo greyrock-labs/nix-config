@@ -29,10 +29,11 @@ One pull request, home-ops. No secret is made here, only who may read which path
 
 **Files:** `scripts/openbao/host_policies.py`, its test if there is one, `nixos_hosts.yaml`, `roles/approle/{dhcp-01,dhcp-02}.json`, `README.md`.
 
-- [ ] Choose four addresses in NetBox, prefix `10.1.20.0/24`: free, below the pool (`.100`), no answer to `ping`, not in either Kea's leases. For dhcp-01, dhcp-02,
-  and already now for dns-03 and util-01, because the static list names them. Create each: `dns_name` `<host>.internal.greyrock.io`, status active (reserved for the
-  two that come later), **no** tag `dhcp-reservation`. `10.1.20.29` and `.30` stay as they are until task 6.
-- [ ] `host_policies.py` refuses a path of another host today (`allowed()`), on purpose. Add one explicit exception and nothing general:
+- [x] Four addresses in NetBox: dhcp-01 `10.1.20.27`, dhcp-02 `10.1.20.28`, dns-03 `10.1.20.34`, util-01 `10.1.20.35`; each with its `dns_name`
+  `<host>.internal.greyrock.io`, active (reserved for the two that come later), without the tag `dhcp-reservation`. Before: free in NetBox and below the pool
+  (`.100`), no answer to `ping` from the desktops' network or from dns-02, no PTR, not in seven days of either Kea's log. After: all four names resolve through
+  Technitium. `10.1.20.29` and `.30` stay as they are until task 6.
+- [x] `test_host_policies.py` failed before the change (4 errors) and passes after it. `host_policies.py` refused a path of another host (`allowed()`), on purpose. Add one explicit exception and nothing general:
 
   ```python
   # Whoever checks a TSIG key reads it: BIND on dhcp-01 those of its secondaries and of dhcp-02's Kea, BIND on dhcp-02 those of the DNS nodes.
@@ -46,7 +47,7 @@ One pull request, home-ops. No secret is made here, only who may read which path
   `allowed(host, path, where)` accepts a `hosts/` path of another host only when it is in `OTHER_HOSTS.get(host, set())`. Test first: `dhcp-01` with
   `hosts/dhcp-02/kea-ddns-tsig` passes; `dhcp-01` with `hosts/dhcp-02/kea-sync`, `dhcp-02` with `hosts/dhcp-01/kea-ddns-tsig` and `dns-01` with
   `hosts/dns-02/bind-transfer-tsig` exit with "may not read".
-- [ ] `nixos_hosts.yaml`: `dhcp-01:` with its five paths, `dhcp-02:` with its three. Each `roles/approle/<host>.json` is a copy of `dns-02.json` with policy
+- [x] `nixos_hosts.yaml`: `dhcp-01:` with its five paths, `dhcp-02:` with its three. Each `roles/approle/<host>.json` is a copy of `dns-02.json` with policy
   `host-<host>` and the host's own address `/32` twice. Every connection leaves from that address, never from the Kea address. Generate the policies.
 - [ ] `scripts/openbao/host_policies.py --check` and the repository's offline tests pass. Merge.
 - [ ] The owner applies it (`apply.py` needs their login): `scripts/openbao/apply.py plan`, then `policies` and `roles`. The plan shows the two new policies and roles, nothing else.
@@ -60,8 +61,8 @@ One pull request, nix-config A. It is live on dns-01 and dns-02, so it changes h
 **Files:** `nixos/modules/dns/default.nix` split: Technitium stays, Kea goes to `nixos/modules/kea/` with `kea-base.json`, `kea-sync.py` and `kea-ha-check.py`;
 `nixos/modules/openbao-agent.nix`; both hosts; `scripts/test-netbox-sync.py` (path); `scripts/test-openbao-install.sh` or a subtest of `limine-server` for the agent.
 
-- [ ] Trait `kea`: Kea, `kea-sync`, UDP 67, TCP 8005, the site `<host>-kea-sync`, the failover part of the reboot check. Trait `dns` keeps Technitium, port 53,
-  53443, the console site and the part of the check that asks the peer. dns-01 and dns-02 set both.
+- [x] Trait `kea`: Kea, `kea-sync`, UDP 67, TCP 8005, the site `<host>-kea-sync`, the failover part of the reboot check. Trait `dns` keeps Technitium, port 53,
+  53443, the console site and the part of the check that asks the peer. dns-01 and dns-02 set both. The reboot check is two: `dns-peer` (trait `dns`) and `kea-peer` (trait `kea`).
 
   ```nix
   mySystem.kea = {
@@ -75,15 +76,15 @@ One pull request, nix-config A. It is live on dns-01 and dns-02, so it changes h
   };
   ```
 
-- [ ] **`serverName` names the slot, not the machine.** `dns-01` is the primary at `10.1.20.29` and `dns-02` the standby at `10.1.20.30`, in `kea-base.json`,
+- [x] **`serverName` names the slot, not the machine.** `dns-01` is the primary at `10.1.20.29` and `dns-02` the standby at `10.1.20.30`, in `kea-base.json`,
   whichever machine has the address. Kea refuses a heartbeat whose sender it does not know by name (3.2.1, `ha_service.cc`), so with names that differ each server
-  takes the other for dead. comin deploys the two at different times, so a renaming would make them differ for a while. Therefore the names stay for good; a comment
-  in `kea-base.json` says so.
-- [ ] `active = false`: no Kea address, no `kea-dhcp4-server`, no failover check. `kea-sync`, its site and its secret stay, so the configuration on disk is current and can be tested.
+  takes the other for dead. comin deploys the two at different times, so a renaming would make them differ for a while. Therefore the names stay for good; the
+  description of the option `serverName` says so (`kea-sync` reads `kea-base.json` as strict JSON, which has no comments).
+- [x] `active = false`: no Kea address, no `kea-dhcp4-server`, no failover check. `kea-sync`, its site and its secret stay, so the configuration on disk is current and can be tested.
   `kea-sync` never listens on the Kea address, which may be absent: on dns-01 and dns-02 on `127.0.0.1`, behind their Caddy as today, on a DHCP node on its own address.
-- [ ] `haSources` = the own addresses of dns-01, dns-02, dhcp-01 and dhcp-02 and both Kea addresses, from `addresses.nix`, which gets `dhcp-01` and `dhcp-02` with
+- [x] `haSources` = the own addresses of dns-01, dns-02, dhcp-01 and dhcp-02 and both Kea addresses, from `addresses.nix`, which gets `dhcp-01` and `dhcp-02` with
   `{ address; kea; }`, and `dns-03` and `util-01` with `{ address; }`. A server's connections leave from its own address, so all four are needed before the move.
-- [ ] Kea starts from its disk. `kea-dhcp4-server` loses `wants` and `after` on `kea-sync.service` and waits by itself for a configuration and for its address,
+- [x] Kea starts from its disk. `kea-dhcp4-server` loses `wants` and `after` on `kea-sync.service` and waits by itself for a configuration and for its address,
   since Kea refuses to start when the interface does not have it (`cfg_iface.cc`):
 
   ```nix
@@ -101,19 +102,23 @@ One pull request, nix-config A. It is live on dns-01 and dns-02, so it changes h
 
   The script loops every 2 seconds until the file is not empty and `ip -4 -o addr show dev <interface>` has the address without `tentative`. `kea-sync` loses its
   `ExecStartPost` and `TimeoutStartSec`. `apply()` already writes the file while Kea is not running.
-- [ ] `mySystem.openbaoAgent.waitForServer = true`: the wait for `/run/secrets` has no limit. `networking.hosts.${addresses.nasServices} = [ "bao.greyrock.io" ];`,
+  Proved in a VM test of dns-01 and dns-02 with the real `kea-base.json`: after a power cut, with NetBox and OpenBao away, both reach `hot-standby` and a client
+  gets its lease while `kea-sync` is not running; a restart of `kea-sync` leaves Kea's process alone; without its address Kea waits, fails after 90 seconds, tries
+  again, and starts when the address is there. That test becomes part of `nixos/tests/dhcp.nix` in task 3.
+- [x] `mySystem.openbaoAgent.waitForServer = true`: the wait for `/run/secrets` has no limit, so `multi-user.target` is not reached before OpenBao answers, as on the NAS. `networking.hosts.${addresses.nasServices} = [ "bao.greyrock.io" ];`,
   as `wg-home.nix` has it.
-- [ ] The agent's install hook restarts a unit only when the file changed. Its staging directory is empty after a boot, so today each boot restarts every reader:
+- [x] The agent's install hook (`nixos/modules/openbao-install.sh`) restarts a unit only when the file changed. Its staging directory is empty after a boot, so without this each boot restarts every reader:
 
   ```sh
   if [ -e "$path" ] && cmp -s "$staged" "$path"; then exit 0; fi
   ```
 
-  before the `install` and `try-restart` of the existing hook, with that hook's own names. Test first: the hook run twice with one value restarts the unit once; a new
-  value restarts it again.
-- [ ] `scripts/flake-diff.sh` shows no package change, `nix eval` of both hosts' unit names shows none gone, and the generated Kea configuration is the same:
+  before the `install` and `try-restart` of the existing hook, with that hook's own names. An unchanged file still gets its owner and mode.
+  `scripts/test-openbao-install.sh` failed before the change ("same value again") and passes after it. On the other hosts nothing changes: their files are all in
+  `/run/secrets`, which is empty after a boot too.
+- [x] `scripts/flake-diff.sh` shows no package change, `nix eval` of both hosts' unit names shows none gone, and the generated Kea configuration is the same:
   `kea-sync` run against one fake NetBox before and after gives equal files.
-- [ ] Docs: `docs/servers/README.md` ("Secrets", dns-01, dns-02).
+- [x] Docs: `docs/servers/README.md` ("Secrets", dns-01, dns-02).
 - [ ] Merge while both are in `hot-standby`. dns-02 deploys first and restarts its Kea. In its 30 minutes: `kea-ha-check.py` is good on dns-02. Otherwise stop dns-01 with a revert.
 - [ ] After both: `hot-standby` on both, a client renews (`kea-leases4.csv` has a new line).
 - [ ] The boot test, at dns-02's next reboot, not forced: `systemd-analyze critical-chain kea-dhcp4-server.service` does not contain `kea-sync.service`. The full test is in the VM.
@@ -432,6 +437,9 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
   |---|---|---|---|
   | `KeaDown` | `up{job="kea"} == 0`, or the exporter reports no answer from Kea | 5m | critical |
   | `KeaDdnsFailing` | `kea-dhcp-ddns` errors or timeouts rise; the metric exists from task 7 on, so check the rule again then | 15m | warning |
+- [ ] The dashboard **DHCP** (the owner asked for dashboards on 2026-12-31), in the same pull request: state of both servers and whether they are in touch, leases and free addresses per network, requests and answers
+  by type, declined addresses. Failed name registrations join it with task 7. What Kea's exporter does not offer, such as the pair's state, is left out and written in the record,
+  not guessed. Provisioned as the others are, see [step 3](step-3-new-stack.md#dashboards).
 
 ### The way back
 
@@ -478,9 +486,9 @@ in `hot-standby`.
     the lease is given and its lifetime has no effect (Kea 3.2.1 manual, "Classification Steps" and the note on additional classes). Plain, it is evaluated after
     the reservation is found and before the lease, and a class's lifetime overrides the subnet's.
   - VLAN 10's pool starts at `10.1.10.7`.
-- [ ] `kea-sync.py`: `netbox_reservations()` adds `"hostname"`, the `dns_name` without `.internal.greyrock.io`, only if it ends in that. The variable
-  `KEA_HOSTNAMES` (a comma-separated list of such short names; unset means all) limits it for the pilot. Tests: `test_hostname_is_the_short_name`,
-  `test_no_hostname_outside_the_zone`, `test_no_hostname_without_dns_name`, `test_pilot_limits_hostnames`.
+- [x] `kea-sync.py`, already merged with task 2 and switched off there: `netbox_reservations()` adds `"hostname"`, the `dns_name` without `.internal.greyrock.io`, only if it ends in that. The variable
+  `KEA_HOSTNAMES` decides for which: unset for none, `all`, or a comma-separated list of such short names. Tests: `test_hostname_is_the_short_name`,
+  `test_no_hostname_unless_wanted`, `test_no_hostname_outside_the_zone`, `test_no_hostname_without_dns_name`, `test_pilot_limits_hostnames`.
 - [ ] Pull request I with `KEA_HOSTNAMES` = one Talos worker (`k8s-02` or `k8s-03`, not k8s-01), one printer or IoT device and one desktop. Merge; check dhcp-02
   before dhcp-01 follows.
 - [ ] The pilot, after each has renewed (up to four hours, or at once with `networkctl renew`, or a reconnect):
@@ -491,7 +499,7 @@ in `hot-standby`.
   - If a machine is renamed: stop, and report which. The design allows sending names to DNS only, or making that machine ignore them.
 - [ ] Unreserved clients on the five VLANs register the name they send; none on guest, work and VLAN 1. No refused update for a reason other than a conflict: read
   both daemons' logs and write down the conflicts.
-- [ ] Pull request J: without `KEA_HOSTNAMES`.
+- [ ] Pull request J: `KEA_HOSTNAMES=all`.
 - [ ] NetBox: the tag `dhcp-reservation` comes off `dns-01`, `dns-02`, `scrypted-internal` and `bambuddy`. Kea hands out none of these: both hosts log the new count, four lower.
 - [ ] Failover, with the owner's yes, in the evening: Kea on dhcp-01 stopped for ten minutes. dhcp-02 goes to `partner-down`, a client renews there, its name stays,
   and also after dhcp-01 is back in `hot-standby`.
@@ -507,7 +515,7 @@ in `hot-standby`.
 
 When both moves are a week old, and before step 6. [Step 3](step-3-new-stack.md) does not wait for it: it starts after task 7. After it, going back to the old hosts means a revert and new secrets.
 
-- [ ] nix-config K: trait `kea` off on dns-01 and dns-02; `mySystem.dns.keaAddress`, `peer.keaAddress` and `addresses.dns-0x.kea` go; `haSources` is the two DHCP
+- [ ] nix-config K: trait `kea` off on dns-01 and dns-02; `mySystem.kea` of both and `addresses.dns-0x.kea` go; `haSources` is the two DHCP
   nodes' addresses; `dns-01-kea-sync` and `dns-02-kea-sync` leave the DNSEndpoint. Trait `dns` keeps its own reboot check, which asks the other Technitium.
   Technitium and the unlocker do not restart: read CI's diff. On dhcp-01 and dhcp-02 only the firewall changes.
 - [ ] Merge. DNS from both, `hot-standby` as before, no failed unit.

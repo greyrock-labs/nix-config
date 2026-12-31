@@ -1,5 +1,5 @@
 # netboot.xyz's UEFI boot file for firmware with its own network driver (SNP), the one Kea hands PXE clients on VLANs 10
-# and 20 (`boot-file-name` `netboot.xyz-snponly.efi`, nixos/modules/dns/kea-base.json). The release build chains the
+# and 20 (`boot-file-name` `netboot.xyz-snponly.efi`, nixos/modules/kea/kea-base.json). The release build chains the
 # menus from boot.netboot.xyz over HTTPS, so nothing else is served locally (docs/servers/README.md, "Decisions").
 # nixpkgs' `netbootxyz-efi` is the release's `netboot.xyz.efi` (iPXE's own drivers), not this file. The output is a
 # directory holding only the file, used as the TFTP root (nixos/modules/dns/netboot.nix).

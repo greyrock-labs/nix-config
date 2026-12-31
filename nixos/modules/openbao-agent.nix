@@ -12,7 +12,8 @@ let
   # The agent renders each template here first, root-only; its exec hook then installs the file at its destination
   # with its owner and mode. The OpenBao template stanza has no owner, so writing in place would leave a root-owned
   # file a service could read before it is fixed. The directory survives agent restarts, so a restart compares with
-  # what was rendered before and runs no hook (no service restart) unless a value changed.
+  # what was rendered before and runs no hook (no service restart) unless a value changed. After a boot it is empty and
+  # every hook runs; it restarts nothing for a file that is on the disk with the same contents (a `path` outside /run).
   stagingDir = "/run/openbao-agent/staging";
 
   secretModule =
@@ -27,7 +28,10 @@ let
         path = lib.mkOption {
           type = lib.types.str;
           default = "/run/secrets/${name}";
-          description = "Where the rendered file is installed.";
+          description = ''
+            Where the rendered file is installed. Below /run it is gone after a boot, and its units wait for OpenBao; on
+            the disk they start with the last value.
+          '';
         };
         owner = lib.mkOption {
           type = lib.types.str;
@@ -56,17 +60,30 @@ let
       };
     };
 
+  installer = pkgs.writeShellApplication {
+    name = "openbao-install";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.diffutils
+      config.systemd.package
+    ];
+    text = builtins.readFile ./openbao-install.sh;
+  };
   install =
     name: s:
     pkgs.writeShellScript "openbao-secret-${name}" ''
-      set -eu
-      tmp=${lib.escapeShellArg s.path}.openbao-tmp
-      ${pkgs.coreutils}/bin/install -D -m ${s.mode} -o ${lib.escapeShellArg s.owner} -g ${lib.escapeShellArg s.group} \
-        ${stagingDir}/${name} "$tmp"
-      ${pkgs.coreutils}/bin/mv -f "$tmp" ${lib.escapeShellArg s.path}
-      ${lib.optionalString (s.units != [ ]) ''
-        ${config.systemd.package}/bin/systemctl try-restart --no-block ${lib.escapeShellArgs s.units}
-      ''}
+      exec ${lib.getExe installer} ${
+        lib.escapeShellArgs (
+          [
+            "${stagingDir}/${name}"
+            s.path
+            s.owner
+            s.group
+            s.mode
+          ]
+          ++ s.units
+        )
+      }
     '';
 in
 {
@@ -81,8 +98,8 @@ in
       default = false;
       description = ''
         Whether the units that read secrets wait for them without a limit, with the agent trying again at least every 30
-        seconds: for the host that runs the OpenBao server, which can come up long after the host does. Otherwise they
-        give up after 5 minutes and stay down.
+        seconds: for the host that runs the OpenBao server, which can come up long after the host does, and for the DHCP
+        servers, which have to come up before it. Otherwise they give up after 5 minutes and stay down.
       '';
     };
     approleDir = lib.mkOption {

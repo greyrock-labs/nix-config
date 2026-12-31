@@ -7,49 +7,29 @@
 let
   cfg = config.mySystem.dns;
   host = config.networking.hostName;
-  secrets = config.mySystem.openbaoAgent.secrets;
-  # kea-sync writes Kea's whole configuration here; Kea reads it through /etc/kea/dhcp4-server.conf. Both run as Kea's
-  # user and share its state directory (/var/lib/private/kea, DynamicUser), where the leases are too.
-  keaConfig = "/var/lib/kea/kea-dhcp4.conf";
-  keaSyncPort = 8090;
 in
 {
   # The dns role of dns-01 and dns-02, the two NUCs on the Servers VLAN (20): Technitium (the two-node cluster, dns-01
-  # primary), Kea DHCPv4 in hot-standby (dns-01 primary) with kea-sync building its configuration from NetBox, and
-  # Caddy in front of the Technitium console and the sync webhooks. Written from home-ops ansible/dns/ and
-  # docker/dns-01, docker/dns-02 (01-traefik, 02-technitium, 05-kea; README in docker/dns-01; all removed in #1875 and
+  # primary) and Caddy in front of its console and the sync webhooks. Their DHCP is a trait of its own, `kea`
+  # (nixos/modules/kea). Written from home-ops ansible/dns/ and docker/dns-01, docker/dns-02
+  # (01-traefik, 02-technitium, 05-kea; README in docker/dns-01; all removed in #1875 and
   # #1880, its README now home-ops docs/network/dns-dhcp.md; Caddy replaces Traefik,
   # docs/servers/README.md, "Decisions"). dns-01 adds dns-sync
   # (./dns-sync.nix); its netboot, backup and OpenBao unseal are separate traits. dexd does not run here: a converted
   # host's names come from mySystem.dnsRecords (docs/dns-records.md).
-  options.mySystem.traits.dns = lib.mkEnableOption "the dns role: Technitium, Kea DHCPv4 with kea-sync, and Caddy";
+  options.mySystem.traits.dns = lib.mkEnableOption "the dns role: Technitium and Caddy";
 
   options.mySystem.dns = {
-    interface = lib.mkOption {
-      type = lib.types.str;
-      example = "enp85s0";
-      description = "The wired interface that carries both addresses; Kea serves DHCP on it.";
-    };
     address = lib.mkOption {
       type = lib.types.str;
       example = "10.1.20.25";
       description = "The host's first address: Technitium (DNS, console, cluster API), Caddy, and every connection the host makes.";
     };
-    keaAddress = lib.mkOption {
-      type = lib.types.str;
-      example = "10.1.20.30";
-      description = "The host's second address: Kea and kea-sync. The DHCP relays send here.";
-    };
     peer = {
       address = lib.mkOption {
         type = lib.types.str;
         example = "10.1.20.23";
-        description = "The other dns host's first address: its Technitium reaches the cluster API (53443) and its Kea's HA connections leave from it.";
-      };
-      keaAddress = lib.mkOption {
-        type = lib.types.str;
-        example = "10.1.20.29";
-        description = "The other dns host's Kea address, also admitted to Kea's HA port (8005).";
+        description = "The other dns host's first address: its Technitium reaches the cluster API (53443).";
       };
     };
   };
@@ -58,28 +38,22 @@ in
     assertions = [
       {
         assertion = config.mySystem.traits.openbaoAgent;
-        message = "mySystem.traits.dns needs mySystem.traits.openbaoAgent (Caddy's and kea-sync's secrets).";
+        message = "mySystem.traits.dns needs mySystem.traits.openbaoAgent (Caddy's secrets).";
       }
     ];
 
-    # DNS and DHCP to everyone, Caddy's 80 and 443 to everyone (Docker published Traefik's on Fedora), Technitium's
-    # cluster API only to the other node, and Kea's HA port to both of the other node's addresses (its connections come
-    # from its first address). Technitium's console (5380) and kea-sync (8090) stay closed: Caddy on this host reaches
-    # them. As home-ops ansible/dns/playbook.yaml set firewalld (tag `firewall`).
+    # DNS to everyone, Caddy's 80 and 443 to everyone (Docker published Traefik's on Fedora), and Technitium's cluster
+    # API only to the other node. Technitium's console (5380) stays closed: Caddy on this host reaches it.
+    # As home-ops ansible/dns/playbook.yaml set firewalld (tag `firewall`).
     networking.firewall = {
       allowedTCPPorts = [
         53
         80
         443
       ];
-      allowedUDPPorts = [
-        53
-        67
-      ];
+      allowedUDPPorts = [ 53 ];
       extraCommands = ''
         iptables -A nixos-fw -p tcp -s ${cfg.peer.address} --dport 53443 -j nixos-fw-accept
-        iptables -A nixos-fw -p tcp -s ${cfg.peer.address} --dport 8005 -j nixos-fw-accept
-        iptables -A nixos-fw -p tcp -s ${cfg.peer.keaAddress} --dport 8005 -j nixos-fw-accept
       '';
     };
 
@@ -94,108 +68,29 @@ in
       after = [ "network-online.target" ];
     };
 
-    # Kea DHCPv4 from nixpkgs' stable series, bound to the Kea address only. kea-sync writes its configuration
-    # (./kea-base.json: the subnets, the MSFT and HTTPClient classes, the hot-standby peers and the lease_cmds and ha
-    # hooks; plus this host's interface, its HA name and NetBox's reservations). The leases persist in
-    # /var/lib/kea/kea-leases4.csv (memfile), carried over from the Fedora host's `kea_leases` volume. The control
-    # socket is /run/kea/kea4-ctrl-socket.
-    services.kea.dhcp4 = {
-      enable = true;
-      configFile = keaConfig;
-    };
-    # Started after kea-sync has written a configuration, but not tied to it: a kea-sync restart (a new secret) must
-    # not restart Kea, which puts HA back to waiting.
-    systemd.services.kea-dhcp4-server = {
-      wants = [ "kea-sync.service" ];
-      after = [ "kea-sync.service" ];
-    };
-
-    # docker/dns-0x/05-kea/kea-sync.py: syncs at start, every 15 minutes, and on NetBox's signed webhook
-    # (https://<host>-kea-sync.greyrock.io/hook, through Caddy); sends a changed configuration to Kea (config-test,
-    # then config-set), writes it once Kea has taken it, and retries when that fails. It runs as Kea's user so it can write
-    # the configuration and use the control socket; systemd shares the state and runtime directories between the two units.
-    systemd.services.kea-sync = {
-      description = "Kea configuration from NetBox (kea-sync)";
-      wantedBy = [ "multi-user.target" ];
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
-      environment = {
-        KEA_BASE = "${./kea-base.json}";
-        KEA_CONFIG = keaConfig;
-        KEA_SOCKET = "/run/kea/kea4-ctrl-socket";
-        KEA_INTERFACE = "${cfg.interface}/${cfg.keaAddress}";
-        KEA_SERVER_NAME = host;
-        LISTEN = "${cfg.keaAddress}:${toString keaSyncPort}";
-        PYTHONDONTWRITEBYTECODE = "1";
-      };
-      serviceConfig = {
-        ExecStart = "${pkgs.python3}/bin/python3 ${./kea-sync.py}";
-        # Started once a configuration exists, so Kea, ordered after this unit, has one to read. The first one needs
-        # NetBox; the carried-over one counts.
-        ExecStartPost = "${pkgs.bash}/bin/bash -c 'until [ -s ${keaConfig} ]; do sleep 2; done'";
-        TimeoutStartSec = "10min";
-        EnvironmentFile = secrets.kea-sync-env.path;
-        DynamicUser = true;
-        User = "kea";
-        Group = "kea";
-        StateDirectory = "kea";
-        RuntimeDirectory = "kea";
-        RuntimeDirectoryMode = "0750";
-        RuntimeDirectoryPreserve = true;
-        UMask = "0077";
-        Restart = "always";
-        RestartSec = 15;
-        NoNewPrivileges = true;
-        PrivateTmp = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-      };
-    };
-
     # The Technitium console (https://<host>.greyrock.io) and the sync webhooks (https://<host>-<name>.greyrock.io/hook) on
     # the first address (nixos/modules/internal-caddy.nix), HTTP on port 80 redirected. The names point at the first
     # address in dns-01's Technitium (mySystem.dnsRecords).
     mySystem.internalCaddy = {
       enable = true;
       inherit (cfg) address;
-      sites = {
-        ${host}.upstream = "${cfg.address}:5380";
-        "${host}-kea-sync" = {
-          upstream = "${cfg.keaAddress}:${toString keaSyncPort}";
-          path = "/hook";
-        };
-      };
+      sites.${host}.upstream = "${cfg.address}:5380";
     };
 
-    # This host reboots itself only while the other one can serve alone: its Technitium resolves an outside name, and Kea
-    # sees it in touch with both sides in the normal state.
+    # This host reboots itself only while the other one can serve alone: its Technitium resolves an outside name.
+    # The trait `kea` adds its own check.
     mySystem.autoReboot.checks.dns-peer = lib.getExe (
       pkgs.writeShellApplication {
         name = "reboot-check-dns-peer";
-        runtimeInputs = [
-          pkgs.dig
-          pkgs.python3
-        ];
+        runtimeInputs = [ pkgs.dig ];
         text = ''
           answer=$(dig +short +time=3 +tries=2 @${cfg.peer.address} cloudflare.com A)
           [ -n "$answer" ] || { echo "${cfg.peer.address} does not resolve"; exit 1; }
-          python3 ${./kea-ha-check.py}
         '';
       }
     );
 
-    # kea-sync's path and key as home-ops' docker/<host>/.doco-cd.yaml read them; Caddy's own two are in
-    # nixos/modules/internal-caddy.nix. The host's policy host-<host> allows kv/hosts/<host>/*. kv/shared/technitium (the admin password) is not read: Technitium used it only at its
-    # first start, and the admin login is in the carried-over state.
-    mySystem.openbaoAgent.secrets = {
-      # kea-sync's read-only NetBox token (`kea-sync <host>` in NetBox) and the secret NetBox signs its webhook with.
-      kea-sync-env = {
-        template = ''
-          {{ with secret "kv/data/hosts/${host}/kea-sync" }}NETBOX_TOKEN={{ .Data.data.netbox_token }}
-          WEBHOOK_SECRET={{ .Data.data.webhook_secret }}{{ end }}
-        '';
-        units = [ "kea-sync.service" ];
-      };
-    };
+    # Caddy's secrets are in nixos/modules/internal-caddy.nix. kv/shared/technitium (the admin password) is not read:
+    # Technitium used it only at its first start, and the admin login is in the carried-over state.
   };
 }

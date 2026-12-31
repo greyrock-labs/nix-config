@@ -1,6 +1,7 @@
 # Formatting, shell scripts, workflows and the scripts' own tests. CI builds it; locally: scripts/flake-lint.sh.
-# Not in the shellcheck here: nixos/modules/nas/fan.sh and nixos/home/files/private/home-secrets-sync.sh. They have no
-# shebang because writeShellApplication adds it, and it runs shellcheck on them when it builds them.
+# Not in the shellcheck here: nixos/modules/nas/fan.sh, nixos/modules/openbao-install.sh, nixos/modules/kea/*.sh and
+# nixos/home/files/private/home-secrets-sync.sh. They have no shebang because writeShellApplication adds it, and it
+# runs shellcheck on them when it builds them.
 { pkgs, src }:
 pkgs.runCommand "lint"
   {
@@ -33,6 +34,7 @@ pkgs.runCommand "lint"
     bash scripts/test-ci-changes.sh
     bash scripts/test-identity-guard.sh
     bash scripts/test-home-secrets-sync.sh
+    bash scripts/test-openbao-install.sh
     python3 scripts/test-netbox-sync.py
 
     touch $out

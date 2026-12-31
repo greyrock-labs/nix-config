@@ -340,7 +340,7 @@ settings. On the DHCP nodes the exporters of Kea and BIND, which can only be rea
 
 Prometheus scrapes dnsdist, Blocky, Knot and BIND on every DNS node, Kea and BIND on the DHCP nodes, and the cluster's three BINDs. Alerts: a part is down; a node does not announce the address; a zone's serial differs between
 its servers for 15 minutes; dnsdist is using the public fallback; `kea-dhcp-ddns` fails updates; a blocklist is older than 48 hours; a
-node sends no query logs. The blackbox probes
+node sends no query logs. Five dashboards: DNS overview, the performance of each layer, queries, BIND, and DHCP. The blackbox probes
 ask each node and the shared address for an internal, a `greyrock.io` and a public name.
 
 ## Secrets

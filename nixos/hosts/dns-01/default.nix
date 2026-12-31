@@ -27,7 +27,6 @@ in
     network.static = {
       macAddress = "48:21:0b:5a:4f:a7";
       address = "${self.address}/24";
-      extraAddresses = [ "${self.kea}/24" ];
       gateway = "10.1.20.1";
       dns = [
         addresses.dns-01.address
@@ -37,13 +36,15 @@ in
     };
 
     dns = {
+      inherit (self) address;
+      peer.address = peer.address;
+    };
+
+    kea = {
       interface = "enp85s0";
       inherit (self) address;
       keaAddress = self.kea;
-      peer = {
-        inherit (peer) address;
-        keaAddress = peer.kea;
-      };
+      serverName = "dns-01";
     };
 
     # Deploys 30 minutes after dns-02 (docs/servers/README.md, "Deployment: comin").
@@ -60,6 +61,7 @@ in
       # AppRole dns-01, policy host-dns-01, bound to 10.1.20.23/32.
       openbaoAgent = true;
       dns = true;
+      kea = true;
       # Only on the cluster primary (dns-02 gets the records by zone transfer).
       dnsSync = true;
       netboot = true;

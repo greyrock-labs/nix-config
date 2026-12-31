@@ -332,8 +332,8 @@ Two things the tests showed:
 - **OpenBao's audit path stays `/openbao/audit/audit.log`.** The path is in the Raft data, and OpenBao opens that file before it reads the configuration: with
   another path in the configuration it unsealed and then stopped (`sanity check failed; unable to open`). The unit has the dataset's directory at the old path.
 - **The agent does not go through Caddy here.** Caddy's own credentials come from the agent, so it would wait for itself at every boot. It uses `10.1.25.21:8200`, the
-  address the AppRole `nas` is bound to. Its services wait for their secrets without a limit (owner, 2026-12-24; `mySystem.openbaoAgent.waitForServer`), where other
-  hosts' give up after 5 minutes: after a power cut OpenBao is sealed until dns-01 is back, and nothing on the NAS works without it. A deployment that starts one of them
+  address the AppRole `nas` is bound to. Its services wait for their secrets without a limit (owner, 2026-12-24; `mySystem.openbaoAgent.waitForServer`), where
+  those of other hosts, except the DHCP servers, give up after 5 minutes: after a power cut OpenBao is sealed until dns-01 is back, and nothing on the NAS works without it. A deployment that starts one of them
   while OpenBao is sealed waits too.
 
 The configuration runs in a VM test, `nixos/tests/nas.nix`: pools made with `altroot=/mnt`, OpenBao data written by the release's own binary, and a second machine as
