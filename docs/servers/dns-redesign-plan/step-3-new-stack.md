@@ -527,8 +527,37 @@ One pull request, home-ops.
   VM; if so, alert on `blocky_failed_downloads_total` as well.
 - [ ] Each alert seen firing once: stop the part on dns-03 (the owner, or with their yes), or test the expression with `promtool test rules`. Say beforehand which
   will reach Pushover.
-- [ ] A Grafana dashboard for the nodes, provisioned like the others: queries per node and pool, blocked share, fallback, latency, serials.
+- [ ] The four dashboards [below](#dashboards). Each panel is seen with real data from dns-03; one that stays empty goes or gets a reason.
 - [ ] Docs: `docs/monitoring/{README,alerting}.md`.
+
+### Dashboards
+
+The owner asked for these on 2026-12-31. They take the place of Technitium's console. Each is a `GrafanaDashboard` in home-ops, in one folder "DNS and DHCP" with the DHCP one of step 2, with its JSON in the repository. A variable
+`node` covers dns-02 and dns-01 as they join, so steps 6 and 8 change nothing. Read each metric's exact name from the live endpoint first.
+
+| Dashboard | Shows | From |
+|---|---|---|
+| **DNS overview** | Queries per node and pool, blocked share, use of the public fallback, answer codes, which nodes announce the shared address, each part's check, state of both VPSs' Knot, age of the blocklists | Prometheus |
+| **DNS performance** | The time and load of each layer, see the next table | Prometheus |
+| **DNS queries** | Top names, top blocked names, busiest devices, and the log to search by device, name and reason, 14 days. Only what passes Blocky is in it | VictoriaLogs |
+| **BIND** | Serial of each zone on every server, side by side; transfers and failed ones; updates taken and refused, from Kea and from external-dns; the cluster's three too | Prometheus |
+
+**DNS performance** has one row per layer, in the order a query passes them, each with median, 95th and 99th percentile where there is a histogram, queries per second, errors and timeouts, and the hit rate where it
+has a cache:
+
+| Row | Time | Notes |
+|---|---|---|
+| What clients see | dnsdist's own histogram, `dnsdist_latency` | The whole way. By node |
+| dnsdist to each server behind it | `dnsdist_server_latency`, per server: Blocky, Knot, BIND, public fallback | A running average, not a percentile. The one source for BIND: its exporter's `query_duration_seconds` is for recursion, not for answers from its zones |
+| Blocky | `blocky_request_duration_seconds`, by response type | A blocked or cached answer is Blocky's own time; a resolved one includes Knot |
+| Knot at home | Knot's latency histogram, and its cache | A cached answer is its own time; the rest includes the tunnel and the VPS |
+| Knot on the VPSs | the same metrics, job `knot-upstream` | Includes the servers on the internet |
+| Tunnel | blackbox `wg_upstream` | The round trip alone |
+
+- Each time **includes the layers below it**. The dashboard says so in its header, and no panel subtracts percentiles, which gives wrong numbers. A slow layer shows as the first row, from the bottom, that rises.
+- Below the rows: CPU and memory of each part's unit if node-exporter has them, otherwise of the node.
+- Check that the histograms come through Vector unchanged: the same buckets as on loopback.
+- [ ] Proof: delay the tunnel in the VM, or compare a fresh name with a cached one on dns-03: the right rows rise and the others do not.
 
 ## Task 7: The remaining proofs
 

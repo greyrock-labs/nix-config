@@ -432,6 +432,9 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
   |---|---|---|---|
   | `KeaDown` | `up{job="kea"} == 0`, or the exporter reports no answer from Kea | 5m | critical |
   | `KeaDdnsFailing` | `kea-dhcp-ddns` errors or timeouts rise; the metric exists from task 7 on, so check the rule again then | 15m | warning |
+- [ ] The dashboard **DHCP** (the owner asked for dashboards on 2026-12-31), in the same pull request: state of both servers and whether they are in touch, leases and free addresses per network, requests and answers
+  by type, declined addresses. Failed name registrations join it with task 7. What Kea's exporter does not offer, such as the pair's state, is left out and written in the record,
+  not guessed. Provisioned as the others are, see [step 3](step-3-new-stack.md#dashboards).
 
 ### The way back
 
