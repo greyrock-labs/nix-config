@@ -1,7 +1,7 @@
 # Secure Boot
 
-Secure Boot is on where `mySystem.boot.secureBoot.enable` is (`nixos/modules/secure-boot.nix`): todds-desktop and todds-workstation, dns-02 once the
-steps below are done there, and andys-desktop once it is installed. Of [Limine](../limine.md) only `EFI/limine/BOOTX64.EFI` is signed, with the owner's keys in `/var/lib/sbctl`. It carries the
+Secure Boot is on where `mySystem.boot.secureBoot.enable` is (`nixos/modules/secure-boot.nix`): todds-desktop, todds-workstation and dns-02, dns-01 once its
+[steps](disk-encryption.md#dns-01) are done, and andys-desktop once it is installed. Of [Limine](../limine.md) only `EFI/limine/BOOTX64.EFI` is signed, with the owner's keys in `/var/lib/sbctl`. It carries the
 checksum of `limine.conf`, which has the checksums of the kernels and initrds, and refuses to boot when one does not match. `sbctl verify`
 therefore lists the kernels as not signed. A deployment that cannot sign it fails before it changes the boot files.
 
@@ -23,7 +23,7 @@ Done on the workstation (2026-12-21; it has no Windows, so the Windows section d
 
 ## dns-02
 
-Not done yet. The steps are those of [Turning it on](#turning-it-on), through the JetKVM (`kvm-dns-02`), with these differences:
+Done on 2026-12-30. The steps were those of [Turning it on](#turning-it-on), through the JetKVM (`kvm-dns-02`), with these differences:
 
 - The keys (step 1) are made before the pull request that sets `boot.secureBoot.enable` is merged: comin deploys it, and without
   `/var/lib/sbctl` the deployment fails. comin takes the place of the rebuild in step 2.
@@ -40,7 +40,7 @@ Not done yet. The steps are those of [Turning it on](#turning-it-on), through th
 - [x] The boot at the end of step 3 (2026-12-30), still with Secure Boot off, went through Limine: `bootctl status` names it as the current boot loader. The keys were
   enrolled after that; `sbctl list-enrolled-keys` lists ours and Microsoft's. `Linux Boot Manager` (systemd-boot) in the firmware's boot
   menu is a way back only while the disk is plain; after that, step 12 of [the encryption](disk-encryption.md#dns-02).
-- [ ] `bootctl status` shows `Secure Boot: enabled (user)`.
+- [x] `bootctl status` shows `Secure Boot: enabled (user)` (2026-12-30). After `enroll-keys` the firmware stayed in setup mode until the next reboot.
 
 ## Turning it on
 

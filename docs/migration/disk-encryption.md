@@ -2,7 +2,7 @@
 
 How the root partition was encrypted in place with LUKS2, unlocked at boot by the TPM. Asked for by the owner on 2026-12-26.
 Status: todds-desktop and todds-workstation **done on 2026-12-26**; both boot without a prompt. [andys-desktop](#andys-desktop) is not installed yet and
-gets encrypted by its install. [dns-02](#dns-02) is the first server and is not done yet. The workstation's own numbers and steps are in
+gets encrypted by its install. [dns-02](#dns-02) is the first server, **done on 2026-12-30**; [dns-01](#dns-01) is next. The workstation's own numbers and steps are in
 [todds-workstation](#todds-workstation), and the numbered sections before it are the desktop's. Each box is ticked with the command
 and result that verified it.
 
@@ -22,6 +22,7 @@ and result that verified it.
 | `Todds Desktop - Disk Recovery Key` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
 | `Todds Workstation - Disk Recovery Key` (LUKS passphrase, not the desktop's) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the workstation's boot prompt and in its steps |
 | `dns-02 - Disk Recovery Key` (LUKS passphrase, that machine's own) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-02's boot prompt (JetKVM) and in its steps |
+| `dns-01 - Disk Recovery Key` (LUKS passphrase, that machine's own) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-01's boot prompt (JetKVM) and in its steps |
 | `Andys Desktop - Disk Recovery Key` (LUKS passphrase, his machine's own; **not made yet**) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the install, the boot prompt and the TPM enrolment |
 
 ## Measured 2026-12-26, before the encryption
@@ -263,8 +264,8 @@ Secure Boot must be on **before** the TPM is enrolled, because its state is what
 
 ## dns-02
 
-Not done yet. The desktop's method with this machine's numbers, from an installer that nixos-anywhere starts from the running system, so
-no stick or network boot. dns-01 serves DNS and DHCP alone from step 5 to the first boot: do not touch dns-01, or change an IP address in
+Done on 2026-12-30. The desktop's method with this machine's numbers, from an installer that nixos-anywhere starts from the running system, so
+no stick or network boot. dns-01 served DNS and DHCP alone from step 5 to the first boot, about an hour and a half: do not touch dns-01, or change an IP address in
 NetBox, meanwhile. Without Secure Boot the TPM key would be bound to nothing useful, so [Secure Boot](secure-boot.md#dns-02) is prepared first
 (keys enrolled) and switched on in step 12.
 
@@ -292,7 +293,7 @@ Run from todds-desktop, one block at a time. If a line does not show what is wri
   for h in dns-01 dns-02; ssh $h.internal.greyrock.io sudo nix shell nixpkgs#python3 -c python3 - ha-heartbeat < scripts/kea-command.py; end
   ```
 
-- [ ] 4. The encrypted layout is the next boot. `boot` ends without an error, and the second line shows `cryptroot` in the
+- [x] 4. The encrypted layout is the next boot. `boot` ends without an error, and the second line shows `cryptroot` in the
   system that Limine starts by default, and Limine signed:
 
   ```fish
@@ -300,7 +301,7 @@ Run from todds-desktop, one block at a time. If a line does not show what is wri
   ssh dns-02.internal.greyrock.io 'grep cryptroot (sudo grep -m1 -o "/nix/store/[^ ]*-nixos-system[^ /]*" /boot/limine/limine.conf)/etc/fstab; and sudo sbctl verify /boot/EFI/limine/BOOTX64.EFI'
   ```
 
-- [ ] 5. The state, stopped, in one file on the desktop, whose disk is encrypted (`~/.cache` is not in the backup). The last command compares
+- [x] 5. The state, stopped, in one file on the desktop, whose disk is encrypted (`~/.cache` is not in the backup). The last command compares
   the file with dns-02's disk and must print `state matches`:
 
   ```fish
@@ -319,14 +320,22 @@ Run from todds-desktop, one block at a time. If a line does not show what is wri
   From the installer, as long as step 9 has not started: `reboot`, choose a generation from before step 4 in Limine's menu through the
   JetKVM (each one step 4 made, also in a failed attempt, expects an encrypted disk), then the command above. dns-02 has no `git`, hence `github:`.
 
-- [ ] 6. The installer runs, from memory. **Only the phase `kexec`**: `disko` would wipe the disk.
+- [x] 6. The installer runs, from memory. **Only the phase `kexec`**: `disko` would wipe the disk.
 
   ```fish
   nix run nixpkgs#nixos-anywhere -- --flake 'git+https://github.com/greyrock-labs/nix-config?ref=dns-02-luks#dns-02' --target-host todd@dns-02.internal.greyrock.io --phases kexec
   ssh -t root@dns-02.internal.greyrock.io
   ```
 
-- [ ] 7. In that session, look at the partition:
+  The installer has no `cryptsetup` and no `tmux`. Both come from nixpkgs into its memory, the first line before the second, and every later
+  step runs in that session. After a lost connection the first line with `attach -t luks` in place of `new -s luks` opens it again.
+
+  ```sh
+  nix --extra-experimental-features 'nix-command flakes' run nixpkgs#tmux -- new -s luks
+  nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#cryptsetup
+  ```
+
+- [x] 7. In that session, look at the partition:
 
   ```sh
   P=/dev/disk/by-partlabel/disk-system-root
@@ -334,7 +343,7 @@ Run from todds-desktop, one block at a time. If a line does not show what is wri
   ```
 
   Expect `744.2G`, `ext4`, no mount point and the serial `PHWL52240391800RGN`. **Stop if any of them differs.**
-- [ ] 8. Shrink the filesystem:
+- [x] 8. Shrink the filesystem:
 
   ```sh
   e2fsck -f -p $P && resize2fs $P 195082240
@@ -342,15 +351,15 @@ Run from todds-desktop, one block at a time. If a line does not show what is wri
 
   It ends with `is now 195082240 (4k) blocks long`. Do not go on without that line. When `e2fsck` corrected something it stops before the shrink:
   run the block again.
-- [ ] 9. Encrypt. Answer `YES`, then type the passphrase twice:
+- [x] 9. Encrypt. Answer `YES`, then type the passphrase twice:
 
   ```sh
   cryptsetup reencrypt --encrypt --type luks2 --reduce-device-size 32m $P
   ```
 
-  Interrupted: connect again, or after a power cut start the installer of step 2. Set `P` again and look at the partition as in step 7 (it now
+  It took 81 minutes (156.8 MiB/s). Interrupted: connect again, or after a power cut start the installer of step 2. Set `P` again and look at the partition as in step 7 (it now
   shows `crypto_LUKS`), then run `cryptsetup reencrypt --resume-only $P`. Never start over, never format.
-- [ ] 10. Open it, check it, let the filesystem use the whole space again, and look inside. Go on only when it prints `ready`. When `e2fsck` repaired
+- [x] 10. Open it, check it, let the filesystem use the whole space again, and look inside. Go on only when it prints `ready`. When `e2fsck` repaired
   something it stops here: run `e2fsck -f -p` until it finds nothing, then the rest:
 
   ```sh
@@ -358,17 +367,58 @@ Run from todds-desktop, one block at a time. If a line does not show what is wri
     mount -o ro /dev/mapper/cryptroot /mnt && ls /mnt/var/lib && umount /mnt && cryptsetup close cryptroot && echo ready
   ```
 
-- [ ] 11. Only now merge the pull request with the layout, before the reboot: comin must find it on `main`.
-- [ ] 12. `reboot`, go into the firmware through the JetKVM, switch Secure Boot on, boot and type the passphrase.
+- [x] 11. Only now merge the pull request with the layout, before the reboot: comin must find it on `main`.
+- [x] 12. `reboot`, go into the firmware through the JetKVM, switch Secure Boot on, boot and type the passphrase.
   If it does not start, switch Secure Boot off and try again; if that fails too, open the disk from the installer of step 2.
 
 ### First boot and the TPM
 
-- [ ] `bootctl status` shows `Secure Boot: enabled (user)`, `/` is on `/dev/mapper/cryptroot`, no unit failed, and step 3's checks pass, also with
+- [x] `bootctl status` shows `Secure Boot: enabled (user)`, `/` is on `/dev/mapper/cryptroot`, no unit failed, and step 3's checks pass, also with
   `@10.1.20.25`.
-- [ ] TPM enrolled, with the `systemd-cryptenroll` command of [section 4](#4-first-boot-and-the-tpm).
-- [ ] A reboot unlocks without a prompt.
-- [ ] The copy of the state is deleted (`rm ~/.cache/dns-02-state.tar`): it holds the AppRole, the Secure Boot keys and the SSH host keys.
+- [x] TPM enrolled in key slot 1, with the `systemd-cryptenroll` command of [section 4](#4-first-boot-and-the-tpm).
+- [x] A reboot unlocks without a prompt (the owner; `systemd-cryptsetup@cryptroot` took 0.6 seconds).
+- [x] The copy of the state is deleted (`rm ~/.cache/dns-02-state.tar`): it holds the AppRole, the Secure Boot keys and the SSH host keys.
+- [x] What nixos-anywhere left on the host is deleted: `~/kexec`, and `~/.ssh/authorized_keys` with only its temporary key.
+
+## dns-01
+
+Not done yet. The steps are [dns-02](#dns-02)'s, with `dns-01` for `dns-02` in every command, the branch `dns-01-secure-boot-luks`, dns-02
+(`10.1.20.25`) as the peer that step 3 checks, and these differences. The disk is the same model and size, so the numbers in steps 7 and 8 hold,
+but **the serial is `PHWL4343005F800RGN`**. One pull request has both Secure Boot and the layout, so the Secure Boot keys come first.
+
+- **OpenBao.** The NAS's OpenBao unseals through dns-01. While dns-01 is down, do not restart the NAS or its OpenBao: it would stay sealed.
+- **The TPM is never cleared** in the firmware: the unlocker's keys in `/var/lib/openbao-unseal` are encrypted to it.
+- **The way back in** (step 2) is an installer image mounted in the JetKVM. Network boot is served by dns-01 itself.
+- **Step 4**: dns-01 has no `sbctl` before it runs the new system, so the second line takes the staged system's own:
+
+  ```fish
+  command ssh dns-01.internal.greyrock.io 'set s (sudo grep -m1 -o "/nix/store/[^ ]*-nixos-system[^ /]*" /boot/limine/limine.conf); and grep cryptroot $s/etc/fstab; and sudo $s/sw/bin/sbctl verify /boot/EFI/limine/BOOTX64.EFI'
+  ```
+
+- **Step 5** also stops `openbao` and `dns-sync`, and `S` also has `var/lib/openbao-unseal`. To give up, start those two as well.
+- **DHCP** moves to dns-02 at once, instead of after a minute without an answer, when dns-02's Kea gets `ha-maintenance-start` before dns-01 stops
+  (`scripts/kea-command.py`, as in step 3; seen 2026-12-31). It lasts for one stop: when dns-01 is back, both return to `hot-standby` by themselves.
+  Giving up before dns-01's Kea was stopped: send dns-02 `ha-maintenance-cancel`, then check `state` as in step 3.
+- **`command ssh`, not `ssh`,** in Ghostty. Without its terminfo on the host, Ghostty 1.4.0's `ssh` wrapper runs the remote command twice, the first
+  time with `command -v tic` behind it (dns-01's journal, 2026-12-31).
+
+Before the encryption:
+
+- [x] Measured (2026-12-30): root is 799,090,409,472 bytes, ext4 of 195,090,432 blocks, 6.6G used; 909 MiB free on the ESP; TPM 2.0 usable; the disk
+  has no reallocated or pending sector; kexec is allowed.
+- [x] (2026-12-31) The Secure Boot keys are made (`/var/lib/sbctl/keys` has `db`, `KEK` and `PK`) and the passphrase is in 1Password: read back, it
+  has 6 words.
+- [x] (2026-12-31) The vendor's keys are cleared in the firmware, with Secure Boot off, and `sbctl enroll-keys --microsoft` ran from the disk: the
+  firmware's `PK`, `KEK` and `db` contain the certificates of `/var/lib/sbctl/keys`. After one more reboot `bootctl status` shows
+  `Secure Boot: disabled` without `(setup)`.
+- [ ] The installer image starts from the JetKVM.
+
+Then steps 3 to 12 and the first boot, as on dns-02. In addition, after the first boot:
+
+- [ ] `openbao` runs on dns-01 and is unsealed, and `https://bao.greyrock.io/v1/sys/health` answers 200.
+- [ ] The NAS reaches the unlocker, which that 200 does not show. After `sudo systemctl start openbao-backup` on the NAS, its journal says
+  `unlocker certificate valid until`. Only then may the NAS restart.
+- [ ] The old systemd-boot is off the ESP, as in [Limine](../limine.md).
 
 ## andys-desktop
 
