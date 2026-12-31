@@ -180,6 +180,11 @@
           modules = baseModules ++ [ ./nixos/hosts/nas ];
           specialArgs = { inherit inputs; };
         };
+        # Knot Resolver as the VPS resolvers run it (scripts/flake-vm-tests.sh).
+        knot = import ./nixos/tests/knot.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          resolver = inputs.self.nixosConfigurations.resolver-02;
+        };
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
         # Limine's menu and boot in a VM (scripts/flake-vm-tests.sh).
         limine = import ./nixos/tests/limine.nix {

@@ -1,0 +1,166 @@
+# Step 1: the VPS resolvers run Knot
+
+Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "VPS resolvers". Read also `nixos/modules/resolver.nix`, `wg-home.nix` and home-ops
+`docs/network/upstream-dns.md`.
+
+**Result:** resolver-01 and resolver-02 answer home's queries with Knot Resolver, recursing from the root. Today's Technitium at home uses them unchanged.
+
+**Interfaces**
+
+- Consumes: `mySystem.wgHome.address` (`10.254.53.2`, `10.254.53.6`), `mySystem.resolver.dnsClients`.
+- Produces: `nixos/modules/knot-resolver.nix` (trait-free helper used by step 3 too); the answer `192.0.2.53` for every name below
+  `upstream-check.internal.greyrock.io`; metrics at `http://<tunnel address>:9153/knot/metrics`.
+
+**Not here:** dns-03 joins the clients, tunnels and Gatus in step 3, when its address is known. The shared address joins in step 5. The DHCP nodes and util-01 never ask the VPSs.
+
+## Task 1: Knot on resolver-02
+
+One pull request, nix-config. resolver-01 keeps Technitium, so home always has a resolver that did not change.
+
+**Files:** create `nixos/modules/knot-resolver.nix`; modify `nixos/modules/resolver.nix`, `nixos/modules/default.nix`,
+`nixos/hosts/resolver-02/default.nix`.
+
+- [x] `nixos/modules/resolver.nix`: option `mySystem.resolver.knot = lib.mkEnableOption "Knot Resolver instead of Technitium"`. Everything that is Technitium's (service,
+  `technitium-settings`, the site `${host}`, the secret `technitium-admin`) goes under `lib.mkIf (!cfg.knot)`; Gatus, `status-${host}`, the firewall and the tunnel stay.
+  2026-12-31: `nix eval` of resolver-01's `toplevel.drvPath` is the same before and after (`60vhbs0r…`); resolver-02's agent secrets no longer have `technitium-admin`.
+- [x] `nixos/modules/knot-resolver.nix`: what both kinds of host share.
+
+  ```nix
+  options.mySystem.knot = {
+    enable = lib.mkEnableOption "Knot Resolver";
+    settings = lib.mkOption { type = lib.types.attrs; default = { }; };
+  };
+  config = lib.mkIf cfg.enable {
+    services.knot-resolver = {
+      enable = true;
+      settings = lib.recursiveUpdate {
+        management.interface = "127.0.0.1@8453";
+        monitoring.metrics = "always";
+        logging.level = "notice";
+      } cfg.settings;
+    };
+    # The unit has no Restart=. Its supervisord restarts the manager and the workers, but nothing restarts supervisord.
+    systemd.services.knot-resolver.serviceConfig = { Restart = "always"; RestartSec = "2s"; };
+    # The module would make Knot the host's own resolver.
+    networking.resolvconf.useLocalResolver = false;
+  };
+  ```
+
+  Differs from the first plan: `Restart`. nixpkgs' unit has none (read in 6.5.1's `knot-resolver.service`). In a VM, Knot answered again within 6 seconds of a `SIGKILL` of
+  its main process.
+
+- [x] Metrics, in `resolver.nix`: Knot's management API can also change its configuration, so only its metrics leave the host, through the Caddy that serves the status page:
+
+  ```nix
+  services.caddy.virtualHosts."http://:9153".extraConfig = ''
+    bind ${address}
+    handle /knot/metrics {
+      rewrite * /metrics/prometheus
+      reverse_proxy 127.0.0.1:8453
+    }
+    handle {
+      abort
+    }
+  '';
+  mySystem.monitoring.ports = [ 9153 ];
+  ```
+
+  The home nodes have no Caddy and do this otherwise (steps 2 and 3).
+
+  Differs from the first plan: the site had the address as its name. Caddy then answers a request by host name, such as Prometheus's, with an empty 200.
+
+  2026-12-31, the VM test `knot` (`nixos/tests/knot.nix`: resolver-02's own Knot settings and this site): `/knot/metrics` gives `resolver_request_total` and the rest, by address and by host name; `/`, `/v1/config` and
+  `/knot/metrics/../../v1/config` are cut off; port 8453 refuses from outside.
+- [x] The resolver's settings, in `resolver.nix` under `lib.mkIf cfg.knot`:
+
+  ```nix
+  mySystem.knot = {
+    enable = true;
+    settings = {
+      workers = 2;                    # both VPSs have 2 vCPU
+      network = {
+        do-ipv6 = false;              # no global IPv6 address
+        listen = [ { interface = address; port = 53; freebind = true; } ];
+      };
+      cache.size-max = "200M";
+      views = [
+        { subnets = [ "0.0.0.0/0" "::/0" ]; answer = "refused"; }
+        { subnets = cfg.dnsClients; answer = "allow"; }
+      ];
+      local-data.rules = [
+        { name = "upstream-check.internal.greyrock.io"; subtree = "redirect"; address = "192.0.2.53"; ttl = "5s"; }
+      ];
+    };
+  };
+  ```
+
+  Validation, QNAME minimization and "no client subnet, no query log" are Knot's defaults (6.5.1 documentation: `options.minimize` is true, `dnssec` is on); do not set
+  them, and check them below. `subnets` takes addresses without a prefix length (documentation, "Views").
+
+  2026-12-31: `kresctl validate` passes in the build of `knot-resolver.yaml`. In the same VM a query from `10.1.20.23` gets `192.0.2.53` over UDP and TCP, one from
+  `10.1.10.9` gets REFUSED, so the narrower view wins; `systemctl reload` works; memory 155 MB when idle.
+- [x] `nixos/hosts/resolver-02/default.nix`: `resolver.knot = true;`.
+- [ ] Local: `scripts/flake-lint.sh` and `scripts/flake-check.sh` pass (the module validates Knot's settings at build; CI does that part).
+- [x] The console name `resolver-02.greyrock.io` leaves `kubernetes/dns/dnsendpoint.yaml` (`scripts/dns-records.sh`, or CI commits it). Nothing else may leave: `git diff` shows
+  one name. 2026-12-31: `scripts/dns-records.sh` removed only `resolver-02.greyrock.io`.
+- [x] Docs in the pull request: `docs/servers/README.md` (the table "What runs where", the resolver's section, the secret `technitium`), `docs/dns-records.md` if it names the console.
+- [x] Before the merge, from dns-02 or a cluster pod: save the answers of the check below against `10.254.53.6`, for comparison.
+  2026-12-31, from dns-01: Technitium gave NOERROR with `ad`, SERVFAIL, NOERROR with `+cd`, NOERROR over TCP, `64.188.8.13`, and NXDOMAIN for the check name.
+- [ ] Merge. `comin_deployment_info{instance=~"resolver-02.*"}` shows the new commit with status `done`.
+
+**Checks**, from an allowed client. The workstation is not one: use `tssh dns-01`, which has no `dig`; `nix shell nixpkgs#dig -c dig …` works there.
+
+- [ ] `dig @10.254.53.6 cloudflare.com +dnssec`: NOERROR, flag `ad`.
+- [ ] `dig @10.254.53.6 dnssec-failed.org`: SERVFAIL. With `+cd`: NOERROR.
+- [ ] `dig @10.254.53.6 abc123.upstream-check.internal.greyrock.io +short`: `192.0.2.53`.
+- [ ] `dig @10.254.53.6 example.org +tcp`: NOERROR.
+- [ ] `dig @10.254.53.6 whoami.akamai.net +short`: the VPS's own public address, so nothing forwards.
+- [ ] From public-edge, `dig @64.188.8.13 example.org`: no answer, on UDP and TCP. `10.254.53.6:8453` refuses a connection from a cluster node, and
+  `curl http://10.254.53.6:9153/` is cut off while `/knot/metrics` answers from k8s-01, by address and as `resolver-02.internal.greyrock.io`.
+- [ ] Home still resolves: blackbox `dns_upstream` and `dns_home_public` are 1 for every target; `status-resolver-02.greyrock.io` shows green.
+- [ ] Half a day later: no restart of `knot-resolver`, memory below 600 MB, and dns-01's Technitium shows no more SERVFAIL than the day before.
+
+**Rollback:** revert the pull request. Technitium's state is still in `/var/lib/private/technitium-dns-server` and its login in OpenBao.
+
+## Task 2: Knot on resolver-01, Technitium's module out
+
+One pull request, nix-config, at the earliest half a day after task 1.
+
+**Files:** `nixos/modules/resolver.nix`, both resolver hosts.
+
+- [ ] Remove the option `resolver.knot` and everything under its false branch, `technitiumSettings` included. Rewrite the module's comments: it is Knot now.
+- [ ] `resolver-01.greyrock.io` leaves the generated DNSEndpoint; nothing else does.
+- [ ] Docs as in task 1.
+- [ ] Merge; wait for `comin_deployment_info` of both hosts (resolver-01 30 minutes after resolver-02).
+- [ ] The checks of task 1 against `10.254.53.2`, from outside against `192.210.150.84`.
+- [ ] Both VPSs are in use: Knot's request counters rise on both, since Technitium asks both for each query.
+- [ ] One VPS is enough for either dns host. The switches of tasks 1 and 2 are the test, since each stops one VPS's DNS for a moment: from before the merge until it is live, a loop on
+  dns-01 asks the VPS itself, and a fresh name that nobody has cached through dns-01 and through dns-02, every second. Proven for a VPS when it failed at least once and every fresh name
+  still got its answer in that time. If the switch was too short to see, the owner cuts it off for one dns host at a time, the other untouched:
+  `sudo ip route add blackhole 10.254.53.6/32`, twenty fresh names, `sudo ip route del blackhole 10.254.53.6/32`. This box is not ticked without one of the two.
+
+**Rollback:** revert. If only resolver-01 is bad, home goes on with resolver-02 meanwhile.
+
+## Task 3: home-ops, and the two logins
+
+One pull request, home-ops, right after task 2 is live.
+
+- [ ] `docs/network/upstream-dns.md`: Knot in place of Technitium on the VPSs, no console, the check name, metrics. `docs/overview.md`, `docs/monitoring/alerting.md`,
+  `docs/monitoring/README.md`, `docs/network/router-baseline.md` where they call the VPSs Technitium (`git grep -n -i technitium docs`). What they say about home stays.
+- [ ] A ScrapeConfig `knot-upstream` in `kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/` (and its `kustomization.yaml`), modelled on
+  `node-exporter.yaml`: targets
+  `resolver-01.internal.greyrock.io:9153` and `resolver-02…`, `metricsPath: /knot/metrics`. After the merge `up{job="knot-upstream"}` is 1 twice.
+- [ ] No reader is left: on both hosts' deployed commit, `nix eval` of `mySystem.openbaoAgent.secrets` has no `technitium-admin` and there is no unit
+  `technitium-settings`; `git grep -n 'technitium' -- nixos` in nix-config and a search for `resolver-0[12]/technitium` in home-ops show no other reader (what is left in
+  `docs/` is history). Then soft-delete
+  `kv/hosts/resolver-01/technitium` and `kv/hosts/resolver-02/technitium`. The login was the admin of a server that no longer runs, so there is nothing to revoke.
+- [ ] The agent does not remove what it rendered before, so the password is still in `/run`, root-only, until each VPS restarts. The owner deletes
+  `/run/secrets/technitium-admin` and `/run/openbao-agent/staging/technitium-admin` on both, or both have restarted since task 2.
+- [ ] After it: both hosts' `openbao-agent-host` log no error for five minutes, and `up` of both hosts' exporters is 1.
+
+Technitium's state directory on both VPSs stays until step 9.
+
+## Record
+
+- [ ] Any setting that differed from the above.
+- [ ] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 4.

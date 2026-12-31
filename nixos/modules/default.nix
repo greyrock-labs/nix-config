@@ -28,6 +28,7 @@
     ./dns-records.nix
     ./internal-caddy.nix
     ./reboot.nix
+    ./knot-resolver.nix
     ./resolver.nix
     ./public-edge.nix
     ./fluxer
