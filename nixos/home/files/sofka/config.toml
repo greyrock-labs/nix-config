@@ -1,0 +1,5 @@
+# The package comes from nixpkgs (nixos/home/shell.nix), so sofka does not look for releases itself.
+update_check = false
+
+[skin]
+name = "catppuccin-mocha"
