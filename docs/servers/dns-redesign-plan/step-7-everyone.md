@@ -59,7 +59,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 
 ## Task 6: a day of silence
 
-- [ ] After 24 hours: the Technitium query log of dns-01 (`logs/query`), clients of the last 12 hours. Allowed: loopback, the blackbox probes (`10.1.20.10`), Gatus
+- [ ] After 24 hours: the Technitium query log of dns-01 (`logs/query`), clients of all 24 hours since the last change. Allowed: loopback, the blackbox probes (`10.1.20.10`), Gatus
   (`10.254.53.2`, `.6`), and dns-02's and dns-03's reboot checks.
 - [ ] Anything else has a fixed resolver that task 1 missed. Find it by its address in NetBox, move it, and count 24 hours again.
 

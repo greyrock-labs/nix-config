@@ -41,8 +41,8 @@ vault `OpenBao`**, nor a key file on a host.
   default. dns-01 sets both to its own address. Its generated units are the same as before, byte for byte: compare `netboot-tftp.service` and `openbao.service` in
   `nix eval`.
 - [ ] util-01: traits `server`, `sshServer`, `comin`, `nodeExporter`, `smartctlExporter`, `netboot`. **No `openbaoAgent`**: what unseals OpenBao must not need it.
-  If a module insists on the agent, change that module. `network.static` with the address from step 2, gateway `10.1.20.1`, `dns` dns-01 and dns-02, the four NTP
-  servers. The disk as dns-02's, LUKS2 with `tpm2-device=auto`.
+  If a module insists on the agent, change that module. `network.static` with the address from step 2, gateway `10.1.20.1`, `dns` dns-01 and dns-02, or `10.1.25.22` and dns-03 if
+  step 7 is live by then, the four NTP servers. The disk as dns-02's, LUKS2 with `tpm2-device=auto`.
 - [ ] `comin.deployDelay = 1800`, half an hour before the NAS. `autoReboot.schedule = "*-*-01/2 06:00:00"`. The NAS does not reboot by itself. From task 5 on,
   util-01 has the check `nas-openbao` of the unlocker's module: it reboots only while the NAS's OpenBao is up and unsealed.
 - [ ] home-ops A: targets in `node-exporter`, `smartctl-exporter`, `comin`; `docs/overview.md`.
@@ -175,8 +175,17 @@ The first drill also renewed the token in util-01's copy. **If one fails:** the 
   restart.
 - [ ] The configuration on disk has util-01's address. The owner: `sudo systemctl restart openbao` on the NAS. `bao.greyrock.io/v1/sys/seal-status` is
   `sealed false`, type `transit`, within a minute.
-- [ ] **If not, within two minutes:** the owner runs `switch-to-configuration test` of the NAS's previous system and restarts `openbao`; then revert H. An agent
-  writes this command, with the path filled in, **before** the restart.
+- [ ] **If not, within two minutes:** the owner goes back to the NAS's previous system, also as the one that boots, and restarts `openbao`:
+
+  ```fish
+  sudo nix-env --profile /nix/var/nix/profiles/system --set <previous system>
+  and sudo <previous system>/bin/switch-to-configuration switch
+  and sudo systemctl restart openbao
+  readlink -f /run/current-system /nix/var/nix/profiles/system
+  ```
+
+  `test` alone would not do: comin has made H the default at boot (`nixos/modules/comin.nix`). Both links must show the previous system. Then revert H at once, and **no reboot of the NAS until
+  the revert is deployed**, because comin may deploy H again when it starts. An agent writes these commands, with the path filled in, **before** the restart.
 - [ ] A secret is read through it (an ExternalSecret synced now), `openbao-backup` started by hand ends well and logs `unlocker certificate valid until`, with the new
   certificate's date.
 - [ ] home-ops C: `scrapeconfigs/openbao.yaml` (the target of `openbao="unlocker"`), the texts in `prometheusrules/openbao.yaml`, the instance in
@@ -192,6 +201,7 @@ Only after the reboot in task 7.
 
 - [ ] nix-config I: trait `openbaoUnseal` off on dns-01, and its address option; the user, port 8200 and 9201 and the check `nas-openbao` go with it.
   `docs/servers/README.md` (roles, "OpenBao unlocker keys", dns-01's install notes), `docs/servers/nas.md`, `AGENTS.md` if it names it. Merge.
+- [ ] dns-01 has deployed I (`comin_deployment_info` has its commit and `done`), and `systemctl status openbao` there says there is no such unit. Not before that:
 - [ ] The owner, on dns-01: delete `/var/lib/private/openbao` and `/var/lib/openbao-unseal`. State once more before it: util-01 unsealed the NAS after a full reboot
   on *date*, and the break-glass backup of `nas-unseal` is in the vault.
 - [ ] The owner, in the vault `OpenBao`: delete `Unlocker dns-01 - static key`, `- TLS key` and `- TLS certificate`; rename `- init`, `- nas-unseal backup` and

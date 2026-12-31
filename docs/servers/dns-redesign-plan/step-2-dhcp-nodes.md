@@ -188,12 +188,14 @@ options:  recursion no; allow-query { any; }; dnssec-validation no; allow-transf
 - On dhcp-02: `type secondary` from dhcp-01, port 5301, key `transfer-dhcp-02`, `allow-notify` with that key; `also-notify` and `allow-transfer` for its own
   `secondaries` with their keys, and `allow-transfer` for `transfer-dhcp-02`, so dhcp-01 can take the zones back.
 - Seed SOA: refresh 15 min, retry 1 min, expire 28 days, negative TTL 60 s, NS `dhcp-01.internal.greyrock.io.`, TTL 300.
-- `bind-zones.service`, primary only, `requiredBy` and `before` `bind.service`, as user `named`. For each internal zone:
+- `bind-zones.sh`, primary only, as the first part of `bind.service`'s own `preStart` (`lib.mkBefore`), as user `named`; `bind.service` gets `Restart = "on-failure"`,
+  `RestartSec = 30` and `StartLimitIntervalSec = 0`. It is no unit of its own: when a required unit fails, systemd drops BIND's start and does not take it up again. For each internal zone:
   1. The file is there and not empty: done.
   2. `firstInstall`: write the seed file.
   3. Otherwise fetch it from each secondary: `dig @<secondary> -p 5301 <zone> AXFR +onesoa -k /var/lib/dns-keys/transfer-<secondary>.conf`, check it with
-     `named-checkzone`, keep the one with the higher serial, remove an old journal, and move it into place. The serial and the DHCID records stay as they were.
-  4. None could be had: exit 1. BIND does not start, and the unit tries again every 30 seconds. All zones or none.
+     `named-checkzone`, keep the one with the newer serial (RFC 1982: `(a - b) mod 2^32` between 1 and `2^31 - 1`), remove an old journal, and move it into place. The serial and the
+     DHCID records stay as they were.
+  4. None could be had: exit 1, so BIND does not start, and systemd tries the whole start again every 30 seconds. All zones or none.
 - `services.prometheus.exporters.bind`, port 9119, statistics channel on `127.0.0.1:8053`. It can only be read. On a DHCP node it listens on the own address, through
   `mySystem.monitoring.ports`; on a DNS node on loopback, where Vector collects it (step 3).
 
@@ -205,16 +207,20 @@ in it from the start with the addresses of task 1; nothing answers there yet.
 
 `static-records.py`, on the primary only, as `named`, at start and when the list changes (`restartTriggers`), after `bind.service`:
 
-- `plan(wanted: dict[str, str], applied: dict[str, str], live: dict[str, set[str]]) -> list[str]` returns `nsupdate` lines and is what the unit test covers.
-  `applied` is what this service wrote before (`/var/lib/dns-static/applied.json`).
-- A wanted name whose A record is not exactly the wanted one: delete A and DHCID, add A (TTL 300), and the same for the PTR if the address is in `10.1.0.0/16` or `10.255.255.0/24`.
+- `plan(wanted: dict[str, str], applied: dict[str, str], live: dict[tuple[str, str], set[str]]) -> dict[str, list[str]]` returns `nsupdate` lines **per zone** and is what the unit test
+  covers. `live` holds A and PTR records, by name and type. `applied` is what this service wrote before (`/var/lib/dns-static/applied.json`).
+- A wanted name whose A record is not exactly the wanted one: delete A and DHCID, add A (TTL 300).
+- **The PTR is compared by itself**, also when the A record is right: if the address is in `10.1.0.0/16` or `10.255.255.0/24` and its PTR is not exactly the name, delete PTR and DHCID there and add
+  the PTR. When a name has moved, the PTR at the address in `applied` goes, if it still points to this name; also when the new address has no reverse zone here.
 - A name in `applied` and not in `wanted`: delete the A and PTR it wrote, and only if they still hold the value it wrote.
-- Nothing to do gives an empty list and no serial change.
-- It sends them with `nsupdate -k /run/named/session.key` to `127.0.0.1` port 5301 and writes `applied.json` only after `NOERROR`. The session key's path is BIND's
-  default; set `session-keyfile` if the module runs it elsewhere.
+- Nothing to do gives an empty plan and no serial change.
+- It sends them with `nsupdate -k /run/named/session.key` to `127.0.0.1` port 5301, **one update per zone**, since a DNS update has exactly one zone. It writes `applied.json` only
+  after `NOERROR` from every zone. After a part has failed, the unit fails and tries again; the next run compares with the live records, so what already went through is no
+  longer in the plan. The session key's path is BIND's default; set `session-keyfile` if the module runs it elsewhere.
 
 Unit tests: `test_adds_a_and_ptr`, `test_nothing_to_do_is_empty`, `test_changed_address_replaces_both`, `test_removed_name_goes`, `test_removed_name_with_foreign_value_stays`,
-`test_no_ptr_for_tunnel_and_test_net` (`10.254.53.2` and `192.0.2.1`), `test_takes_a_name_kea_holds`.
+`test_right_a_and_missing_ptr`, `test_right_a_and_wrong_ptr`, `test_move_retires_old_ptr`, `test_move_out_of_the_reverse_zones`,
+`test_one_update_per_zone`, `test_retry_after_one_zone_failed`, `test_no_ptr_for_tunnel_and_test_net` (`10.254.53.2` and `192.0.2.1`), `test_takes_a_name_kea_holds`.
 
 ### 3d. The rest of the node
 
@@ -243,7 +249,7 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 | Subtest | Asserts |
 |---|---|
 | `move` | The whole of task 6, by switching each machine between two built configurations: after each part `client` keeps its address, both new servers have every lease, and `client` never waits longer than a retry. Every state named in task 6 is seen |
-| `move-back` | From each of the points in [the table of ways back](#the-way-back), the pair is `hot-standby` again with all leases |
+| `move-back` | From each of the points in [the table of ways back](#the-way-back), the pair is `hot-standby` again with all leases. Also: `client2` gets a lease after the old peer stopped, then the lone server dies for good; the other gets the missing lease from the saved copy before it serves, and `client3` is not given that address |
 | `release` | After `active = false` and the switch, the address is gone from the interface and does not answer ARP |
 | `conflict` | `dhcp2` told to take an address `dns2` still has: it does not use it, Kea does not start, `dns2` is undisturbed. When `dns2` lets go, `dhcp2` takes it by itself, or after the command that is then written into task 6 |
 | `transfer` | A record added on `dhcp1` is on `dhcp2` within 5 s; a transfer without a key, or with another host's, is refused |
@@ -255,7 +261,7 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 | `failover` | `dhcp1` off: `client` renews at `dhcp2`, its name stays there; `dhcp1` back: `hot-standby`, and the name is there still |
 | `no-openbao` | Key files present, `/run/secrets` empty, NetBox down, both DHCP nodes rebooted: BIND answers and `client` gets a lease |
 | `first-boot-waits` | Key files missing: BIND does not start and starts by itself when they appear |
-| `reinstall` | `dhcp1`'s zone files deleted: it comes back with the same serial, names and DHCIDs. With `dhcp2` off, it does not start; when `dhcp2` returns, it does |
+| `reinstall` | `dhcp1`'s zone files deleted: it comes back with the same serial, names and DHCIDs. With `dhcp2` off, BIND does not start; when `dhcp2` returns, **BIND** starts within a minute without a command |
 
 - [ ] Each subtest is written before the part it tests, and seen to fail.
 - [ ] `scripts/flake-lint.sh` and `scripts/flake-check.sh` pass. `scripts/flake-vm-tests.sh` runs all; one alone:
@@ -371,7 +377,8 @@ Nothing here changes anything live.
 
 > Kea moves from dns-02 to dhcp-02 and then from dns-01 to dhcp-01, one at a time, on *day and time*. In each move one server serves the house alone: about ten
 > minutes in the first, more than an hour in the second without your `comin confirmation accept`. If that one fails in this time, there is no DHCP until it is back:
-> new devices get nothing, and devices that have an address keep it at least four hours more, on guest two, on VLAN 1 five minutes. While the leases are copied, new
+> new devices get nothing, and a device that has an address keeps it only until its lease ends. Most have at least half of it left, four hours, on guest two, on VLAN 1
+> five minutes; one that was just about to renew loses it almost at once. While the leases are copied, new
 > devices may wait up to a minute. In the window: nothing else is merged, no reservation is changed in NetBox, neither old nor new server is restarted. No alert is
 > expected. You run the commands with `sudo`, or say that the agent may. Every point has a way back.
 
@@ -382,7 +389,8 @@ Nothing here changes anything live.
 The standby goes first: it serves nobody in the normal state. Commands go through `scripts/kea-command.py`.
 
 - [ ] 1. `status-get` on both: `hot-standby`, in touch. Copy dns-02's leases to tmpfs.
-- [ ] 2. On **dns-01**: `ha-maintenance-start`. `status-get`: dns-01 `partner-in-maintenance`, dns-02 `in-maintenance`. A client renews.
+- [ ] 2. From now until both are `hot-standby`: save `lease4-get-all` of the server that stays every minute to tmpfs on this machine, the last good copy never overwritten by an empty
+  or failed answer. The way back needs it. On **dns-01**: `ha-maintenance-start`. `status-get`: dns-01 `partner-in-maintenance`, dns-02 `in-maintenance`. A client renews.
 - [ ] 3. Merge E. dns-02 deploys at once: Kea stops, the address goes. dns-01 is `partner-down` within seconds.
 - [ ] 4. **The address is gone:** `ip -4 a` on dns-02 does not have `10.1.20.30`, and from another host on VLAN 20 `arping -c 3 10.1.20.30` gets no answer. If
   dns-02 still has it, the owner removes it with `ip addr del`. Do not go on before.
@@ -402,7 +410,7 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
 ### Second move: `10.1.20.29`, dns-01 to dhcp-01
 
 - [ ] 1. As above, with dns-01's leases. A renewal by unicast works too: `networkctl renew` on a server of VLAN 20.
-- [ ] 2. On **dhcp-02**: `ha-maintenance-start`. dhcp-02 `partner-in-maintenance`, dns-01 `in-maintenance`. A client gets a **new** lease from dhcp-02, through the
+- [ ] 2. The same copy every minute, of dhcp-02. On **dhcp-02**: `ha-maintenance-start`. dhcp-02 `partner-in-maintenance`, dns-01 `in-maintenance`. A client gets a **new** lease from dhcp-02, through the
   router's relay and through office-crs309's (VLAN 10). This is the first time it serves alone, and the last point from which `ha-maintenance-cancel` undoes
   everything.
 - [ ] 3. Merge G. dns-01 waits 30 minutes; the owner may end that with `sudo comin confirmation accept`. Kea stops; dhcp-02 is `partner-down`.
@@ -436,8 +444,17 @@ At every point one server has all leases and serves. It is the one that must not
 | After 3 or 4 | the one that stays, alone | Revert E (or G). The old host takes the address again, copies the leases and both are `hot-standby` |
 | After 5, not `hot-standby` | the one that stays, alone or with a partner that copies | Revert F (or H) first, see that the address is **gone from the new host** by both checks, then revert E (or G). Never both reverts in one merge |
 | After 7 | both | Not needed. If the new host must go: from 2, in the other direction |
-| The one that stays fails while alone | nobody | Get it up first: it starts by itself and serves 60 seconds later. If it cannot: put the other on its feet, by the revert or by taking the address, whichever is nearer. It serves after 60 seconds with the leases it has |
+| The one that stays fails while alone | nobody | Get it up first: it starts by itself and serves 60 seconds later. If it cannot, the other takes over, **but never with its old leases alone**: see below |
 | After both moves | dhcp-01, dhcp-02 | The same moves backwards; possible until task 8 |
+
+**When the lone server is lost for good.** The other one does not know the leases given since it stopped, and could give such an address to a second device.
+
+1. Take the newest leases there are: `/var/lib/kea` from the lost machine's disk if the owner can read it, otherwise the copy saved every minute.
+2. Put the other on its feet, by the revert or by taking the address, whichever is nearer. It is `waiting` for 60 seconds and serves nobody.
+3. In that time add what it lacks, with `lease4-add` and `lease4-update`; `compare-kea-leases.py` says what that is. `move-back` shows whether Kea takes them in this state and whether 60 seconds
+   are enough. If not, load them into its lease file before Kea starts.
+4. A copy older than two minutes, or none: it starts **without the dynamic pools**, for reserved devices only, until the longest lease has ended since the last good copy (8 hours, guest 4), or until
+   the owner accepts the risk of a double address. Have this configuration built and tested before the window.
 
 ## Task 7: Kea writes names
 

@@ -7,7 +7,7 @@ resolver; and later a test in which the owner pulls dns-03's and dns-02's power.
 
 **Result:** two nodes announce `10.1.25.22`, and either can go without anyone noticing.
 
-**Start only when** step 5 has been live for a day without a DNS alert, and step 3's rows that block step 6 are good.
+**Start only when** step 5 has been live for a day without a DNS alert, step 3's rows that block step 6 are good, and [step 2's task 8](step-2-dhcp-nodes.md) is done: no Kea on dns-02 any more.
 
 ## Task 1: the other ends of dns-02's keys
 

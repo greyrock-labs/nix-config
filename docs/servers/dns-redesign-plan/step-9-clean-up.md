@@ -2,13 +2,14 @@
 
 Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "Order" 9.
 
-**Needs the owner's go**, twice: for tasks 1 to 3 once step 8 has been good for a week, and for task 4, which cannot be undone, 30 days after step 8.
+**Needs the owner's go**, twice: for tasks 2 and 3 once step 8 has been good for a week, and for tasks 1 and 4, 30 days after step 8. Task 4 cannot be undone. **Task 1 waits
+too**: until then the way back is a revert of the dns-01 switch, and that needs Technitium's modules.
 
 **Result:** nothing of Technitium is left but history, and the documentation describes what runs.
 
-## Task 1: nix-config
+## Task 1: nix-config, 30 days after step 8
 
-One pull request.
+One pull request, after the go for task 4 and before it.
 
 - [ ] Delete `nixos/modules/dns/{technitium.nix,dns-sync.nix,dns-sync.py,technitium-backup.nix}`, their traits and options, the parts of `scripts/test-netbox-sync.py` that test `dns-sync`, and the exporter's textfile directory of
   the backup. Nothing is left of `nixos/modules/dns/` and `mySystem.dns`: both go.
@@ -54,7 +55,7 @@ The request states the date of the switch and that there is no way back to Techn
 - [ ] The owner, on dns-01: the same two commands as in task 3.
 - [ ] The owner, in Backblaze: delete the bucket `home-ops-technitium-backups` with all its versions, and the application key recorded for `kv/hosts/dns-01/backblaze-b2-technitium-backups`.
 - [ ] Soft-delete `kv/hosts/dns-01/backblaze-b2-technitium-backups`, `kv/hosts/dns-01/technitium-backups-age` and `kv/shared/technitium`. The owner deletes the age key's copy in 1Password if there is one.
-- [ ] The bucket's rows in home-ops `docs/backups/README.md` go. If tasks 1 and 2 are merged by then, this is a small pull request with only documentation.
+- [ ] The bucket's rows in home-ops `docs/backups/README.md` go. A small pull request with only documentation.
 - [ ] After an hour: no agent and no ExternalSecret fails, the other backups ran in the night.
 
 ## Done when

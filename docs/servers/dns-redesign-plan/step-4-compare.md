@@ -6,7 +6,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 
 **Interfaces**
 
-- Consumes: dns-03's address, and the results and conflicts recorded in [step 3](step-3-new-stack.md#record).
+- Consumes: dns-03's address and the results recorded in [step 3](step-3-new-stack.md#record), and the name conflicts recorded in [step 2](step-2-dhcp-nodes.md#record).
 - Produces: `scripts/compare-dns.py`, which steps 6 and 8 run again, and the table of differences below.
 
 **Start only when**
@@ -20,20 +20,22 @@ One pull request, nix-config: `scripts/compare-dns.py`, `scripts/test-compare-dn
 
 - [ ] Usage: `compare-dns.py --old 10.1.20.23 --new <dns-03> --names FILE [--rate 50]`. FILE has one `name type` per line. Python with `dnspython`
   (`nix shell nixpkgs#python3Packages.dnspython`, or a `python3.withPackages`); no other dependency. It only asks questions.
-- [ ] `compare(old: Answer, new: Answer) -> str | None` returns the kind of difference or `None`. `Answer` is a dataclass with `rcode: str`, `cnames: tuple[str, ...]` and `data: frozenset[str]`; TTL and order
+- [ ] `compare(old: Answer, new: Answer, owned: bool) -> str | None` returns the first kind of the table that fits, or `None`. `owned`: the name comes from the zones' files of task 2 or lies in
+  one of our zones. `Answer` is a dataclass with `rcode: str`, `cnames: tuple[str, ...]` and `data: frozenset[str]`; TTL and order
   do not count.
 
   | Kind | When |
   |---|---|
-  | `rcode` | the codes differ |
-  | `blocked` | exactly one is NXDOMAIN, for a name outside our zones |
-  | `private` | either has a private address and the sets differ |
-  | `empty` | one has data and the other none, both NOERROR |
-  | `alias` | the chain differs, for a name in our zones |
   | `timeout` | one did not answer, on three tries |
+  | `blocked` | one is NXDOMAIN and the other NOERROR, for a name that is not ours |
+  | `rcode` | the codes differ otherwise |
+  | `alias` | the chain differs, for a name of ours |
+  | `empty` | one has data and the other none, both NOERROR |
+  | `data` | the records differ, for a name of ours, whatever the type |
+  | `private` | either has a private address and the sets differ |
 
-  Two different sets of public addresses are **not** a difference: networks like Akamai answer each question differently.
-- [ ] Tests, one per kind, and `test_public_addresses_may_differ`, `test_ttl_and_order_do_not_count`. Fail first, then pass.
+  For a name that is not ours, two different sets of public addresses are **not** a difference: networks like Akamai answer each question differently.
+- [ ] Tests, one per kind, and `test_public_addresses_may_differ`, `test_owned_public_addresses_may_not`, `test_owned_ptrs_differ`, `test_blocked_before_rcode`, `test_nxdomain_against_servfail_is_rcode`, `test_ttl_and_order_do_not_count`. Fail first, then pass.
 - [ ] Output: a count per kind, then one line per difference. Exit 1 if there are any. It never prints which client asked for a name.
 - [ ] Negative test, by hand: a name that only one server has is reported.
 

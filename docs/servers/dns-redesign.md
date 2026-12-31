@@ -1,6 +1,6 @@
 # DNS without Technitium: design
 
-Status: **approved by the owner on 2026-12-31**. Nothing is built. The own machines for Kea and for the OpenBao
+Status: **approved by the owner on 2026-12-31**. resolver-02 is configured for Knot; its live checks are tracked in [step 1](dns-redesign-plan/step-1-vps-knot.md). Nothing else is built. The own machines for Kea and for the OpenBao
 unlocker were the owner's changes on the same day, after the approval. The approval covers the design; the owner's go is still needed where [Order](#order) says. Facts were read on 2026-12-31 from both repositories, NetBox, Kea's log on
 dns-01 and dns-02, and the upstream documentation of the versions in `nixpkgs-stable`; what is only planned or untested says so. What runs today is
 home-ops `docs/network/dns-dhcp.md` and `docs/network/upstream-dns.md`.
@@ -148,8 +148,8 @@ It listens on the shared address and the node's own, and on a loopback port that
 
 1. `internal.greyrock.io` and all private reverse zones go to BIND, for every client.
 2. The name `greyrock.io` itself goes to recursion. BIND holds only an SOA and NS there, and would hide the public mail records.
-3. Names below `greyrock.io` go to BIND. On NXDOMAIN dnsdist asks recursion instead (`setRestartable()` and `restart()`). This replaces Technitium's
-   Forwarder zone. A name that exists in BIND with another type stays empty and does not fall through.
+3. Names below `greyrock.io` go to BIND. On NXDOMAIN with an empty answer section dnsdist asks recursion instead (`setRestartable()` and `restart()`). This replaces
+   Technitium's Forwarder zone. NXDOMAIN with an alias in the answer, whose target is missing, stays as it is. A name that exists in BIND with another type stays empty and does not fall through.
 4. The rest goes by client network, with the groups of today: 10.1.20.0/24, 10.1.30.0/24 and 10.1.99.0/24 to recursion, everything else to Blocky.
 
 Recursion is a pool with Knot first and Quad9 and Cloudflare over TLS after it. A SERVFAIL from Knot is restarted on the second group, as Technitium
@@ -214,7 +214,7 @@ Follows zariel's `bind/primary`, `bind/secondary` and `external-dns/bind`, in ho
 - Each has a bind-exporter and a network policy.
 
 Two things differ from zariel's, because the nodes keep a copy: the secondaries allow transfers to the three nodes, with a key per node, and notify them. The
-nodes list both, so one can be down.
+nodes list both, so one can be down. Each node in turn lets the primary take `greyrock.io` back, with the same key.
 
 If the primary's volume is lost, or the cluster is rebuilt, kopiur fills the new volume from the last snapshot. Before BIND starts, it takes the zone from a secondary or a DNS node
 if one has a newer serial, because a snapshot can be an hour old. It does not start empty after the first install.
@@ -224,7 +224,7 @@ if one has a newer serial, because a snapshot can be an hour old. It does not st
 `10.1.25.22/32`, beside the NAS's `10.1.25.21` and outside Cilium's pool (`.30` to `.199`). The three nodes share AS 64517. My call; both go in NetBox first.
 
 FRR announces it while a check on the node passes: BIND answers the SOA of `internal.greyrock.io`, and Blocky and Knot answer a name they hold
-themselves. **The check never depends on the internet or a VPS**: otherwise an outage there would withdraw all three nodes and take internal names with it.
+themselves. To begin announcing, the node must also have `greyrock.io`; losing that zone later does not withdraw it. **The check never depends on the internet or a VPS**: otherwise an outage there would withdraw all three nodes and take internal names with it.
 Three failures withdraw, and three successes announce again. BGP timers are 3 and 9 seconds, so a node that loses power is gone in under 10 seconds.
 `nixos/modules/nas/bgp.nix` sets `no bgp network import-check`, so it needs an option to follow the address instead.
 

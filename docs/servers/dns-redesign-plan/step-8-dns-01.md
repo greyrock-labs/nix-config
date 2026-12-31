@@ -22,7 +22,7 @@ is live.
 ## Task 2: the last backup
 
 - [ ] The owner: `sudo systemctl start technitium-backup.service`. The object of today is in B2 with a plausible size, compared with yesterday's.
-- [ ] It opens: the owner decrypts it to tmpfs, `tar -t` lists the zones and `dns.config`. Delete the copy.
+- [ ] It opens: the owner decrypts it to tmpfs, `unzip -t` finds no error, and `unzip -l` lists the zones and `dns.config`. Delete the copy.
 - [ ] Write its name and date in [Record](#record). A lifecycle rule hides files 23 days after upload and deletes them 7 days later, so the last one lasts 30 days by
   itself: say in the request that the way back ends then.
 - [ ] `scripts/compare-dns.py --old 10.1.20.23 --new 10.1.25.22` one last time: only explained differences. After this there is nothing to compare with.

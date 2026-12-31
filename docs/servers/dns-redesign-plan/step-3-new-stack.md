@@ -201,7 +201,8 @@ options (recursion = true):  recursion yes; allow-recursion { 127.0.0.1; }; allo
 - The internal zones: `type secondary`, transferred from dhcp-01 **and** dhcp-02, port 5301, key `transfer-<host>`, `allow-notify` with that key, and
   `allow-transfer { key "transfer-<host>"; }`, so dhcp-01 can take the zones back. No DNS node is a primary, and none needs anything special for a first install or
   a reinstall.
-- `greyrock.io`: secondary on every node, `primaries { 10.1.25.45 key "cluster-<host>"; 10.1.25.46 key "cluster-<host>"; }`, `allow-notify { key "cluster-<host>"; }`. The notify
+- `greyrock.io`: secondary on every node, `primaries { 10.1.25.45 key "cluster-<host>"; 10.1.25.46 key "cluster-<host>"; }`, `allow-notify { key "cluster-<host>"; }`,
+  `allow-transfer { key "cluster-<host>"; }`, so the cluster's primary can take the zone back. The notify
   comes from a cluster node's address, so only the key identifies it. The key's file:
 
   ```nix
@@ -225,9 +226,11 @@ options (recursion = true):  recursion yes; allow-recursion { 127.0.0.1; }; allo
 - `boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1` on every node, also without `announce`: dnsdist binds the address before it exists.
 - `dns-shared-address.service`: makes the dummy link `dns-shared` (no `.network` file, so networkd leaves it alone), then loops every 2 seconds. The three
   questions, each `dig +time=1 +tries=1`: `internal.greyrock.io SOA` to dnsdist on `127.0.0.1:53`, which covers dnsdist and BIND; `blocky-check…` to
-  `127.0.0.1:5303`; `knot-check…` to `127.0.0.1:5302`. An answer, not only NOERROR, counts. Three failed rounds remove `10.1.25.22/32` from the link, three good
+  `127.0.0.1:5303`; `knot-check…` to `127.0.0.1:5302`. An answer, not only NOERROR, counts. **To begin** announcing, a fourth must hold: BIND on `127.0.0.1:5301` answers `greyrock.io SOA` with
+  authority. Without that zone the node would answer `bao.greyrock.io` with SERVFAIL. It is asked of BIND, because dnsdist sends the name itself to recursion. It is no reason to stop
+  announcing: a zone that ends after four weeks without the cluster would take all three nodes away at once. Three failed rounds remove `10.1.25.22/32` from the link, three good
   ones add it. On stop it is removed.
-- It writes `dns_shared_address_announced` (0 or 1) and `dns_shared_address_check{part="bind|blocky|knot"}` to `/run/dns-shared/dns.prom`, with its own
+- It writes `dns_shared_address_announced` (0 or 1) and `dns_shared_address_check{part="bind|blocky|knot|greyrock"}` to `/run/dns-shared/dns.prom`, with its own
   `--collector.textfile.directory`, as `reboot.nix` does.
 
 ### 2h. The rest
@@ -257,7 +260,7 @@ options (recursion = true):  recursion yes; allow-recursion { 127.0.0.1; }; allo
 ### 2i. The VM test
 
 `nixos/tests/dns.nix`, five machines in the style of `nas.nix`: `dns3` and `dns2` (trait `dnsNode`; `dns3` with `announce`), `dhcp1` (trait `dhcpNode` as in step
-2's test, primary, both nodes as its secondaries), `outside` (the VPSs' Knot on both tunnel addresses, a plain DNS server as `fallback`, the cluster's BIND with the
+2's test, primary, both nodes as its secondaries), `outside` (the VPSs' Knot on both tunnel addresses, a DNS-over-TLS server as `fallback` with a certificate of a test CA that only the nodes trust, and the module's own TLS settings, the cluster's BIND with the
 `named.conf` of task 4, an FRR router as AS 64516, a fake NetBox) and `client` (DHCP). There is no `dhcp2`: the nodes list both DHCP nodes, so the test always has
 one that does not answer. What only concerns the DHCP nodes is proven in step 2's test `dhcp`. There is no OpenBao: the test writes the key files, and two subtests
 check what happens without them. Public names are `*.public.test`, held by `outside`; the nodes' Knot forwards without validation in the test only, since nothing
@@ -270,7 +273,8 @@ there is signed.
 | `alias` | From `greyrock.io` to `internal.greyrock.io` and to `www.public.test`: the alias **and** an A record |
 | `alias-without-target` | NXDOMAIN with the alias in the answer; `outside` was not asked for the first name |
 | `reverse` | A PTR in `1.10` answers; `9.9.168.192.in-addr.arpa` is NXDOMAIN and `outside` never saw it |
-| `servfail-fallback` | A name both tunnel resolvers answer with SERVFAIL gets the fallback's answer within 2 s |
+| `servfail-fallback` | A name both tunnel resolvers answer with SERVFAIL gets the fallback's answer within 2 s, over TLS |
+| `fallback-certificate` | With a certificate for another name the fallback is not used |
 | `tunnels-down` | Tunnel addresses blocked: after the health check a new public name answers from the fallback |
 | `internet-down` | Everything public blocked: a name asked before still answers after its TTL, at the latest on the second try; internal names answer at once; the address stays announced |
 | `groups` | A blocked name and its subdomain are NXDOMAIN with TTL at most 120 from a filtered client, and resolve from a server address |
@@ -278,10 +282,11 @@ there is signed.
 | `rebinding` | `evil.public.test` with a 10.x answer has no address for the client; the allowed domains keep theirs |
 | `lists-on-disk` | List source stopped, Blocky restarted: still blocks |
 | `cluster-gone` | `outside`'s BIND stopped and `dns3` rebooted: `app.greyrock.io` answers |
-| `transfer` | A record added on `dhcp1` is on both nodes within 5 s; a transfer from a node without a key, or with the other host's, is refused |
+| `transfer` | A record added on `dhcp1` is on both nodes within 5 s; a transfer from a node without a key, or with the other host's, is refused. `greyrock.io` can be taken from `dns3` with `cluster-dns-03`'s key and not without |
 | `dhcp1-gone` | `dhcp1` off and both nodes rebooted: internal names answer |
 | `no-openbao` | Key files present, `/run/secrets` empty, NetBox and `outside` down, `dhcp1` and both nodes rebooted together: internal names answer and `client` gets a lease |
 | `first-boot-waits` | Key files missing: BIND does not start and starts by itself when they appear |
+| `no-split-zone` | A node with only the internal zones does not announce; it does once `greyrock.io` has arrived. Losing `greyrock.io` later does not withdraw it |
 | `withdraw` | Stopping each of dnsdist, BIND, Blocky and Knot withdraws the /32 from the router within 15 s, and starting it announces it again. A powered-off node is gone within 10 s |
 | `reinstall` | `dns3`'s whole `/var/lib/named` deleted: it fetches all zones again, with the serials of `dhcp1` and the cluster |
 | `query-log` | A query from `client` reaches a fake VictoriaLogs with client, name, answer, reason and node; stopped for a minute, it arrives late and not twice |
@@ -344,7 +349,7 @@ and `external-dns/bind`; read them first.
 
   ```
   zone "greyrock.io" {
-    type primary; file "/var/lib/bind/greyrock.io.zone";
+    type primary; file "/var/lib/bind/zone/greyrock.io.zone";
     masterfile-format text; max-journal-size 10M;
     notify explicit; also-notify { 10.96.0.54 key "cluster-transfer"; 10.96.0.55 key "cluster-transfer"; };
     allow-transfer { key "cluster-transfer"; key "external-dns"; key "external-dns-crd"; };
@@ -359,29 +364,46 @@ and `external-dns/bind`; read them first.
 
   ```sh
   set -eu
-  zone=/var/lib/bind/greyrock.io.zone
-  serial() { awk '$4 == "SOA" { print $7; exit }' "$1"; }
-  best=-1; new=
-  # What the volume has, with its journal.
-  if [ -s "$zone" ]; then
-    if [ -e "$zone.jnl" ]; then j=-j; else j=; fi
-    named-compilezone $j -o /tmp/own greyrock.io "$zone" || { echo "the zone on the volume is damaged"; exit 1; }
-    best=$(serial /tmp/own)
+  dir=/var/lib/bind TMP=$(mktemp -d) name=greyrock.io.zone
+  # RFC 1982: is serial $1 newer than $2?
+  newer() { d=$(( ($1 - $2 + 4294967296) % 4294967296 )); [ "$d" -gt 0 ] && [ "$d" -lt 2147483648 ]; }
+  serial() { awk '$4 == "SOA" && $7 ~ /^[0-9]+$/ { print $7; exit }' "$1"; }
+  # Finish or undo a replacement that was interrupted. zone.new exists only once it is complete.
+  rm -rf "$dir/zone.tmp"
+  if [ -d "$dir/zone.new" ]; then
+    if [ -d "$dir/zone" ]; then rm -rf "$dir/zone.old"; mv "$dir/zone" "$dir/zone.old"; fi
+    mv "$dir/zone.new" "$dir/zone"
   fi
-  # COPIES: "address port key file" per line: both secondaries, and each DNS node from its step on.
+  # What the volume has, with its journal. A damaged zone is kept, and is no candidate.
+  best=; damaged=; new=
+  if [ -d "$dir/zone" ]; then
+    j=; [ ! -e "$dir/zone/$name.jnl" ] || j=-j
+    if named-compilezone $j -s full -o "$TMP/own" greyrock.io "$dir/zone/$name"; then best=$(serial "$TMP/own"); fi
+    [ -n "$best" ] || damaged=1
+  fi
+  # "address port key-file" per line: both secondaries, and each DNS node from its step on.
   while read -r s port key; do
-    dig @"$s" -p "$port" greyrock.io AXFR +onesoa +time=3 +tries=1 -k "$key" > /tmp/zone || continue
-    named-checkzone greyrock.io /tmp/zone || continue
-    n=$(serial /tmp/zone)
-    if [ "$n" -gt "$best" ]; then best=$n; cp /tmp/zone /tmp/newest; new=1; fi
-  done < /config/copies
-  if [ -n "$new" ]; then rm -f "$zone.jnl"; cp /tmp/newest "$zone.new"; mv "$zone.new" "$zone"; exit 0; fi
-  [ "$best" -ge 0 ] && exit 0
-  if [ "${FIRST_INSTALL:-no}" = yes ]; then cp /seed/greyrock.io.zone "$zone"; exit 0; fi
-  echo "no backup and no copy of the zone: refusing to start empty"; exit 1
+    dig @"$s" -p "$port" greyrock.io AXFR +onesoa +time=3 +tries=1 -k "$key" > "$TMP/zone" || continue
+    named-checkzone greyrock.io "$TMP/zone" || continue
+    n=$(serial "$TMP/zone"); [ -n "$n" ] || continue
+    if [ -z "$best" ] || newer "$n" "$best"; then best=$n; cp "$TMP/zone" "$TMP/newest"; new=1; fi
+  done < "/config/copies"
+  if [ -z "$best" ]; then
+    if [ -n "$damaged" ] || [ "${FIRST_INSTALL:-no}" != yes ]; then
+      echo "no usable zone on the volume and no copy: refusing to start empty"; exit 1
+    fi
+    cp "/seed/greyrock.io.zone" "$TMP/newest"; new=1
+  fi
+  [ -n "$new" ] || exit 0
+  mkdir "$dir/zone.tmp"; cp "$TMP/newest" "$dir/zone.tmp/$name"; sync
+  mv "$dir/zone.tmp" "$dir/zone.new"
+  [ ! -d "$dir/zone" ] || { rm -rf "$dir/zone.old"; mv "$dir/zone" "$dir/zone.old"; }
+  mv "$dir/zone.new" "$dir/zone"; sync
   ```
 
-  Not run yet. Try it in a container with four cases: normal restart with a journal, older volume, empty volume, nobody reachable.
+  Zone and journal live together in the directory `zone`, so they are replaced as a pair. The previous pair stays in `zone.old`, which is also where a damaged one is found. The logic was tested
+  on 2026-12-31 with stand-ins for `dig` and the `named-` tools, 14 cases: restart with a journal, older volume, empty volume, nobody reachable, nothing at all, first install, damaged
+  journal with and without a copy, serial wrap both ways, a bad copy, and an interruption at each of three points. With the real tools it has not run: commit it with that test.
 - [ ] Secondaries: a StatefulSet of two, `podManagementPolicy: Parallel`, required anti-affinity between them, a PodDisruptionBudget with `minAvailable: 1`,
   `emptyDir`. One Service of type LoadBalancer per pod (selector `statefulset.kubernetes.io/pod-name`), `lbipam.cilium.io/ips`, `externalTrafficPolicy: Local`,
   fixed cluster address. `primaries { 10.96.0.53 key "cluster-transfer"; }`, `allow-notify { key "cluster-transfer"; }`,
@@ -516,6 +538,8 @@ One pull request, home-ops.
   there is one path. Step 6 proves it.
 - [ ] The cluster's names without the cluster: scale both secondaries and the primary to 0 for ten minutes. dns-03 answers `bao.greyrock.io` and ten others, also
   after its BIND restarts. Scale up; serials agree.
+- [ ] An old snapshot and only a node: after a snapshot let external-dns add a test name, wait until dns-03 has it, scale all three BINDs to 0, delete the primary's volume claim, and scale
+  up only the primary. Its init container takes the zone from dns-03, test name included. Then the secondaries. Record.
 - [ ] A restart of dns-03 with OpenBao unreachable: the VM's `no-openbao` is the proof. On the machine, only look: after its next reboot BIND's start is earlier
   than the agent's first login.
 

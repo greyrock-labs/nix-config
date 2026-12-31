@@ -25,7 +25,7 @@ dhcp-01, dhcp-02 and util-01.
 | 6 | [dns-02](dns-redesign-plan/step-6-dns-02.md) | nix-config 2, home-ops 1 | **yes** | step 5 live for a day; step 2's task 8 done | Two nodes, ECMP tested |
 | 7 | [Everyone](dns-redesign-plan/step-7-everyone.md) | nix-config 1, home-ops 1; router, switches, Talos | **yes** | step 6 live for a day | Nothing asks dns-01's Technitium |
 | 8 | [dns-01](dns-redesign-plan/step-8-dns-01.md) | nix-config 2, home-ops 2 | **yes** | a day without queries to dns-01's Technitium; step U live | Three equal nodes, no Technitium |
-| 9 | [Clean-up](dns-redesign-plan/step-9-clean-up.md) | nix-config 1, home-ops 1; the last part 30 days after step 8 | **yes** | step 8 live | No leftovers |
+| 9 | [Clean-up](dns-redesign-plan/step-9-clean-up.md) | nix-config 1, home-ops 1; Technitium's modules and the last secrets 30 days after step 8 | **yes** | step 8 live | No leftovers |
 | U | [util-01](dns-redesign-plan/step-u-utility-node.md): netboot, then the OpenBao unlocker | nix-config 9, home-ops 3 | **yes**, before the NAS uses it; the owner installs it and handles all keys | step 2's tasks 1 and 2 live | dns-01 without netboot and unlocker |
 
 A step is live when its last box is ticked. Then, and not before, the next one starts. The one exception is step 2's task 8, the removal of Kea from dns-01 and
@@ -48,7 +48,7 @@ Nothing else overlaps.
   NAS.
 - **A Kea that is alone must not restart or get a new configuration**: it then serves nobody for 60 seconds. A change of `kea-base.json`, of a DHCP host or of a
   reservation needs both in `hot-standby`.
-- No address is ever on two machines: the one that lets go is live, and the address seen to be gone, before the other's pull request is merged.
+- No address is ever on two machines, except the shared address `10.1.25.22`, which every healthy DNS node announces: the one that lets go is live, and the address seen to be gone, before the other's pull request is merged.
 - Every change is a pull request as `greyrock-agent-smith`, through `tgit` and `tgh`. One goal each, in its own worktree. Commits have no `Co-Authored-By`
   line (`AGENTS.md`).
 - No full builds on this machine; CI builds every host. Run `scripts/flake-lint.sh`, `scripts/flake-check.sh` and, for step 2 on, the VM tests `dhcp` and, from step 3, `dns`.
@@ -97,8 +97,8 @@ Compare its SHA-256 with the other TSIG paths' without printing either. The pull
 ## Secrets that end
 
 Compared on 2026-12-31 with the names in OpenBao under `kv/hosts/{dns-01,dns-02,resolver-01,resolver-02}`, `kv/shared` and `kv/cluster`: every path that loses its reader is here. The
-step named does all of it: revoke at the issuer, soft-delete the path, delete what lies on a disk, and check that what used it stays healthy. **A step is not live while its
-row is open.**
+step named does all of it: revoke at the issuer, soft-delete the path, delete what lies on a disk, and check that what used it stays healthy. **A step is not live while what is due in
+it is open.** What the table gives to a later step, such as Technitium's state in step 9, does not hold it up.
 
 | What goes | OpenBao path | Revoke at the issuer | Also delete | Step |
 |---|---|---|---|---|
