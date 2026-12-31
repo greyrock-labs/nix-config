@@ -1,15 +1,16 @@
-# Boots a desktop through Limine as nixos/modules/limine.nix and secure-boot.nix set it up, with Secure Boot on, and takes a
+# Boots a desktop, or with `desktop = false` a server, through Limine as nixos/modules/limine.nix and secure-boot.nix set it up, with Secure Boot on, and takes a
 # picture of the menu. CI runs it when something in it changed (scripts/flake-vm-tests.sh). Run it alone, on a machine with
 # /dev/kvm, for the pictures, which are in the result:
-#   nix build -L .#checks.x86_64-linux.limine
+#   nix build -L .#checks.x86_64-linux.limine (or limine-server)
 {
   pkgs,
   lib,
   modules,
   specialArgs,
+  desktop ? true,
 }:
 pkgs.testers.runNixOSTest {
-  name = "limine";
+  name = if desktop then "limine" else "limine-server";
   node = { inherit specialArgs; };
 
   nodes.machine = {
@@ -22,7 +23,10 @@ pkgs.testers.runNixOSTest {
 
     config = lib.mkMerge [
       {
-        mySystem.traits.desktop = true;
+        mySystem.traits = {
+          inherit desktop;
+          server = !desktop;
+        };
         mySystem.boot = {
           enable = true;
           limine.windowsEsp = "62bed647-8ec0-4cf1-afa5-5283f4406fa7";
@@ -75,5 +79,18 @@ pkgs.testers.runNixOSTest {
         machine.wait_for_unit("multi-user.target")
 
     assert "enabled (user)" in machine.succeed("bootctl status 2>/dev/null")
+
+    with subtest("a deployment that cannot sign fails and leaves the machine bootable"):
+        files = "sha256sum /boot/efi/limine/BOOTX64.EFI /boot/limine/limine.conf"
+        before = machine.succeed(files)
+        machine.succeed("mv /var/lib/sbctl/keys/db/db.key /root/db.key")
+        machine.fail("/run/current-system/bin/switch-to-configuration boot >&2")
+        assert machine.succeed(files) == before
+        machine.shutdown()
+        machine.start()
+        machine.wait_for_unit("multi-user.target")
+        assert "enabled (user)" in machine.succeed("bootctl status 2>/dev/null")
+        machine.succeed("mv /root/db.key /var/lib/sbctl/keys/db/db.key")
+        machine.succeed("/run/current-system/bin/switch-to-configuration boot >&2")
   '';
 }

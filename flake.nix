@@ -191,6 +191,16 @@
           ];
           specialArgs = { inherit inputs; };
         };
+        # The same for a server with Secure Boot, from the servers' nixpkgs.
+        limine-server = import ./nixos/tests/limine.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          inherit (nixpkgs-stable) lib;
+          desktop = false;
+          modules = [
+            ./nixos/modules/secure-boot.nix
+          ];
+          specialArgs = { inherit inputs; };
+        };
       };
 
       nixosConfigurations =

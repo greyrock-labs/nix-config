@@ -9,7 +9,7 @@ let
 in
 {
   options.mySystem.boot = {
-    enable = lib.mkEnableOption "a boot loader on UEFI: Limine on a desktop (./limine.nix), systemd-boot on a server";
+    enable = lib.mkEnableOption "a boot loader on UEFI: Limine on a desktop or when Secure Boot is configured (./limine.nix), otherwise systemd-boot";
     splash.enable = lib.mkEnableOption "the NixOS boot splash (Plymouth, the nixos-bgrt theme)";
     # Desktops follow the newest kernel for current drivers (the workstation's AX211 found no 6 GHz network on the
     # LTS kernel); servers stay on the NixOS default LTS kernel.
@@ -24,7 +24,7 @@ in
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
       boot.loader = {
-        systemd-boot.enable = !config.mySystem.traits.desktop;
+        systemd-boot.enable = !config.boot.loader.limine.enable;
         efi.canTouchEfiVariables = true;
       };
     })
