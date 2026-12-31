@@ -12,7 +12,7 @@ dnsmasq: installed as a NetworkManager dependency; NetworkManager brings its own
 egl-wayland: part of the NVIDIA driver module (hardware.nvidia)
 fprintd: services.fprintd (nixos/modules/security.nix)
 fwupd: services.fwupd (nixos/modules/services.nix)
-garage: declared as garage_2, garage_1 reached end of life
+garage: removed on 2026-12-31, RustFS replaced it on the NAS
 iwd: NetworkManager's backend here is wpa_supplicant; iwd was an unused install default
 libde265: library, pulled in by the apps that need it
 libdvdcss: library for DVD playback; VLC finds its own copy in nixpkgs
