@@ -1,5 +1,5 @@
 # Addresses that more than one file needs, each written once. An address only one host or module uses stays there. NetBox is
-# the source of truth; this is a copy. `dns/kea-base.json` holds its own, because Kea's configuration is plain JSON.
+# the source of truth; this is a copy. `modules/kea/kea-base.json` holds its own, because Kea's configuration is plain JSON.
 {
   # The DNS and DHCP pair on VLAN 20: `address` is Technitium's, Caddy's and the host's own, `kea` is Kea's.
   dns-01 = {
@@ -10,6 +10,21 @@
     address = "10.1.20.25";
     kea = "10.1.20.30";
   };
+
+  # The machines DHCP moves to (docs/servers/dns-redesign-plan.md, step 2), not installed yet. Each takes over one of
+  # Kea's two addresses, so `kea` is the same as above; only one machine at a time has it.
+  dhcp-01 = {
+    address = "10.1.20.27";
+    kea = "10.1.20.29";
+  };
+  dhcp-02 = {
+    address = "10.1.20.28";
+    kea = "10.1.20.30";
+  };
+
+  # The third DNS node and the utility node of the same plan, not installed yet.
+  dns-03.address = "10.1.20.34";
+  util-01.address = "10.1.20.35";
 
   # The upstream resolvers' public addresses.
   resolver-01 = "192.210.150.84";

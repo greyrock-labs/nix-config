@@ -33,6 +33,7 @@
     ./public-edge.nix
     ./fluxer
     ./dns
+    ./kea
     ./dns/dns-sync.nix
     ./dns/netboot.nix
     ./dns/technitium-backup.nix

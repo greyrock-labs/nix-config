@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test how nixos/modules/dns/kea-sync.py and dns-sync.py handle failures of Kea and NetBox."""
+"""Test how nixos/modules/kea/kea-sync.py and nixos/modules/dns/dns-sync.py handle failures of Kea and NetBox."""
 import importlib.util
 import io
 import json
@@ -13,20 +13,21 @@ import unittest
 from unittest import mock
 
 sys.dont_write_bytecode = True
-DNS = pathlib.Path(__file__).resolve().parent.parent / "nixos/modules/dns"
+MODULES = pathlib.Path(__file__).resolve().parent.parent / "nixos/modules"
 os.environ.update(KEA_INTERFACE="eth0", KEA_SERVER_NAME="test", LISTEN="127.0.0.1:0", NETBOX_TOKEN="test",
                   TECHNITIUM_TOKEN="test", WEBHOOK_SECRET="test")
 
 
-def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), DNS / f"{name}.py")
+def load(path):
+    file = MODULES / path
+    spec = importlib.util.spec_from_file_location(file.stem.replace("-", "_"), file)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.log = lambda msg: None
     return module
 
 
-kea_sync, dns_sync = load("kea-sync"), load("dns-sync")
+kea_sync, dns_sync = load("kea/kea-sync.py"), load("dns/dns-sync.py")
 
 
 def netbox(rows, following=None):
@@ -204,6 +205,27 @@ class NetBox(unittest.TestCase):
         with netbox([self.row]):
             self.assertEqual(list(kea_sync.netbox_reservations()), ["dhcp-vlan10"])
             self.assertEqual(dns_sync.netbox_names(), [("a.internal.greyrock.io", "10.0.0.5")])
+
+    def hostnames(self, wanted, dns_name="a.internal.greyrock.io"):
+        with netbox([self.row | {"dns_name": dns_name}]), mock.patch.object(kea_sync, "KEA_HOSTNAMES", wanted):
+            return [r.get("hostname") for r in kea_sync.netbox_reservations()["dhcp-vlan10"]]
+
+    def test_hostname_is_the_short_name(self):
+        self.assertEqual(self.hostnames("all"), ["a"])
+
+    def test_no_hostname_unless_wanted(self):
+        with netbox([self.row]):
+            self.assertNotIn("hostname", kea_sync.netbox_reservations()["dhcp-vlan10"][0])
+
+    def test_no_hostname_outside_the_zone(self):
+        self.assertEqual(self.hostnames("all", "a.greyrock.io"), [None])
+
+    def test_no_hostname_without_dns_name(self):
+        self.assertEqual(self.hostnames("all", ""), [None])
+
+    def test_pilot_limits_hostnames(self):
+        self.assertEqual(self.hostnames("b,a"), ["a"])
+        self.assertEqual(self.hostnames("b,ab"), [None])
 
     def test_more_pages_are_an_error(self):
         with netbox([self.row], "https://netbox.example.org/?offset=1000"):

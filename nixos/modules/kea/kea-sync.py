@@ -13,7 +13,7 @@ config-test and config-set, and is written only once Kea has taken it, so a
 restarted Kea reads one that worked. When that fails, the next sync tries
 again. At startup, before Kea runs, the config is only written. NetBox unreachable, or an answer that is empty or not complete,
 changes nothing. GET /healthz answers 200
-once a config exists. One copy serves both dns hosts (nixos/modules/dns,
+once a config exists. One copy serves every host of the pair (nixos/modules/kea,
 from home-ops docker/dns-0x/05-kea).
 """
 import hashlib
@@ -40,12 +40,24 @@ NETBOX_URL = os.environ.get("NETBOX_URL", "https://netbox.greyrock.io")
 NETBOX_TOKEN = re.sub(r"^(Bearer|Token)\s+", "", os.environ["NETBOX_TOKEN"].strip())
 SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "900"))
 WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"].encode()
+# Which reservations carry their NetBox name, for the names Kea registers: unset for none, "all", or a list of short
+# names with commas.
+KEA_HOSTNAMES = os.environ.get("KEA_HOSTNAMES", "")
+ZONE = ".internal.greyrock.io"
 
 lock = threading.Lock()
 
 
 def log(msg):
     print(time.strftime("%Y-%m-%dT%H:%M:%S"), msg, flush=True)
+
+
+def hostname(dns_name):
+    """The short name Kea may use for a reservation, or None."""
+    short = dns_name.removesuffix(ZONE)
+    if short in ("", dns_name) or not (KEA_HOSTNAMES == "all" or short in KEA_HOSTNAMES.split(",")):
+        return None
+    return short
 
 
 def netbox_reservations():
@@ -65,11 +77,14 @@ def netbox_reservations():
         server = re.search(r"DHCP server (dhcp-vlan\d+)", r["comments"])
         if not (mac and server):
             raise ValueError(f"cannot parse reservation {r['address']}")
-        out.setdefault(server.group(1), []).append({
+        reservation = {
             "hw-address": mac.group(1).lower(),
             "ip-address": r["address"].split("/")[0],
             "user-context": {"name": r["description"]},
-        })
+        }
+        if name := hostname(r["dns_name"]):
+            reservation["hostname"] = name
+        out.setdefault(server.group(1), []).append(reservation)
     for res in out.values():
         res.sort(key=lambda h: tuple(int(o) for o in h["ip-address"].split(".")))
     return out
