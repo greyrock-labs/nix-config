@@ -143,8 +143,8 @@ asked both at once. Its stale limit is one day by default, and today's is three.
 | `internal.greyrock.io`, `1.10.in-addr.arpa`, `255.255.10.in-addr.arpa` | dns-03 | dns-01, dns-02 |
 | `greyrock.io` | the cluster ([below](#bind-in-the-cluster)) | two in the cluster, and from them all three nodes |
 
-Secondaries transfer on notify and keep answering without their primary (SOA expiry 4 weeks, my call). Other private reverse names are answered by BIND's
-built-in empty zones.
+Secondaries transfer on notify and keep answering without their primary (SOA expiry 4 weeks, my call). Other private reverse names are answered by empty
+zones that the configuration declares: BIND drops its built-in ones under a global `forward only`.
 
 On dns-03, each writer has its own TSIG key and an `update-policy` that limits it:
 
@@ -314,6 +314,8 @@ allow exactly those paths. dns-03 needs an AppRole.
 These lose their reader and are revoked and soft-deleted in the step that removes it: `kv/shared/technitium`, `kv/cluster/technitium-external-dns`,
 `kv/hosts/dns-01/` `technitium-dns-sync`, `netbox-dns-sync`, `technitium-backup`, `technitium-backups-age` and
 `backblaze-b2-technitium-backups`, and `kv/hosts/resolver-01/technitium` and `kv/hosts/resolver-02/technitium`. NetBox's webhook for `dns-sync` goes too.
+Three of them, `kv/shared/technitium`, `technitium-backups-age` and `backblaze-b2-technitium-backups`, are needed to restore Technitium, so they stay until step 8,
+30 days after step 7.
 
 ## Order
 
@@ -341,7 +343,7 @@ restore of the last Technitium backup, so that is deleted only 30 days after ste
 |---|---|
 | NXDOMAIN from BIND restarts on recursion, and SERVFAIL from Knot on the fallback, within a client's 2-second timeout | Knot takes over the split between BIND and public names |
 | Aliases from `greyrock.io` to `internal.greyrock.io` and to public names get full answers | external-dns writes addresses instead |
-| Multipath on office-gw and on office-crs309 with hardware routing, for UDP and TCP | One node is preferred |
+| Multipath on office-gw and on office-crs309 with hardware routing, for UDP and TCP. Step 2 checks versions (7.25.2 and 7.25.1 in NetBox, both above 7.22) and syntax; only step 5 has two nodes to prove it with | One node is preferred |
 | The 7-day lease for reserved devices, and names surviving a failover between the two Keas | Longer leases for every client on those VLANs |
 | All nodes start with OpenBao, NetBox, the cluster and the internet unreachable: internal names, DHCP, and the NAS getting its address | Fix before step 4 |
 | Reserved hostnames, which Kea also sends to the client, do not rename a machine. The Talos nodes set their own name (`HostnameConfig`), so they should not be affected; check one worker first | Send them to DNS only, or make the machine ignore them; before Kea gets the hostnames |
