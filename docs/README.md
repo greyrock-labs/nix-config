@@ -17,6 +17,7 @@ every machine: [servers/README.md](servers/README.md).
 - [Installing](servers/README.md#installing): nixos-anywhere, and each host's install runbook.
 - [DNS records](dns-records.md): how a service gets its name under `greyrock.io`, with or without Caddy.
 - [NAS](servers/nas.md): the ZFS pools, NFS, S3, OpenBao and zot, and how it moved from TrueNAS to NixOS.
+- [DNS without Technitium](servers/dns-redesign.md): the design for three DNS nodes with dnsdist, Blocky, Knot Resolver and BIND. Approved; nothing is built.
 - [RustFS on the NAS](servers/nas.md#rustfs): the S3 service. The [design](servers/nas-rustfs.md) has the reasons, the [plan](servers/nas-rustfs-plan.md) the record of how it replaced Garage.
 
 ## Desktops
