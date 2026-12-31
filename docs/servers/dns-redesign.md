@@ -1,6 +1,6 @@
 # DNS without Technitium: design
 
-Status: **approved by the owner on 2026-12-31**. resolver-02 is configured for Knot; its live checks are tracked in [step 1](dns-redesign-plan/step-1-vps-knot.md). Nothing else is built. The own machines for Kea and for the OpenBao
+Status: **approved by the owner on 2026-12-31**. resolver-01 and resolver-02 are configured for Knot; their live checks are tracked in [step 1](dns-redesign-plan/step-1-vps-knot.md). Nothing else is built. The own machines for Kea and for the OpenBao
 unlocker were the owner's changes on the same day, after the approval. The approval covers the design; the owner's go is still needed where [Order](#order) says. Facts were read on 2026-12-31 from both repositories, NetBox, Kea's log on
 dns-01 and dns-02, and the upstream documentation of the versions in `nixpkgs-stable`; what is only planned or untested says so. What runs today is
 home-ops `docs/network/dns-dhcp.md` and `docs/network/upstream-dns.md`.

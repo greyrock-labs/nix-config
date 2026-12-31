@@ -30,9 +30,6 @@ in
       routerPublicKey = "eEevYT2ANl4lL/d7zSfjkIaclYt+yW66vjxNiCP/Slw=";
     };
 
-    # Knot Resolver; resolver-01 follows once this one has proven itself (docs/servers/dns-redesign-plan.md, step 1).
-    resolver.knot = true;
-
     autoReboot.schedule = "*-*-02/2 04:30:00";
 
     traits = {

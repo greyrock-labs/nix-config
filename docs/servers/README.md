@@ -23,7 +23,7 @@ Last updated: 2026-12-24.
 | tailscale-exit-01 | Supermicro A2SDi-4C-HLN4F, VLAN 20 | Tailscale subnet router and exit node | nixos-anywhere, in place |
 | dns-01 | NUC13ANHi5, VLAN 20 | Technitium, Kea DHCP (HA pair), dns/kea sync, OpenBao unseal, netboot | nixos-anywhere, in place |
 | dns-02 | NUC13ANHi5, VLAN 20 | Same as dns-01, without netboot, the rclone backup and the OpenBao unseal | nixos-anywhere, in place |
-| resolver-01 | RackNerd VPS (New York) | Upstream DNS resolver over `wg-home` (Technitium until [step 1](dns-redesign-plan/step-1-vps-knot.md) ends) | nixos-anywhere, in place |
+| resolver-01 | RackNerd VPS (New York) | Upstream DNS resolver over `wg-home` (Knot Resolver) | nixos-anywhere, in place |
 | resolver-02 | RackNerd VPS (Chicago) | Upstream DNS resolver over `wg-home` (Knot Resolver) | nixos-anywhere, in place |
 | public-edge | RackNerd VPS | Public edge for `*.greyrock.io` and `*.cadshosting.com` (Caddy layer 4) | nixos-anywhere, in place |
 | fluxer | RackNerd VPS (Dallas) | Fluxer for `fluxer.cadshosting.com` | nixos-anywhere, in place |
@@ -74,8 +74,8 @@ options) and the images in home-ops `docker/<host>/`.
 
 | Service | Hosts | NixOS | Notes |
 |---|---|---|---|
-| Technitium DNS | dns, resolver-01 | `services.technitium-dns-server` | same version as deployed |
-| Knot Resolver | resolver-02 | `services.knot-resolver` through `mySystem.knot` (`nixos/modules/knot-resolver.nix`), set up in `nixos/modules/resolver.nix` with `mySystem.resolver.knot` | recursion from the root, no console; only its metrics leave the host, `http://<tunnel address>:9153/knot/metrics` through Caddy ([DNS redesign](dns-redesign.md)) |
+| Technitium DNS | dns | `services.technitium-dns-server` | same version as deployed |
+| Knot Resolver | resolvers | `services.knot-resolver` through `mySystem.knot` (`nixos/modules/knot-resolver.nix`), set up in `nixos/modules/resolver.nix` | recursion from the root, no console; only its metrics leave the host, `http://<tunnel address>:9153/knot/metrics` through Caddy ([DNS redesign](dns-redesign.md)) |
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/dns`, trait `dns`) | stable series (decision above); kea-sync writes its configuration |
 | Caddy with the deSEC DNS provider | nas, resolvers and dns (replacing Traefik, decisions above) | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`: `services.caddy`, its credentials and TLS settings, with each host's `sites` set in `nixos/modules/resolver.nix`, `nixos/modules/dns`, and for the NAS `nixos/hosts/nas/default.nix` and `nixos/modules/nas`), with `pkgs/caddy-desec` (`caddy.withPlugins`, `caddy-dns/desec` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` (`nixos/modules/fluxer`, trait `fluxer`) | nixpkgs' Caddy; HTTP and TLS-ALPN challenges, so no DNS provider |
@@ -452,10 +452,10 @@ from the first `systemctl stop` in step 1 until the first boot.
 `ip route`, `lsmod`, `resolvectl dns`, `chronyc sources`, `docker ps`, `docker volume ls` with `du`, `wg show wg-home`,
 `free`). The role is shared with resolver-01, which differs only in the host file's values.
 
-Since the [DNS redesign's step 1](dns-redesign-plan/step-1-vps-knot.md) this host runs Knot Resolver, not Technitium: no console, no
-`technitium-settings`, and `resolver-02.greyrock.io` is gone. The table and the runbook below are the install of 2026-12-22. Technitium's state stays in
-`/var/lib/private/technitium-dns-server` until the redesign's step 9; its login `kv/hosts/resolver-02/technitium` has no reader
-any more and is kept only for a way back, until step 1's task 3 deletes it.
+Since the [DNS redesign's step 1](dns-redesign-plan/step-1-vps-knot.md) this host and resolver-01 run Knot Resolver, not Technitium: no console, no
+`technitium-settings`, and the names `resolver-0N.greyrock.io` are gone. The table and the runbook below are the install of 2026-12-22. Technitium's state stays in
+`/var/lib/private/technitium-dns-server` until the redesign's step 9; the logins `kv/hosts/resolver-0N/technitium` have no reader
+any more and are kept only for a way back, until step 1's task 3 deletes them.
 
 | Part | Fedora today | NixOS |
 |---|---|---|
@@ -635,6 +635,9 @@ system on `main` is in niks3.
    resolver` and `no public dns` stay green.
 
 #### resolver-01
+
+Since the [DNS redesign's step 1](dns-redesign-plan/step-1-vps-knot.md) this host runs Knot Resolver (`nixos/modules/resolver.nix`), and of the two HTTPS names only
+`status-resolver-01.greyrock.io` is left. What follows about Technitium, its console and `resolver-01.greyrock.io`, runbook included, is the install of 2026-12-22.
 
 `nixos/hosts/resolver-01/` (step 15, 2026-12-22): the role of [resolver-02](#resolver-02), every part in its table the
 same, with this host's values. Written from home-ops `ansible/dns-upstream/` (inventory host `resolver-01`,

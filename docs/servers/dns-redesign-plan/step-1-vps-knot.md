@@ -100,44 +100,53 @@ One pull request, nix-config. resolver-01 keeps Technitium, so home always has a
   2026-12-31: `kresctl validate` passes in the build of `knot-resolver.yaml`. In the same VM a query from `10.1.20.23` gets `192.0.2.53` over UDP and TCP, one from
   `10.1.10.9` gets REFUSED, so the narrower view wins; `systemctl reload` works; memory 155 MB when idle.
 - [x] `nixos/hosts/resolver-02/default.nix`: `resolver.knot = true;`.
-- [ ] Local: `scripts/flake-lint.sh` and `scripts/flake-check.sh` pass (the module validates Knot's settings at build; CI does that part).
+- [x] Local: `scripts/flake-lint.sh` and `scripts/flake-check.sh` pass (the module validates Knot's settings at build; CI does that part).
+  2026-12-31: with the machine's own nix, `nix build .#checks.x86_64-linux.lint` and `nix flake check --no-build`, both exit 0.
 - [x] The console name `resolver-02.greyrock.io` leaves `kubernetes/dns/dnsendpoint.yaml` (`scripts/dns-records.sh`, or CI commits it). Nothing else may leave: `git diff` shows
   one name. 2026-12-31: `scripts/dns-records.sh` removed only `resolver-02.greyrock.io`.
 - [x] Docs in the pull request: `docs/servers/README.md` (the table "What runs where", the resolver's section, the secret `technitium`), `docs/dns-records.md` if it names the console.
 - [x] Before the merge, from dns-02 or a cluster pod: save the answers of the check below against `10.254.53.6`, for comparison.
   2026-12-31, from dns-01: Technitium gave NOERROR with `ad`, SERVFAIL, NOERROR with `+cd`, NOERROR over TCP, `64.188.8.13`, and NXDOMAIN for the check name.
-- [ ] Merge. `comin_deployment_info{instance=~"resolver-02.*"}` shows the new commit with status `done`.
+- [x] Merge. `comin_deployment_info{instance=~"resolver-02.*"}` shows the new commit with status `done`.
+  2026-12-31: #52 merged at 14:43, `a0f94991` `done` at 14:45; Knot active since 14:44:48.
 
 **Checks**, from an allowed client. The workstation is not one: use `tssh dns-01`, which has no `dig`; `nix shell nixpkgs#dig -c dig …` works there.
 
-- [ ] `dig @10.254.53.6 cloudflare.com +dnssec`: NOERROR, flag `ad`.
-- [ ] `dig @10.254.53.6 dnssec-failed.org`: SERVFAIL. With `+cd`: NOERROR.
-- [ ] `dig @10.254.53.6 abc123.upstream-check.internal.greyrock.io +short`: `192.0.2.53`.
-- [ ] `dig @10.254.53.6 example.org +tcp`: NOERROR.
-- [ ] `dig @10.254.53.6 whoami.akamai.net +short`: the VPS's own public address, so nothing forwards.
-- [ ] From public-edge, `dig @64.188.8.13 example.org`: no answer, on UDP and TCP. `10.254.53.6:8453` refuses a connection from a cluster node, and
+The boxes without a line of their own: 2026-12-31 14:46, from dns-01, with exactly the result named.
+
+- [x] `dig @10.254.53.6 cloudflare.com +dnssec`: NOERROR, flag `ad`.
+- [x] `dig @10.254.53.6 dnssec-failed.org`: SERVFAIL. With `+cd`: NOERROR.
+- [x] `dig @10.254.53.6 abc123.upstream-check.internal.greyrock.io +short`: `192.0.2.53`.
+- [x] `dig @10.254.53.6 example.org +tcp`: NOERROR.
+- [x] `dig @10.254.53.6 whoami.akamai.net +short`: the VPS's own public address, so nothing forwards. It gave `64.188.8.13`.
+- [x] From public-edge, `dig @64.188.8.13 example.org`: no answer, on UDP and TCP. `10.254.53.6:8453` does not answer a cluster node, and
   `curl http://10.254.53.6:9153/` is cut off while `/knot/metrics` answers from k8s-01, by address and as `resolver-02.internal.greyrock.io`.
-- [ ] Home still resolves: blackbox `dns_upstream` and `dns_home_public` are 1 for every target; `status-resolver-02.greyrock.io` shows green.
-- [ ] Half a day later: no restart of `knot-resolver`, memory below 600 MB, and dns-01's Technitium shows no more SERVFAIL than the day before.
+  2026-12-31: both digs timed out. From k8s-01, through blackbox-exporter's module `http_2xx`: `/knot/metrics` 200 for both names, `/` EOF, port 8453 a timeout.
+- [x] Home still resolves: blackbox `dns_upstream` and `dns_home_public` are 1 for every target; `status-resolver-02.greyrock.io` shows green.
+  2026-12-31 14:46: all 1 (the one for resolver-02 was 0 in the scrape during the switch), and all three Gatus endpoints `true`.
+- [x] No restart of `knot-resolver`, memory below 600 MB, few SERVFAIL. The plan wanted half a day before this check; the owner dropped the wait on 2026-12-31.
+  2026-12-31 14:49, five minutes after the start: `NRestarts=0`, 121 MB, 1 SERVFAIL in 1632 answers, no warning in the journal.
 
 **Rollback:** revert the pull request. Technitium's state is still in `/var/lib/private/technitium-dns-server` and its login in OpenBao.
 
 ## Task 2: Knot on resolver-01, Technitium's module out
 
-One pull request, nix-config, at the earliest half a day after task 1.
+One pull request, nix-config, after task 1's checks.
 
 **Files:** `nixos/modules/resolver.nix`, both resolver hosts.
 
-- [ ] Remove the option `resolver.knot` and everything under its false branch, `technitiumSettings` included. Rewrite the module's comments: it is Knot now.
-- [ ] `resolver-01.greyrock.io` leaves the generated DNSEndpoint; nothing else does.
-- [ ] Docs as in task 1.
+- [x] Remove the option `resolver.knot` and everything under its false branch, `technitiumSettings` included. Rewrite the module's comments: it is Knot now.
+  2026-12-31: resolver-02's `toplevel.drvPath` is the same as on `main` (`yhm7ygya…`), so only resolver-01 changes; its agent secrets no longer have `technitium-admin`.
+- [x] `resolver-01.greyrock.io` leaves the generated DNSEndpoint; nothing else does. 2026-12-31: `scripts/dns-records.sh`, `git diff` shows that one name.
+- [x] Docs as in task 1.
 - [ ] Merge; wait for `comin_deployment_info` of both hosts (resolver-01 30 minutes after resolver-02).
 - [ ] The checks of task 1 against `10.254.53.2`, from outside against `192.210.150.84`.
 - [ ] Both VPSs are in use: Knot's request counters rise on both, since Technitium asks both for each query.
 - [ ] One VPS is enough for either dns host. The switches of tasks 1 and 2 are the test, since each stops one VPS's DNS for a moment: from before the merge until it is live, a loop on
   dns-01 asks the VPS itself, and a fresh name that nobody has cached through dns-01 and through dns-02, every second. Proven for a VPS when it failed at least once and every fresh name
   still got its answer in that time. If the switch was too short to see, the owner cuts it off for one dns host at a time, the other untouched:
-  `sudo ip route add blackhole 10.254.53.6/32`, twenty fresh names, `sudo ip route del blackhole 10.254.53.6/32`. This box is not ticked without one of the two.
+  `sudo ip route add blackhole <VPS>/32`, twenty fresh names, `sudo ip route del blackhole <VPS>/32`, with `10.254.53.6` for resolver-02 and `10.254.53.2` for resolver-01.
+  This box is not ticked without one of the two for each VPS.
 
 **Rollback:** revert. If only resolver-01 is bad, home goes on with resolver-02 meanwhile.
 
@@ -163,4 +172,6 @@ Technitium's state directory on both VPSs stays until step 9.
 ## Record
 
 - [ ] Any setting that differed from the above.
-- [ ] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 4.
+- [x] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 4.
+  2026-12-31, from dns-01, 30 names nobody had asked for, one after the other: resolver-02's Knot 133 ms (90th percentile 297), resolver-01's Technitium 122 ms (282). A cached name takes 53
+  and 46 ms, which is the way there. In its first minutes, with an empty cache, Knot took 505 ms for ten names.
