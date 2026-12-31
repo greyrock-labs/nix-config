@@ -11,7 +11,7 @@ in
     scrapers = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
-        addresses.kerfuffle
+        addresses.k8s-01
         addresses.k8s-02
         addresses.k8s-03
       ];

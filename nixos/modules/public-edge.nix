@@ -34,11 +34,11 @@ in
       }
     ];
 
-    # Through the tunnel: envoy-external, and kerfuffle, whose Prometheus scrapes the exporters (beside office-gw, the
+    # Through the tunnel: envoy-external, and k8s-01, whose Prometheus scrapes the exporters (beside office-gw, the
     # NAS OpenBao and envoy-internal, which wg-home.nix adds).
     mySystem.wgHome.allowedIPs = [
       "${envoyExternal}/32"
-      "${addresses.kerfuffle}/32"
+      "${addresses.k8s-01}/32"
     ];
 
     # The Fedora tunnel has `Table = off` and a unit that adds one route per destination with the tunnel address as
@@ -52,12 +52,12 @@ in
     }) (lib.unique (lib.concatMap (p: p.allowedIPs) tunnelPeers));
 
     mySystem.monitoring = {
-      scrapers = [ addresses.kerfuffle ];
+      scrapers = [ addresses.k8s-01 ];
       interface = "wg-home";
     };
 
     # The tunnel is trusted, as on Fedora (firewalld zone trusted): office-gw decides what enters it, which is replies
-    # from envoy-external and Prometheus on kerfuffle. Host SSH is on 22, which nixos/modules/ssh.nix opens.
+    # from envoy-external and Prometheus on k8s-01. Host SSH is on 22, which nixos/modules/ssh.nix opens.
     networking.firewall = {
       allowedTCPPorts = [
         80
