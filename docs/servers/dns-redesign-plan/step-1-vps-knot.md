@@ -127,7 +127,8 @@ The boxes without a line of their own: 2026-12-31 14:46, from dns-01, with exact
 - [x] No restart of `knot-resolver`, memory below 600 MB, few SERVFAIL. The plan wanted half a day before this check; the owner dropped the wait on 2026-12-31.
   2026-12-31 14:49, five minutes after the start: `NRestarts=0`, 121 MB, 1 SERVFAIL in 1632 answers, no warning in the journal.
 
-**Rollback:** revert the pull request. Technitium's state is still in `/var/lib/private/technitium-dns-server` and its login in OpenBao.
+**Rollback:** revert the pull request. Technitium's state is still in `/var/lib/private/technitium-dns-server`; its login has to be undeleted first since task 3 (`bao kv undelete -versions=1
+kv/hosts/<host>/technitium`), possible until the purge 30 days after 2026-12-31.
 
 ## Task 2: Knot on resolver-01, Technitium's module out
 
@@ -139,14 +140,20 @@ One pull request, nix-config, after task 1's checks.
   2026-12-31: resolver-02's `toplevel.drvPath` is the same as on `main` (`yhm7ygya…`), so only resolver-01 changes; its agent secrets no longer have `technitium-admin`.
 - [x] `resolver-01.greyrock.io` leaves the generated DNSEndpoint; nothing else does. 2026-12-31: `scripts/dns-records.sh`, `git diff` shows that one name.
 - [x] Docs as in task 1.
-- [ ] Merge; wait for `comin_deployment_info` of both hosts (resolver-01 30 minutes after resolver-02).
-- [ ] The checks of task 1 against `10.254.53.2`, from outside against `192.210.150.84`.
-- [ ] Both VPSs are in use: Knot's request counters rise on both, since Technitium asks both for each query.
-- [ ] One VPS is enough for either dns host. The switches of tasks 1 and 2 are the test, since each stops one VPS's DNS for a moment: from before the merge until it is live, a loop on
+- [x] Merge; wait for `comin_deployment_info` of both hosts (resolver-01 30 minutes after resolver-02).
+  2026-12-31: #53 merged at 14:56 (`ff64592e`). The owner had the 30 minutes ended with `comin confirmation accept` at 14:57:45; `done` at 14:58, Knot active since 14:57:55.
+- [x] The checks of task 1 against `10.254.53.2`, from outside against `192.210.150.84`.
+  2026-12-31 14:59: all as in task 1, with `192.210.150.84` for whoami; both digs from public-edge timed out; `/knot/metrics` 200 by both names, `/` EOF, 8453 a timeout; all probes 1,
+  Gatus green; no restart, 121 MB.
+- [x] Both VPSs are in use: Knot's request counters rise on both, since Technitium asks both for each query.
+  2026-12-31, 14:59 to 15:01: answers rose from 492 to 679 on resolver-01 and from 5363 to 5564 on resolver-02.
+- [x] One VPS is enough for either dns host. The switches of tasks 1 and 2 are the test, since each stops one VPS's DNS for a moment: from before the merge until it is live, a loop on
   dns-01 asks the VPS itself, and a fresh name that nobody has cached through dns-01 and through dns-02, every second. Proven for a VPS when it failed at least once and every fresh name
   still got its answer in that time. If the switch was too short to see, the owner cuts it off for one dns host at a time, the other untouched:
   `sudo ip route add blackhole <VPS>/32`, twenty fresh names, `sudo ip route del blackhole <VPS>/32`, with `10.254.53.6` for resolver-02 and `10.254.53.2` for resolver-01.
   This box is not ticked without one of the two for each VPS.
+  2026-12-31: resolver-02 failed for 11 s (14:44:37 to 14:44:47), and 832 fresh names each through dns-01 and dns-02 all got an answer; resolver-01 for 8 s (14:57:47 to 14:57:55), and
+  all 159 each did. No blackhole route was needed.
 
 **Rollback:** revert. If only resolver-01 is bad, home goes on with resolver-02 meanwhile.
 
@@ -154,24 +161,32 @@ One pull request, nix-config, after task 1's checks.
 
 One pull request, home-ops, right after task 2 is live.
 
-- [ ] `docs/network/upstream-dns.md`: Knot in place of Technitium on the VPSs, no console, the check name, metrics. `docs/overview.md`, `docs/monitoring/alerting.md`,
+- [x] `docs/network/upstream-dns.md`: Knot in place of Technitium on the VPSs, no console, the check name, metrics. `docs/overview.md`, `docs/monitoring/alerting.md`,
   `docs/monitoring/README.md`, `docs/network/router-baseline.md` where they call the VPSs Technitium (`git grep -n -i technitium docs`). What they say about home stays.
-- [ ] A ScrapeConfig `knot-upstream` in `kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/` (and its `kustomization.yaml`), modelled on
+  2026-12-31: greyrock-labs/home-ops#116. `router-baseline.md` names only the Technitium at home, so it did not change.
+- [x] A ScrapeConfig `knot-upstream` in `kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/` (and its `kustomization.yaml`), modelled on
   `node-exporter.yaml`: targets
   `resolver-01.internal.greyrock.io:9153` and `resolver-02…`, `metricsPath: /knot/metrics`. After the merge `up{job="knot-upstream"}` is 1 twice.
-- [ ] No reader is left: on both hosts' deployed commit, `nix eval` of `mySystem.openbaoAgent.secrets` has no `technitium-admin` and there is no unit
+  2026-12-31 15:05: applied at `3f9eed37`, `up{job="knot-upstream"}` 1 for both.
+- [x] No reader is left: on both hosts' deployed commit, `nix eval` of `mySystem.openbaoAgent.secrets` has no `technitium-admin` and there is no unit
   `technitium-settings`; `git grep -n 'technitium' -- nixos` in nix-config and a search for `resolver-0[12]/technitium` in home-ops show no other reader (what is left in
   `docs/` is history). Then soft-delete
   `kv/hosts/resolver-01/technitium` and `kv/hosts/resolver-02/technitium`. The login was the admin of a server that no longer runs, so there is nothing to revoke.
-- [ ] The agent does not remove what it rendered before, so the password is still in `/run`, root-only, until each VPS restarts. The owner deletes
+  2026-12-31, on `ff64592e`: the secrets of both are `caddy-desec-env`, `crowdsec-bouncer`, `crowdsec-lapi` and `gatus-env`; no unit `technitium*` on either; no reader in either repository.
+  Version 1 of both paths soft-deleted at 15:00:50.
+- [x] The agent does not remove what it rendered before, so the password is still in `/run`, root-only, until each VPS restarts. The owner deletes
   `/run/secrets/technitium-admin` and `/run/openbao-agent/staging/technitium-admin` on both, or both have restarted since task 2.
-- [ ] After it: both hosts' `openbao-agent-host` log no error for five minutes, and `up` of both hosts' exporters is 1.
+  2026-12-31: the owner removed them. `ls` finds no `/run/secrets/technitium-admin` on either; the staging directory is root-only and was not looked into.
+- [x] After it: both hosts' `openbao-agent-host` log no error for five minutes, and `up` of both hosts' exporters is 1.
+  2026-12-31, 15:00:50 to 15:06: no ERROR or WARN line on either, both `active`; `up` 1 for node-exporter, comin and Knot on both.
 
 Technitium's state directory on both VPSs stays until step 9.
 
 ## Record
 
-- [ ] Any setting that differed from the above.
+- [x] Any setting that differed from the above: none in Knot. Around it, `Restart=always` for the unit, and a Caddy site without a host name, since Prometheus scrapes by name (both in task 1).
 - [x] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 4.
   2026-12-31, from dns-01, 30 names nobody had asked for, one after the other: resolver-02's Knot 133 ms (90th percentile 297), resolver-01's Technitium 122 ms (282). A cached name takes 53
   and 46 ms, which is the way there. In its first minutes, with an empty cache, Knot took 505 ms for ten names.
+- SERVFAIL, 2026-12-31: 31 on resolver-01 in its first two minutes, 32 on resolver-02 at some time between 14:49 and 14:59, then none on either up to 15:01. Nearly the same number on both
+  suggests a broken domain asked for repeatedly, not Knot; which one was not looked up.

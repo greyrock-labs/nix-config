@@ -454,8 +454,8 @@ from the first `systemctl stop` in step 1 until the first boot.
 
 Since the [DNS redesign's step 1](dns-redesign-plan/step-1-vps-knot.md) this host and resolver-01 run Knot Resolver, not Technitium: no console, no
 `technitium-settings`, and the names `resolver-0N.greyrock.io` are gone. The table and the runbook below are the install of 2026-12-22. Technitium's state stays in
-`/var/lib/private/technitium-dns-server` until the redesign's step 9; the logins `kv/hosts/resolver-0N/technitium` have no reader
-any more and are kept only for a way back, until step 1's task 3 deletes them.
+`/var/lib/private/technitium-dns-server` until the redesign's step 9; the logins `kv/hosts/resolver-0N/technitium` had no reader
+any more and were soft-deleted on 2026-12-31.
 
 | Part | Fedora today | NixOS |
 |---|---|---|
