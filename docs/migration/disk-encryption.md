@@ -390,6 +390,10 @@ but **the serial is `PHWL4343005F800RGN`**. One pull request has both Secure Boo
 - **The TPM is never cleared** in the firmware: the unlocker's keys in `/var/lib/openbao-unseal` are encrypted to it.
 - **The way back in** (step 2) is an installer image mounted in the JetKVM. Network boot is served by dns-01 itself.
 - **Step 5** also stops `openbao` and `dns-sync`, and `S` also has `var/lib/openbao-unseal`. To give up, start those two as well.
+- **DHCP** moves to dns-02 at once, instead of after a minute without an answer, when dns-02's Kea gets `ha-maintenance-start` before dns-01 stops
+  (`scripts/kea-command.py`, as in step 3; seen 2026-12-31). It lasts for one stop: when dns-01 is back, both return to `hot-standby` by themselves.
+- **`command ssh`, not `ssh`,** in Ghostty. Without its terminfo on the host, Ghostty 1.4.0's `ssh` wrapper runs the remote command twice, the first
+  time with `command -v tic` behind it (dns-01's journal, 2026-12-31).
 
 Before the encryption:
 
@@ -397,8 +401,10 @@ Before the encryption:
   has no reallocated or pending sector; kexec is allowed.
 - [x] (2026-12-31) The Secure Boot keys are made (`/var/lib/sbctl/keys` has `db`, `KEK` and `PK`) and the passphrase is in 1Password: read back, it
   has 6 words.
-- [ ] In the firmware the vendor's keys are cleared, with Secure Boot off; the installer image starts; then, from the disk, `sudo sbctl enroll-keys
-  --microsoft` ran, and after one more reboot `bootctl status` shows `Secure Boot: disabled` without `(setup)`.
+- [x] (2026-12-31) The vendor's keys are cleared in the firmware, with Secure Boot off, and `sbctl enroll-keys --microsoft` ran from the disk: the
+  firmware's `PK`, `KEK` and `db` contain the certificates of `/var/lib/sbctl/keys`. After one more reboot `bootctl status` shows
+  `Secure Boot: disabled` without `(setup)`.
+- [ ] The installer image starts from the JetKVM.
 
 Then steps 3 to 12 and the first boot, as on dns-02. In addition, after the first boot:
 
