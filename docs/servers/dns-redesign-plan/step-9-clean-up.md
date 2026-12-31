@@ -1,8 +1,8 @@
-# Step 8: clean-up
+# Step 9: clean-up
 
-Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "Order" 8.
+Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "Order" 9.
 
-**Needs the owner's go**, twice: for tasks 1 to 3 once step 7 has been good for a week, and for task 4, which cannot be undone, 30 days after step 7.
+**Needs the owner's go**, twice: for tasks 1 to 3 once step 8 has been good for a week, and for task 4, which cannot be undone, 30 days after step 8.
 
 **Result:** nothing of Technitium is left but history, and the documentation describes what runs.
 
@@ -11,11 +11,12 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 One pull request.
 
 - [ ] Delete `nixos/modules/dns/{technitium.nix,dns-sync.nix,dns-sync.py,technitium-backup.nix}`, their traits and options, the parts of `scripts/test-netbox-sync.py` that test `dns-sync`, and the exporter's textfile directory of
-  the backup. `nixos/modules/dns/` then holds Kea, netboot and the unlocker; rename the trait-less options only if it makes nothing else change.
+  the backup. Nothing is left of `nixos/modules/dns/` and `mySystem.dns`: both go.
 - [ ] `git grep -n -i technitium` finds: history in `docs/servers/README.md`, the design, this plan. Comments that explain today's code by Technitium are rewritten.
-- [ ] `docs/servers/README.md` gets what stays true from the design and this plan: the nodes, the zones and who writes them, the start after a power cut, reinstalling a node (dns-03: it takes the zones from a secondary;
-  never set `firstInstall` for a reinstall while another node lives), adding a static name, the two NixOS options that are only for a first install.
-- [ ] `docs/README.md` and `AGENTS.md`: nine servers, no open plan for DNS. The design and the plan stay as the record, with their status changed.
+- [ ] `docs/servers/README.md` gets what stays true from the design and this plan: the nodes, the zones and who writes them, the start after a power cut, reinstalling a DNS node (from
+  nothing), a DHCP node (dhcp-01 takes the zones from a secondary, and its leases from dhcp-02; never set `firstInstall` for a reinstall while another copy lives) and
+  util-01, and adding a static name.
+- [ ] `docs/README.md` and `AGENTS.md`: twelve servers, no open plan for DNS. The design and the plan stay as the record, with their status changed.
 - [ ] `scripts/flake-diff.sh`: no host changes by more than comments and the textfile flag.
 - [ ] `scripts/compare-dns.py` goes, with its test: it has nothing to compare.
 
@@ -23,9 +24,11 @@ One pull request.
 
 One pull request.
 
-- [ ] The prune annotation of step 7 comes off both files. `nix-config-dns` stays Ready.
-- [ ] `docs/network/dns-dhcp.md` is written new for the three nodes: services, Kea and its names, zones and keys (each key's record), blocking, query logs with a LogsQL example, the runbook links. `docs/network/upstream-dns.md`,
-  `docs/network/netbox.md` (NetBox → Kea → DNS; no `dns-sync`), `docs/{overview,operations,README,apps,platform,runbooks}.md`, `docs/nas/README.md`, `docs/backups/{README,restore-from-b2}.md`, `docs/monitoring/*`,
+- [ ] The prune annotation of step 8 comes off both files. `nix-config-dns` stays Ready.
+- [ ] `docs/network/dns-dhcp.md` is written new for the three DNS nodes, the two DHCP nodes and util-01: services, Kea and its names, zones and keys (each key's record),
+  blocking, query logs with a LogsQL example, the runbook links. `docs/network/upstream-dns.md`,
+  `docs/network/netbox.md` (NetBox → Kea → DNS; no `dns-sync`), `docs/{overview,operations,README,apps,platform,runbooks}.md`, `docs/nas/README.md`,
+  `docs/backups/{README,restore-from-b2}.md`, `docs/monitoring/*`,
   `scripts/openbao/README.md`.
 - [ ] `AGENTS.md`: the accepted exception "the Technitium login that dns-01 and dns-02 share" goes.
 - [ ] `alert-tests.yaml` and `prometheusrules/openbao.yaml` where they name Technitium or its paths.
@@ -43,7 +46,7 @@ One pull request.
 
 - [ ] An hour later every DNS probe is 1.
 
-## Task 4: 30 days after step 7
+## Task 4: 30 days after step 8
 
 The request states the date of the switch and that there is no way back to Technitium after this.
 
@@ -56,5 +59,7 @@ The request states the date of the switch and that there is no way back to Techn
 
 ## Done when
 
-- [ ] All of the design's goals, each with where it was seen: any node can fail (step 5), no Technitium (`git grep`, five hosts), names from Kea (step 2), configuration only here, blocking and query history (steps 3 and 4).
-- [ ] None of "It has failed if" happened: internal names through a cluster outage and an internet outage (step 2's results), DNS during the change (blackbox history of the shared address and of `dns_home`), names lost (step 3's table).
+- [ ] All of the design's goals, each with where it was seen: any node can fail (step 6), no Technitium (`git grep`, four hosts), names from Kea (step 2), configuration
+  only here, blocking and query history (steps 4 and 5).
+- [ ] None of "It has failed if" happened: internal names through a cluster outage and an internet outage (step 3's results), DNS during the change (blackbox history of
+  the shared address and of `dns_home`), names lost (step 4's table).

@@ -1,4 +1,4 @@
-# Step 4: the shared address, from dns-03 alone
+# Step 5: the shared address, from dns-03 alone
 
 Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "The shared address", "Router and cluster". Read also home-ops `docs/network/router-baseline.md` ("DNS", "BGP").
 
@@ -11,8 +11,8 @@ VLAN 50 is the one to move: it is filtered, relayed by office-gw, and has client
 
 **Start only when**
 
-- [ ] Step 3's gate is met, and no row of step 2's [results](step-2-new-stack.md#results) that blocks step 4 is open.
-- [ ] The routers' versions are known. Multipath is not needed yet. If it needs an upgrade, the owner has decided whether that comes before step 5.
+- [ ] Step 4's gate is met, and no row of step 3's [results](step-3-new-stack.md#results) that blocks step 5 is open.
+- [ ] The routers' versions are known. Multipath is not needed yet. If it needs an upgrade, the owner has decided whether that comes before step 6.
 
 ## Task 1: both routers accept it
 
@@ -48,10 +48,11 @@ From a device in each. UDP and TCP: `dig @10.1.25.22 <name>` and `+tcp`. On a ph
 
 ## Task 4: VLAN 50
 
-- [ ] nix-config C: in `kea-base.json`, subnet 50: `"domain-name-servers": "10.1.25.22, <dns-03>"`. Merge; both Keas take it with `config-set`.
+- [ ] nix-config C: in `kea-base.json`, subnet 50: `"domain-name-servers": "10.1.25.22, <dns-03>"`. Merge while both Keas are in `hot-standby`; they take it with `config-set`, dhcp-02 first
+  and dhcp-01 half an hour later.
 - [ ] Renewals bring it, within four hours. Do not restart devices for it.
 - [ ] After five hours: the IoT devices ask dns-03 (VictoriaLogs: clients in `10.1.50.0/24`, the number of them against the number of leases). The rest have a resolver of their own and still go to dns-01 through the
-  redirect; that is right until step 6.
+  redirect; that is right until step 7.
 - [ ] Home Assistant shows no more unavailable devices than before; the owner says the house is as usual.
 - [ ] A day passes with no DNS alert, no restart of a part, and no `DnsPublicFallback`.
 

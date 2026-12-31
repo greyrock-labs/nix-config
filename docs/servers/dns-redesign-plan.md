@@ -3,8 +3,9 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement one step file, task by task. Steps use checkbox (`- [ ]`)
 > syntax for tracking. Tick a box only with the command and result that verified it, on the line below it.
 
-**Goal:** dnsdist, Blocky, Knot Resolver and BIND on dns-01, dns-02 and dns-03 behind `10.1.25.22`, BIND in the cluster for `greyrock.io`, Knot on the
-VPSs, and no Technitium.
+**Goal:** dnsdist, Blocky, Knot Resolver and BIND on dns-01, dns-02 and dns-03 behind `10.1.25.22`, Kea and the internal zones on dhcp-01 and dhcp-02, netboot and
+the OpenBao unlocker on util-01, BIND in the cluster for `greyrock.io`, Knot on the VPSs, and no Technitium. That makes twelve servers: today's eight, dns-03,
+dhcp-01, dhcp-02 and util-01.
 
 **Architecture:** the [design](dns-redesign.md). Its decisions are closed.
 
@@ -17,25 +18,37 @@ VPSs, and no Technitium.
 | Step | File | Repositories and pull requests | Owner's go | Before it starts | It leaves |
 |---|---|---|---|---|---|
 | 1 | [VPSs to Knot](dns-redesign-plan/step-1-vps-knot.md) | nix-config 2, home-ops 1 | no | nothing | Knot on both VPSs, the check name `upstream-check.internal.greyrock.io` |
-| 2 | [dns-03, the cluster's BIND, Kea](dns-redesign-plan/step-2-new-stack.md) | nix-config 7, home-ops 5 | no; the owner installs dns-03 and the NAS's switch waits for their word | step 1 live | The whole new stack, serving nobody; both writers of both zones; the results table |
-| 3 | [Compare](dns-redesign-plan/step-3-compare.md) | nix-config 1 | no | step 2 live, NAS on DHCP, a full day of renewals | The comparison script and an explained list of differences |
-| 4 | [Shared address](dns-redesign-plan/step-4-shared-address.md) | nix-config 3, home-ops 1; router | **yes** | step 3 without an open difference; every "before step 4" result good | `10.1.25.22` from dns-03, VLAN 50 on it |
-| 5 | [dns-02](dns-redesign-plan/step-5-dns-02.md) | nix-config 2, home-ops 1 | **yes** | step 4 live for a day | Two nodes, ECMP tested |
-| 6 | [Everyone](dns-redesign-plan/step-6-everyone.md) | nix-config 1, home-ops 1; router, switches, Talos | **yes** | step 5 live for a day | Nothing asks dns-01's Technitium |
-| 7 | [dns-01](dns-redesign-plan/step-7-dns-01.md) | nix-config 2, home-ops 2 | **yes** | a day without queries to dns-01's Technitium | Three nodes, no Technitium |
-| 8 | [Clean-up](dns-redesign-plan/step-8-clean-up.md) | nix-config 1, home-ops 1; the last part 30 days after step 7 | **yes** | step 7 live | No leftovers |
+| 2 | [The DHCP nodes](dns-redesign-plan/step-2-dhcp-nodes.md) | nix-config 11, home-ops 4 | **yes**, before Kea moves; the owner installs both | nothing | Kea on dhcp-01 and dhcp-02, writing names into BIND there; the static list; no Kea on dns-01 and dns-02 |
+| 3 | [dns-03, the cluster's BIND, the NAS on DHCP](dns-redesign-plan/step-3-new-stack.md) | nix-config 4, home-ops 5 | no; the owner installs dns-03 and the NAS's switch waits for their word | step 1, and step 2's tasks 1 to 7, live | The whole new stack, serving nobody; both writers of `greyrock.io`; monitoring |
+| 4 | [Compare](dns-redesign-plan/step-4-compare.md) | nix-config 1 | no | step 3 live, NAS on DHCP, a full day of renewals | The comparison script and an explained list of differences |
+| 5 | [Shared address](dns-redesign-plan/step-5-shared-address.md) | nix-config 3, home-ops 1; router | **yes** | step 4 without an open difference; every result that blocks step 5 good | `10.1.25.22` from dns-03, VLAN 50 on it |
+| 6 | [dns-02](dns-redesign-plan/step-6-dns-02.md) | nix-config 2, home-ops 1 | **yes** | step 5 live for a day; step 2's task 8 done | Two nodes, ECMP tested |
+| 7 | [Everyone](dns-redesign-plan/step-7-everyone.md) | nix-config 1, home-ops 1; router, switches, Talos | **yes** | step 6 live for a day | Nothing asks dns-01's Technitium |
+| 8 | [dns-01](dns-redesign-plan/step-8-dns-01.md) | nix-config 2, home-ops 2 | **yes** | a day without queries to dns-01's Technitium; step U live, or the owner's word that the unlocker stays | Three equal nodes, no Technitium |
+| 9 | [Clean-up](dns-redesign-plan/step-9-clean-up.md) | nix-config 1, home-ops 1; the last part 30 days after step 8 | **yes** | step 8 live | No leftovers |
+| U | [util-01](dns-redesign-plan/step-u-utility-node.md): netboot, then the OpenBao unlocker | nix-config 9, home-ops 3 | **yes**, before the NAS uses it; the owner installs it and handles all keys | step 2's tasks 1 and 2 live | dns-01 without netboot and unlocker |
 
-A step is live when its last box is ticked. Then, and not before, the next one starts.
+A step is live when its last box is ticked. Then, and not before, the next one starts. The one exception is step 2's task 8, the removal of Kea from dns-01 and
+dns-02 a week after the move: step 3 does not wait for it.
 
-**In parallel:** inside step 2 only; its file has the order. Steps never overlap.
+**In parallel:** steps 1 and 2 may run side by side. Step U runs beside any step from 2 to 7, but its change of `next-server` not during step 2's Kea move, and its
+unlocker part (from the copy of the data on) not during the NAS's change to DHCP (step 3, task 3) or a change to dns-01. Inside a step its file has the order.
+Nothing else overlaps.
 
 ## Global constraints
 
-- A merge to nix-config `main` deploys by itself (comin): dns-02 and resolver-02 at once, dns-01 and resolver-01 30 minutes later. A merge in home-ops deploys
-  through Flux. Never merge a pull request that changes both hosts of a pair in a way that can break both; the step files split those.
+- A merge to nix-config `main` deploys by itself (comin): dns-02, dhcp-02 and resolver-02 at once; dns-01, dhcp-01, resolver-01 and util-01 after 30 minutes; dns-03
+  after 45; the NAS after 60. A merge in home-ops deploys through Flux. Never merge a pull request that changes both hosts of a pair in a way that can break both;
+  the step files split those.
+- Reboots by themselves, each only while its check says the partner is well: dns-01 on odd days at 04:30, dhcp-01 at 05:00, util-01 at 06:00; dns-02 on even days at
+  04:30, dhcp-02 at 05:00, dns-03 at 05:30. The NAS never does. **util-01 and the NAS never restart together**; until step U is done that holds for dns-01 and the
+  NAS.
+- **A Kea that is alone must not restart or get a new configuration**: it then serves nobody for 60 seconds. A change of `kea-base.json`, of a DHCP host or of a
+  reservation needs both in `hot-standby`.
+- No address is ever on two machines: the one that lets go is live, and the address seen to be gone, before the other's pull request is merged.
 - Every change is a pull request as `greyrock-agent-smith`, through `tgit` and `tgh`. One goal each, in its own worktree. Commits have no `Co-Authored-By`
   line (`AGENTS.md`).
-- No full builds on this machine; CI builds every host. Run `scripts/flake-lint.sh`, `scripts/flake-check.sh` and, for step 2 on, the VM test `dns`.
+- No full builds on this machine; CI builds every host. Run `scripts/flake-lint.sh`, `scripts/flake-check.sh` and, for step 2 on, the VM tests `dhcp` and, from step 3, `dns`.
 - The owner runs disk steps, installs and `sudo` steps on servers, unless they ask the agent. Hand them one fish block with the values filled in.
 - Watch a deployment with the metric `comin_deployment_info` in Prometheus. Never sit on SSH while a server switches.
 - No alert silences. Tell the owner which alerts a step will fire.
@@ -49,27 +62,31 @@ A step is live when its last box is ticked. Then, and not before, the next one s
 | What | Value |
 |---|---|
 | Shared address, AS | `10.1.25.22/32`, 64517; `addresses.dnsShared` |
-| dns-03 | `addresses.dns-03.address`, chosen in step 2 |
-| Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, checked in step 2 |
-| Traits | `dnsNode` (the new stack), `kea` (Kea and `kea-sync`), `dns` (Technitium until step 7) |
-| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback,primary.{enable,firstInstall,updaters,secondaries}}` |
-| Ports on a node | dnsdist 53, and `127.0.0.1:5304` (always recursion); BIND 5301 on loopback and the node's address; Knot `127.0.0.1:5302`; Blocky `127.0.0.1:5303` |
-| Metrics on a node | `http://<node>:9153/{dnsdist,blocky,knot,bind}/metrics` |
+| dns-03, dhcp-01, dhcp-02, util-01 | `addresses.<host>.address`, all four chosen in step 2, task 1 |
+| Kea's addresses | `10.1.20.29` on dhcp-01, `10.1.20.30` on dhcp-02 (`addresses.<host>.kea`); until step 2, task 6 on dns-01 and dns-02 |
+| Kea's names for the pair | `dns-01` for the primary at `.29`, `dns-02` for the standby at `.30`, whichever machine has the address; they never change |
+| Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, checked in step 3 |
+| Traits | `dnsNode` (the new stack), `dhcpNode` (Kea with names, and BIND), `kea` (Kea and `kea-sync` alone; `dhcpNode` sets it), `netboot` and `openbaoUnseal` (util-01), `dns` (Technitium until step 8) |
+| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback}`; `mySystem.kea.{interface,address,keaAddress,serverName,active,haSources,ddns}`; `mySystem.bind.{enable,address,recursion,internal.{role,firstInstall,updaters,secondaries}}`; `mySystem.netboot.address`; `mySystem.openbaoUnseal.{address,staticKey,previous}` |
+| Ports on a DHCP node | DHCP 67; Kea's failover 8005, `kea-sync` `127.0.0.1:8090`, `kea-dhcp-ddns` `127.0.0.1:53001`; BIND 5301 on loopback and the node's own address |
+| Ports on util-01 | TFTP 69; the unlocker 8200, for the NAS only, and 9201 for its metrics |
+| Ports on a DNS node | dnsdist 53, and `127.0.0.1:5304` (always recursion); BIND 5301 on loopback and the node's address; Knot `127.0.0.1:5302`; Blocky `127.0.0.1:5303` |
+| Metrics | `http://<host>:9153/<part>/metrics`: `dnsdist`, `blocky`, `knot`, `bind`, `vector` on a DNS node, `kea`, `bind` on a DHCP node |
 | Check names | `blocky-check`, `knot-check` and `upstream-check`, each under `internal.greyrock.io`; held by Blocky, the node's Knot and the VPSs' Knot, in no zone |
 | TSIG key names | `kea-<host>`, `transfer-<host>`, `cluster-<host>`, `external-dns`, `external-dns-crd`, `cluster-transfer`; all `hmac-sha256` |
 | Field in OpenBao | `secret` (base64), the only one in each path of the design's "Secrets" |
-| VM test | `.#checks.x86_64-linux.dns`, `nixos/tests/dns.nix` and `dns.py` |
+| VM tests | `.#checks.x86_64-linux.dhcp` (step 2), `.dns` (step 3), `.nas` (exists; steps 3 and U add to it) |
 
 ## Making a TSIG key
 
-With the agent's own token in `BAO_TOKEN` (home-ops `.agents/instructions/openbao.instructions.md`). Example for `kv/hosts/dns-01/kea-ddns-tsig`; first check that
+With the agent's own token in `BAO_TOKEN` (home-ops `.agents/instructions/openbao.instructions.md`). Example for `kv/hosts/dhcp-01/kea-ddns-tsig`; first check that
 the path does not exist and that nothing in either repository reads it.
 
 ```sh
-openssl rand -base64 32 | tr -d '\n' | bao kv put -mount=kv hosts/dns-01/kea-ddns-tsig secret=- >/dev/null
-bao kv metadata patch -mount=kv -custom-metadata=issuer="generated with openssl; checked by BIND on dns-03" \
-  -custom-metadata=name=kea-dns-01 -custom-metadata=used_by="Kea on dns-01" hosts/dns-01/kea-ddns-tsig
-bao kv get -mount=kv -field=secret hosts/dns-01/kea-ddns-tsig | base64 -d | wc -c   # 32
+openssl rand -base64 32 | tr -d '\n' | bao kv put -mount=kv hosts/dhcp-01/kea-ddns-tsig secret=- >/dev/null
+bao kv metadata patch -mount=kv -custom-metadata=issuer="generated with openssl; checked by BIND on dhcp-01" \
+  -custom-metadata=name=kea-dhcp-01 -custom-metadata=used_by="Kea on dhcp-01" hosts/dhcp-01/kea-ddns-tsig
+bao kv get -mount=kv -field=secret hosts/dhcp-01/kea-ddns-tsig | base64 -d | wc -c   # 32
 ```
 
 Compare its SHA-256 with the other TSIG paths' without printing either. The pull request's record: name, issuer, path with key, used by.
@@ -78,17 +95,23 @@ Compare its SHA-256 with the other TSIG paths' without printing either. The pull
 
 What the design implies, no single task would think of, and someone would notice. Each has its test in the step named.
 
-1. An alias under `greyrock.io` whose target does not exist answers NXDOMAIN **with** the alias in it. It must not be asked again publicly (step 2, task 3).
-2. A client that sends its own EDNS client subnet must not be able to pick another network's blocklists (step 2, task 3).
-3. The house loses the internet: cached names must still come from Knot, although every health check of an upstream fails (step 2, task 3).
+1. An alias under `greyrock.io` whose target does not exist answers NXDOMAIN **with** the alias in it. It must not be asked again publicly (step 3, task 2).
+2. A client that sends its own EDNS client subnet must not be able to pick another network's blocklists (step 3, task 2).
+3. The house loses the internet: cached names must still come from Knot, although every health check of an upstream fails (step 3, task 2).
 4. A device names itself `unleashed`, `dns-01` or like another device: it gets an address and no DNS name (step 2, tasks 3 and 7).
-5. The NAS starts before Kea after a power cut: it must get its address and its services without help once Kea is there (step 2, task 4).
+5. The NAS starts before Kea after a power cut: it must get its address and its services without help once Kea is there (step 3, task 3).
+6. During Kea's move one server serves alone: anything that restarts it or hands it a new configuration, such as an edited reservation in NetBox or a pull request that
+   merged by itself, stops DHCP for a minute (step 2, tasks 5 and 6).
+7. Both machines of a Kea pair have the same address, because a revert went live in another order than the change (step 2, tasks 3 and 6).
+8. dhcp-01 is reinstalled and starts with empty zones: every copy would follow it (step 2, task 3).
+9. The NAS restarts between the unlocker's copy and its proof, or after the merge that points it at util-01 (step U, tasks 5 to 7).
 
 ## Handing over
 
-The owner wants the implementation done with little context (2026-12-31). So **each step gets a fresh session**, and in step 2 each task or group of tasks that runs
-beside the others. Inside a session, subagents build and review the separate pieces, each with only its task's text and the files it names. The session keeps
-the pull requests, the merges, the live checks and the talk with the owner. A session never goes on to the next step.
+The owner wants the implementation done with little context (2026-12-31). So **each step gets a fresh session**, step U one of its own beside them, and in steps 2
+and 3 each task or group of tasks that runs beside the others. A Kea move, and the NAS's change to util-01, are done by one session from start to end. Inside a
+session, subagents build and review the separate pieces, each with only its task's text and the files it names. The session keeps the pull requests, the merges, the
+live checks and the talk with the owner. A session never goes on to the next step.
 
 When it finishes:
 

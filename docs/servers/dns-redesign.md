@@ -131,6 +131,8 @@ only, its keys are encrypted to its TPM, it starts by itself after a power cut, 
   and the unlocker stays on dns-01 until there is a machine that has one.
 - **The transit key moves, it is not replaced.** The NAS's OpenBao and all its snapshots in B2 are sealed with it. The unlocker's data is copied from dns-01; the NAS's token is in
   it. The static key and the TLS key and certificate are new, made by the owner, with originals in the owner's 1Password as today.
+- The NAS's token at the unlocker is renewed only at the one in use and lapses after 768 hours. So the NAS has to use util-01 within 32 days of the copy, or the data is
+  copied again.
 - **No OpenBao agent** on this machine: what unseals OpenBao must not need it. My call.
 - **The move:** both unlockers run side by side until the NAS has unsealed through the new one. Only then does the NAS's `seal "transit"` stop pointing at dns-01. The NAS must not
   restart while that is unproven. dns-01's copy is deleted after a full reboot of the NAS has unsealed through util-01, and the old static and TLS keys go with it.
@@ -343,6 +345,7 @@ Each is new, has one consumer and is recorded in the pull request that uses it.
 |---|---|---|
 | TSIG key, Kea | `kv/hosts/<host>/kea-ddns-tsig`, one per host | Kea on dhcp-01 and dhcp-02 |
 | NetBox token and webhook secret | `kv/hosts/<host>/kea-sync`, one per host | `kea-sync` on dhcp-01 and dhcp-02 |
+| Caddy's deSEC token and Google EAB key | `kv/hosts/<host>/desec-caddy` and `google-trust-services-eab-caddy` | Caddy on dhcp-01 and dhcp-02, for the `kea-sync` webhook |
 | TSIG key, transfer | `kv/hosts/<host>/bind-transfer-tsig`, one per host | BIND on dhcp-02 and on each DNS node, from dhcp-01 and dhcp-02 |
 | TSIG key, external-dns | `kv/cluster/bind-external-dns` | `external-dns-bind`, to the cluster's primary |
 | TSIG key, external-dns for DNSEndpoints | `kv/cluster/bind-external-dns-crd` | `external-dns-bind-crd`, to the cluster's primary |
@@ -355,6 +358,7 @@ policies have to allow exactly those paths. dns-03, dhcp-01 and dhcp-02 each nee
 These lose their reader and are revoked and soft-deleted in the step that removes it: `kv/shared/technitium`, `kv/cluster/technitium-external-dns`,
 `kv/hosts/dns-01/` `technitium-dns-sync`, `netbox-dns-sync`, `technitium-backup`, `technitium-backups-age` and
 `backblaze-b2-technitium-backups`, `kea-sync` under `kv/hosts/dns-01/` and `kv/hosts/dns-02/`, and `kv/hosts/resolver-01/technitium` and `kv/hosts/resolver-02/technitium`. NetBox's webhook for `dns-sync` goes too.
+The Caddy credentials of dns-02 and dns-01 lose their reader in steps 6 and 8.
 Three of them, `kv/shared/technitium`, `technitium-backups-age` and `backblaze-b2-technitium-backups`, are needed to restore Technitium, so they stay until step 9,
 30 days after step 8.
 

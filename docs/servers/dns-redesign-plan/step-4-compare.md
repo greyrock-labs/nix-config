@@ -1,18 +1,18 @@
-# Step 3: compare
+# Step 4: compare
 
-Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "Order" 3.
+Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "Order" 4.
 
 **Result:** every name in both zones and a day of real questions were asked of Technitium and of dns-03, and every difference has an explanation and, where it needs one, a fix.
 
 **Interfaces**
 
-- Consumes: dns-03's address, and the results and conflicts recorded in [step 2](step-2-new-stack.md#record).
-- Produces: `scripts/compare-dns.py`, which steps 5 and 7 run again, and the table of differences below.
+- Consumes: dns-03's address, and the results and conflicts recorded in [step 3](step-3-new-stack.md#record).
+- Produces: `scripts/compare-dns.py`, which steps 6 and 8 run again, and the table of differences below.
 
 **Start only when**
 
 - [ ] `kea-sync` without the pilot list has been live for 24 hours, and the NAS has been on DHCP for at least one renewal.
-- [ ] The rows of step 2's results that block step 3 are good.
+- [ ] The rows of step 2's and step 3's results that block step 4 are good, and both external-dns have been live for a day.
 
 ## Task 1: the script
 
@@ -76,7 +76,7 @@ One pull request, nix-config: `scripts/compare-dns.py`, `scripts/test-compare-dn
 
 ## Gate
 
-Step 4 may be asked for when the script's last run has only lines this table explains, and the run is from the day before or later.
+Step 5 may be asked for when the script's last run has only lines this table explains, and the run is from the day before or later.
 
 **Rollback:** none needed; this step only asks.
 

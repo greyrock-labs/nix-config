@@ -8,16 +8,17 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 **Interfaces**
 
 - Consumes: `mySystem.wgHome.address` (`10.254.53.2`, `10.254.53.6`), `mySystem.resolver.dnsClients`.
-- Produces: `nixos/modules/knot-resolver.nix` (trait-free helper used by step 2 too); the answer `192.0.2.53` for every name below
+- Produces: `nixos/modules/knot-resolver.nix` (trait-free helper used by step 3 too); the answer `192.0.2.53` for every name below
   `upstream-check.internal.greyrock.io`; metrics at `http://<tunnel address>:9153/knot/metrics`.
 
-**Not here:** dns-03 joins the clients, tunnels and Gatus in step 2, when its address is known. The shared address joins in step 4.
+**Not here:** dns-03 joins the clients, tunnels and Gatus in step 3, when its address is known. The shared address joins in step 5. The DHCP nodes and util-01 never ask the VPSs.
 
 ## Task 1: Knot on resolver-02
 
 One pull request, nix-config. resolver-01 keeps Technitium, so home always has a resolver that did not change.
 
-**Files:** create `nixos/modules/knot-resolver.nix`; modify `nixos/modules/resolver.nix`, `nixos/modules/default.nix`, `nixos/hosts/resolver-02/default.nix`.
+**Files:** create `nixos/modules/knot-resolver.nix` and `nixos/modules/metrics-proxy.nix`; modify `nixos/modules/resolver.nix`, `nixos/modules/default.nix`,
+`nixos/hosts/resolver-02/default.nix`.
 
 - [ ] `nixos/modules/resolver.nix`: option `mySystem.resolver.knot = lib.mkEnableOption "Knot Resolver instead of Technitium"`. Everything that is Technitium's (service,
   `technitium-settings`, the site `${host}`, the secret `technitium-admin`) goes under `lib.mkIf (!cfg.knot)`; Gatus, `status-${host}`, the firewall and the tunnel stay.
@@ -58,7 +59,8 @@ One pull request, nix-config. resolver-01 keeps Technitium, so home always has a
   };
   ```
 
-  Step 2 adds more paths to that site, so make the list of `handle` blocks an option (`mySystem.metricsProxy.<name>.{upstream,path}`) if that reads better.
+  Steps 2 and 3 add more paths to that site on other hosts, so it is a module of its own, `nixos/modules/metrics-proxy.nix`: `mySystem.metricsProxy.address` and
+  `mySystem.metricsProxy.paths.<name>.{upstream,path}`, one `handle` block per name. Step 2 may run beside this one; whichever comes first makes the module, exactly like this.
 - [ ] The resolver's settings, in `resolver.nix` under `lib.mkIf cfg.knot`:
 
   ```nix
@@ -129,15 +131,16 @@ One pull request, home-ops, right after task 2 is live.
 
 - [ ] `docs/network/upstream-dns.md`: Knot in place of Technitium on the VPSs, no console, the check name, metrics. `docs/overview.md`, `docs/monitoring/alerting.md`,
   `docs/monitoring/README.md`, `docs/network/router-baseline.md` where they call the VPSs Technitium (`git grep -n -i technitium docs`). What they say about home stays.
-- [ ] A ScrapeConfig `knot-upstream` in `kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/` (and its `kustomization.yaml`), modelled on `node-exporter.yaml`: targets
+- [ ] A ScrapeConfig `knot-upstream` in `kubernetes/apps/observability/kube-prometheus-stack/app/scrapeconfigs/` (and its `kustomization.yaml`), modelled on
+  `node-exporter.yaml`: targets
   `resolver-01.internal.greyrock.io:9153` and `resolver-02…`, `metricsPath: /knot/metrics`. After the merge `up{job="knot-upstream"}` is 1 twice.
 - [ ] No reader is left: `git grep -n 'resolver-0[12]/technitium'` finds nothing in either repository but this plan and the design. Then soft-delete
   `kv/hosts/resolver-01/technitium` and `kv/hosts/resolver-02/technitium`. The login was the admin of a server that no longer runs, so there is nothing to revoke.
 - [ ] After it: both hosts' `openbao-agent-host` log no error for five minutes, and `up` of both hosts' exporters is 1.
 
-Technitium's state directory on both VPSs stays until step 8.
+Technitium's state directory on both VPSs stays until step 9.
 
 ## Record
 
 - [ ] Name and form of the metrics proxy option, and any setting that differed from the above.
-- [ ] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 3.
+- [ ] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 4.
