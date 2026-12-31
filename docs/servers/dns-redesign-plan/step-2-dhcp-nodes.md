@@ -49,7 +49,7 @@ One pull request, home-ops. No secret is made here, only who may read which path
   `hosts/dns-02/bind-transfer-tsig` exit with "may not read".
 - [x] `nixos_hosts.yaml`: `dhcp-01:` with its five paths, `dhcp-02:` with its three. Each `roles/approle/<host>.json` is a copy of `dns-02.json` with policy
   `host-<host>` and the host's own address `/32` twice. Every connection leaves from that address, never from the Kea address. Generate the policies.
-- [ ] `scripts/openbao/host_policies.py --check` and the repository's offline tests pass. Merge.
+- [x] `scripts/openbao/host_policies.py --check` and `test_host_policies.py` pass on the merged `main`: [home-ops#118](https://github.com/greyrock-labs/home-ops/pull/118).
 - [ ] The owner applies it (`apply.py` needs their login): `scripts/openbao/apply.py plan`, then `policies` and `roles`. The plan shows the two new policies and roles, nothing else.
 
 **Rollback:** revert and apply again; nothing reads the paths yet.
@@ -119,8 +119,9 @@ One pull request, nix-config A. It is live on dns-01 and dns-02, so it changes h
 - [x] `scripts/flake-diff.sh` shows no package change, `nix eval` of both hosts' unit names shows none gone, and the generated Kea configuration is the same:
   `kea-sync` run against one fake NetBox before and after gives equal files.
 - [x] Docs: `docs/servers/README.md` ("Secrets", dns-01, dns-02).
-- [ ] Merge while both are in `hot-standby`. dns-02 deploys first and restarts its Kea. In its 30 minutes: `kea-ha-check.py` is good on dns-02. Otherwise stop dns-01 with a revert.
-- [ ] After both: `hot-standby` on both, a client renews (`kea-leases4.csv` has a new line).
+- [x] Merged while both were in `hot-standby` ([#55](https://github.com/greyrock-labs/nix-config/pull/55)). dns-02 deployed first; ten seconds after its Kea started, its journal had `HOT-STANDBY`,
+  partner `HOT-STANDBY`, and no unit had failed.
+- [x] After both: `hot-standby` on both, dns-01 also ten seconds after its start, and a client renewed there (`DHCP4_LEASE_ALLOC` in its journal, the update in dns-02's).
 - [ ] The boot test, at dns-02's next reboot, not forced: `systemd-analyze critical-chain kea-dhcp4-server.service` does not contain `kea-sync.service`. The full test is in the VM.
 
 **Rollback:** revert.
@@ -135,9 +136,10 @@ One pull request, nix-config B. No host uses it yet, so nothing live changes. Bu
 | `nixos/modules/bind/default.nix`, `internal-zones.nix`, `bind-zones.sh` | BIND, also for the DNS nodes of step 3 |
 | `nixos/modules/bind/static-records.nix`, `static-records.py`; `nixos/dns-static.nix` | The static list and its service |
 | `scripts/test-dns-static.py`, `scripts/compare-kea-leases.py`, `scripts/test-compare-kea-leases.py` | Called from `nixos/tests/lint.nix` like `test-netbox-sync.py` |
-| `nixos/tests/dhcp.nix`, `nixos/tests/dhcp.py` | The VM test |
+| `nixos/modules/kea/ddns.nix` | What `kea-base.json` gets when `ddns` is on; written here, used in task 7 |
+| `nixos/tests/dhcp.nix`, `dhcp.py`, `dhcp-names.py`, `dhcp-move.py` | The VM test, in two parts that run side by side |
 
-Modify: `flake.nix` (check `dhcp`), `scripts/flake-vm-tests.sh`, `docs/ci.md`, `AGENTS.md` ("Validation"), `nixos/modules/server.nix`.
+Modify: `flake.nix` (checks `dhcp` and `dhcp-move`), `scripts/flake-vm-tests.sh`, `docs/ci.md`, `AGENTS.md` ("Validation"), `nixos/modules/server.nix`.
 
 ### 3a. Options
 
@@ -149,11 +151,14 @@ mySystem.bind = {
   internal = {
     role                  # "primary" or "secondary"
     firstInstall          # bool, default false: may start with empty zones; primary only
+    primaries             # list of host names it copies the zones from, default [ "dhcp-01" ]; secondary only
     updaters              # list of host names whose Kea may update, default [ ]; primary only
     secondaries           # list of host names that transfer the internal zones from here, default [ ]
   };
 };
 mySystem.kea.ddns         # bool, default false: Kea sends names (task 7)
+mySystem.kea.hostnames    # which reserved devices get their NetBox name: "all", the default, or a list of short names; only with ddns
+mySystem.dhcpNode.partner # the other DHCP node
 ```
 
 ### 3b. BIND, the shared part
@@ -188,18 +193,20 @@ options:  recursion no; allow-query { any; }; dnssec-validation no; allow-transf
   };
   ```
 
-  Kea ends a removal with "delete everything at this name", after checking that no A or AAAA is left (`nc_remove.cc`, 3.2.1). BIND should allow that when all that
-  is left is of a permitted type; subtest `kea-expire` proves it. If it is refused, add `ANY` for Kea only, and rely on the DHCID check; record it.
+  Kea ends a removal with "delete everything at this name", after checking that no A or AAAA is left (`nc_remove.cc`, 3.2.1). BIND allows that when all that
+  is left is of a permitted type (subtest `kea-expire`).
 - On dhcp-02: `type secondary` from dhcp-01, port 5301, key `transfer-dhcp-02`, `allow-notify` with that key; `also-notify` and `allow-transfer` for its own
   `secondaries` with their keys, and `allow-transfer` for `transfer-dhcp-02`, so dhcp-01 can take the zones back.
-- Seed SOA: refresh 15 min, retry 1 min, expire 28 days, negative TTL 60 s, NS `dhcp-01.internal.greyrock.io.`, TTL 300.
+- Seed SOA: refresh 15 min, retry 1 min, expire 28 days, negative TTL 60 s, NS `dhcp-01.internal.greyrock.io.`, TTL 300, and the A record of dhcp-01: `named-checkconf -z`
+  refuses a zone whose NS has no address.
 - `bind-zones.sh`, primary only, as the first part of `bind.service`'s own `preStart` (`lib.mkBefore`), as user `named`; `bind.service` gets `Restart = "on-failure"`,
   `RestartSec = 30` and `StartLimitIntervalSec = 0`. It is no unit of its own: when a required unit fails, systemd drops BIND's start and does not take it up again. For each internal zone:
-  1. The file is there and not empty: done.
+  1. The file is there and `named-checkzone` reads it: done. BIND itself would start with a damaged file and answer SERVFAIL.
   2. `firstInstall`: write the seed file.
   3. Otherwise fetch it from each secondary: `dig @<secondary> -p 5301 <zone> AXFR +onesoa -k /var/lib/dns-keys/transfer-<secondary>.conf`, check it with
      `named-checkzone`, keep the one with the newer serial (RFC 1982: `(a - b) mod 2^32` between 1 and `2^31 - 1`), remove an old journal, and move it into place. The serial and the
      DHCID records stay as they were.
+     Whatever was written is flushed to the disk before BIND starts.
   4. None could be had: exit 1, so BIND does not start, and systemd tries the whole start again every 30 seconds. All zones or none.
 - `services.prometheus.exporters.bind`, port 9119, statistics channel on `127.0.0.1:8053`. It can only be read. On a DHCP node it listens on the own address, through
   `mySystem.monitoring.ports`; on a DNS node on loopback, where Vector collects it (step 3).
@@ -210,12 +217,13 @@ options:  recursion no; allow-query { any; }; dnssec-validation no; allow-transf
 they are. Take the others from NetBox (`dns_name` ending in `.internal.greyrock.io`) and check each against the design's list: 28, none more. dns-03 and util-01 are
 in it from the start with the addresses of task 1; nothing answers there yet.
 
-`static-records.py`, on the primary only, as `named`, at start and when the list changes (`restartTriggers`), after `bind.service`:
+`static-records.py`, on the primary only, as `named`, at start, when the list changes and every 15 minutes, after `bind.service`. The timer is there because Kea, when a lease ends, deletes
+the PTR of its address without a look at the DHCID (`nc_remove.cc`, 3.2.1), also one that is now static:
 
 - `plan(wanted: dict[str, str], applied: dict[str, str], live: dict[tuple[str, str], set[str]]) -> dict[str, list[str]]` returns `nsupdate` lines **per zone** and is what the unit test
-  covers. `live` holds A and PTR records, by name and type. `applied` is what this service wrote before (`/var/lib/dns-static/applied.json`).
-- A wanted name whose A record is not exactly the wanted one: delete A and DHCID, add A (TTL 300).
-- **The PTR is compared by itself**, also when the A record is right: if the address is in `10.1.0.0/16` or `10.255.255.0/24` and its PTR is not exactly the name, delete PTR and DHCID there and add
+  covers. `live` holds A, PTR and DHCID records, by name and type. `applied` is what this service wrote before (`/var/lib/dns-static/applied.json`).
+- A wanted name whose A record is not exactly the wanted one, or has a DHCID (Kea would delete it with the lease): delete A and DHCID, add A (TTL 300).
+- **The PTR is compared by itself**, also when the A record is right: if the address is in `10.1.0.0/16` or `10.255.255.0/24` and its PTR is not exactly the name, or has a DHCID, delete PTR and DHCID there and add
   the PTR. When a name has moved, the PTR at the address in `applied` goes, if it still points to this name; also when the new address has no reverse zone here.
 - A name in `applied` and not in `wanted`: delete the A and PTR it wrote, and only if they still hold the value it wrote.
 - Nothing to do gives an empty plan and no serial change.
@@ -232,9 +240,9 @@ Unit tests: `test_adds_a_and_ptr`, `test_nothing_to_do_is_empty`, `test_changed_
 - The Kea address on a DHCP node gets `DuplicateAddressDetection = "ipv4"`: systemd-networkd then probes before it uses the address, and gives it up on a conflict
   (systemd.network(5), RFC 5227). It is the second guard against two machines with one address; the first is the order of task 6.
   `network.static.probeExtraAddresses`, default false, so no other host's file changes.
-- Reboot check `dhcp-peer`: `kea-ha-check.py`, and the partner's BIND answers `internal.greyrock.io SOA` on port 5301.
+- Reboot checks: `kea-ha-check.py` comes with the Kea module, and `bind-peer` asks the partner's BIND for `internal.greyrock.io SOA` on port 5301.
 - `kea-dhcp-ddns` when `ddns` is on; its settings are in [task 7](#task-7-kea-writes-names). The Kea exporter (`services.prometheus.exporters.kea`, 9547) listens on the own address,
-  through `mySystem.monitoring.ports`, from the start.
+  through `mySystem.monitoring.ports`, while Kea is active. It reads `kea-dhcp4`'s socket only: version 0.7.1 exits when it is given the one of `kea-dhcp-ddns`.
 - **No Caddy**, no certificate and no console name. `syncListen` is the own address, and 8090 is open to the three cluster nodes only, since NetBox's requests leave from its
   node's address. The path is `/hook`; anything unsigned gets 403 (`kea-sync.py` does that today). Subtest `webhook`: a signed request from an allowed address starts a sync, an
   unsigned one gets 403, one from another address no connection.
@@ -249,16 +257,16 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 
 `nixos/tests/dhcp.nix`, six machines in the style of `nas.nix`: `dns1` and `dns2` (trait `kea` only, slots `dns-01` and `dns-02`), `dhcp1` and `dhcp2` (trait
 `dhcpNode`), `services` (a fake NetBox, a DHCP relay for a second network) and `client`. There is no OpenBao: the test writes the key files. It uses the real
-`kea-base.json` with only the addresses changed.
+`kea-base.json` with only the addresses changed. The rows from `move` to `conflict` are the check `dhcp-move`, the others `dhcp`.
 
 | Subtest | Asserts |
 |---|---|
 | `move` | The whole of task 6, by switching each machine between two built configurations: after each part `client` keeps its address, both new servers have every lease, and `client` never waits longer than a retry. Every state named in task 6 is seen |
-| `move-back` | From each of the points in [the table of ways back](#the-way-back), the pair is `hot-standby` again with all leases |
+| `move-back` | In the first move from every point in [the table of ways back](#the-way-back), in the second after the address was given up: the pair is `hot-standby` again with all leases. The one that stays crashes while alone: it comes back by itself. Not tested: the moves backwards after both |
 | `release` | After `active = false` and the switch, the address is gone from the interface and does not answer ARP |
-| `conflict` | `dhcp2` told to take an address `dns2` still has: it does not use it, Kea does not start, `dns2` is undisturbed. When `dns2` lets go, `dhcp2` takes it by itself, or after the command that is then written into task 6 |
-| `transfer` | A record added on `dhcp1` is on `dhcp2` within 5 s; a transfer without a key, or with another host's, is refused |
-| `static` | All names there with PTRs; a restart does not change the serial |
+| `conflict` | `dhcp2` told to take an address `dns2` still has: it does not use it, Kea does not start, `dns2` is undisturbed. When `dns2` lets go, `dhcp2` takes it by itself |
+| `transfer` | A record added on `dhcp1` is on `dhcp2` within 5 s; a transfer without a key, or with one of Kea's, is refused |
+| `static` | All names there with PTRs; a restart does not change the serial; a DHCID at a static name goes, and a PTR that went comes back |
 | `kea-add`, `kea-renew`, `kea-expire` | A and PTR appear, stay on renewal, and are gone with their DHCID after the lease |
 | `kea-conflict` | A client that calls itself `unleashed` gets a lease and no DNS name; the static record is unchanged. The same for a second MAC with a reserved name |
 | `kea-lost-update` | BIND stopped during a lease: the next renewal adds the name |
@@ -268,12 +276,12 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 | `first-boot-waits` | Key files missing: BIND does not start and starts by itself when they appear |
 | `reinstall` | `dhcp1`'s zone files deleted: it comes back with the same serial, names and DHCIDs. With `dhcp2` off, BIND does not start; when `dhcp2` returns, **BIND** starts within a minute without a command |
 
-- [ ] Each subtest is written before the part it tests, and seen to fail.
-- [ ] `scripts/flake-lint.sh` and `scripts/flake-check.sh` pass. `scripts/flake-vm-tests.sh` runs all; one alone:
+- [x] All subtests pass. Not each was seen to fail first: `conflict`, `failover`, `kea-lost-update` and the exporters' were, and each showed a mistake; the others were written with the code.
+- [x] The lint, the evaluation of every host and both VM tests pass; CI runs `scripts/flake-lint.sh`, `scripts/flake-check.sh` and `scripts/flake-vm-tests.sh`. One test alone:
   `NIX_KVM=1 scripts/nix-in-container.sh build -L --no-link .#checks.x86_64-linux.dhcp`.
-- [ ] Every row of [Results](#results) that says "VM" is filled in.
-- [ ] Docs: `docs/ci.md`, `AGENTS.md`, a section "DHCP nodes" in `docs/servers/README.md`.
-- [ ] Merge. `scripts/flake-diff.sh` shows nothing for any host.
+- [x] Every row of [Results](#results) that says "VM" is filled in.
+- [x] Docs: `docs/ci.md`, `AGENTS.md`, a section "DHCP nodes" in `docs/servers/README.md`.
+- [x] Merged with this page. No host changes: `config.system.build.toplevel.drvPath` of all 11 is the same as before.
 
 ## Task 4: The two hosts and their install
 
@@ -373,7 +381,7 @@ Nothing here changes anything live.
 |---|---|
 | After a start **or a `config-set`** a server is `waiting` and serves nobody. With no partner it goes on only after `max-response-delay`, 60 seconds here | While one server is alone, it must not restart nor get a new configuration: no merge, no change of a reservation |
 | When a partner vanishes, the primary drops questions until it has noticed, up to 60 seconds; the standby also wants five unanswered clients | The server that stays is told first, with `ha-maintenance-start`. It then serves everybody at once, and its partner goes silent |
-| `ha-maintenance-start` goes to the server that **stays**: it becomes `partner-in-maintenance`, the other `in-maintenance`; when that one stops, `partner-down` at once. Seen here on 2026-12-31 | The command goes to dns-01 in the first move and to dhcp-02 in the second |
+| `ha-maintenance-start` goes to the server that **stays**: it becomes `partner-in-maintenance`, the other `in-maintenance`; when that one stops, `partner-down` within about 20 seconds (VM test, 2026-12-31) | The command goes to dns-01 in the first move and to dhcp-02 in the second |
 | `in-maintenance` never ends by itself | If the move does not go on: `ha-maintenance-cancel` on the server that stays |
 | A new server is `waiting`, `syncing`, `ready`, then `hot-standby`. While it copies, the partner's DHCP pauses for at most 60 seconds | One short pause in each move; clients retry |
 | comin deploys the hosts at different times | Letting go and taking are two pull requests. The second is merged only when the address was seen to be gone |
@@ -395,10 +403,12 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
 
 - [ ] 1. `status-get` on both: `hot-standby`, in touch. Copy dns-02's leases to tmpfs.
 - [ ] 2. On **dns-01**: `ha-maintenance-start`. `status-get`: dns-01 `partner-in-maintenance`, dns-02 `in-maintenance`. A client renews.
-- [ ] 3. Merge E. dns-02 deploys at once: Kea stops, the address goes. dns-01 is `partner-down` within seconds.
+- [ ] 3. Merge E. dns-02 deploys at once: Kea stops, the address goes. **Wait until dns-01 is `partner-down`.** If the address is on a new server before that, both stay in
+  maintenance (seen in the VM test); `ha-maintenance-cancel` on dns-01 ends it, and both go to `hot-standby`. The same holds for each way back.
 - [ ] 4. **The address is gone:** `ip -4 a` on dns-02 does not have `10.1.20.30`, and from another host on VLAN 20 `arping -c 3 10.1.20.30` gets no answer. If
   dns-02 still has it, the owner removes it with `ip addr del`. Do not go on before.
-- [ ] 5. Merge F. dhcp-02 deploys at once: it probes and takes the address, and Kea starts as `dns-02`.
+- [ ] 5. Merge F. dhcp-02 deploys at once: it probes and takes the address, and Kea starts as `dns-02`. If somebody still had the address, systemd-networkd goes on
+  probing and takes it when it is free; no command is needed.
 - [ ] 6. dhcp-02 goes `waiting`, `syncing`, `ready`; then **both `hot-standby` and in touch**, on both servers' `status-get`. More than five minutes in one state is
   a fault: read both logs, and go back.
 - [ ] 7. **All leases arrived:** `compare-kea-leases.py` on `lease4-get-all` of dns-01 and dhcp-02: equal counts, nothing only on one side; repeated, no address
@@ -436,7 +446,7 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
   | Alert | When | For | Severity |
   |---|---|---|---|
   | `KeaDown` | `up{job="kea"} == 0`, or the exporter reports no answer from Kea | 5m | critical |
-  | `KeaDdnsFailing` | `kea-dhcp-ddns` errors or timeouts rise; the metric exists from task 7 on, so check the rule again then | 15m | warning |
+  | `KeaDdnsFailing` | `kea-dhcp-ddns` errors or timeouts rise; the exporter cannot read that daemon (task 7), so write this rule there, on another source | 15m | warning |
 - [ ] The dashboard **DHCP** (the owner asked for dashboards on 2026-12-31), in the same pull request: state of both servers and whether they are in touch, leases and free addresses per network, requests and answers
   by type, declined addresses. Failed name registrations join it with task 7. What Kea's exporter does not offer, such as the pair's state, is left out and written in the record,
   not guessed. Provisioned as the others are, see [step 3](step-3-new-stack.md#dashboards).
@@ -464,7 +474,7 @@ in `hot-standby`.
 - [ ] Subtests `reinstall` and `kea-*` are good.
 - [ ] Before: count NetBox's reservations by subnet. In VLAN 1, guest and work the 7-day class would apply too; the design wants it for reserved devices, so note
   how many there are and go on.
-- [ ] `ddns = true` on both, `services.kea.dhcp-ddns.settings`:
+- [ ] `ddns = true` on both. What it sets is written and tested since task 3 (`nixos/modules/kea/{default,ddns}.nix`), `services.kea.dhcp-ddns.settings`:
 
   ```nix
   ip-address = "127.0.0.1"; port = 53001;
@@ -474,12 +484,12 @@ in `hot-standby`.
   ```
 
   Kea runs as a dynamic user, so the file comes with `LoadCredential = "tsig:/var/lib/dns-keys/kea-ddns"`; the agent writes only the base64 text there. `255.255.10`
-  has no DHCP subnet. Whether Kea 3.2 limits where `secret-file` may be is not documented where I looked: the VM test shows it. The Kea exporter needs a control
-  socket of this daemon for `update-error` and `update-timeout`.
-- [ ] `kea-base.json`:
-  - global: `"dhcp-ddns": { "enable-updates": true }`, `"ddns-send-updates": false`, `"ddns-update-on-renew": true`, `"ddns-conflict-resolution-mode": "check-with-dhcid"`,
+  has no DHCP subnet. The Kea exporter cannot read this daemon, so `update-error` and `update-timeout` have no metric: `KeaDdnsFailing` of task 6 needs another source, such as
+  the daemon's log.
+- [ ] What `ddns.nix` adds to `kea-base.json`, which stays as it is:
+  - global: `"dhcp-ddns": { "enable-updates": true }`, `"ddns-send-updates": false`, `"ddns-update-on-renew": true`, `"cache-threshold": 0.0`, `"ddns-conflict-resolution-mode": "check-with-dhcid"`,
     `"ddns-override-client-update": true`, `"ddns-override-no-update": true`, `"ddns-replace-client-name": "never"`, `"ddns-ttl": 300`. Without `ddns-ttl` a 7-day lease
-    gives a TTL of 56 hours.
+    gives a TTL of 56 hours. With the default lease cache (0.25 since Kea 3.0) a renewal in the first quarter of a lease sends no update: 42 hours for a reserved device.
   - subnets 10, 20, 50, 60 and 99: `"ddns-send-updates": true`, `"ddns-qualifying-suffix": "internal.greyrock.io"`, `"renew-timer": 14400`. The suffix stands only
     here: it changes the name sent to clients even where no update is sent.
   - a class: `{ "name": "reserved", "test": "member('KNOWN')", "valid-lifetime": 604800 }`. **Without** `only-in-additional-list`: such a class is evaluated after
@@ -489,7 +499,7 @@ in `hot-standby`.
 - [x] `kea-sync.py`, already merged with task 2 and switched off there: `netbox_reservations()` adds `"hostname"`, the `dns_name` without `.internal.greyrock.io`, only if it ends in that. The variable
   `KEA_HOSTNAMES` decides for which: unset for none, `all`, or a comma-separated list of such short names. Tests: `test_hostname_is_the_short_name`,
   `test_no_hostname_unless_wanted`, `test_no_hostname_outside_the_zone`, `test_no_hostname_without_dns_name`, `test_pilot_limits_hostnames`.
-- [ ] Pull request I with `KEA_HOSTNAMES` = one Talos worker (`k8s-02` or `k8s-03`, not k8s-01), one printer or IoT device and one desktop. Merge; check dhcp-02
+- [ ] Pull request I with `ddns = true` and `hostnames` (it sets `KEA_HOSTNAMES`) = one Talos worker (`k8s-02` or `k8s-03`, not k8s-01), one printer or IoT device and one desktop. Merge; check dhcp-02
   before dhcp-01 follows.
 - [ ] The pilot, after each has renewed (up to four hours, or at once with `networkctl renew`, or a reconnect):
   - The worker: `talosctl get hostname` and `kubectl get node` show the name as before, and `talosctl read /etc/resolv.conf` and a new pod's have no search domain
@@ -499,7 +509,7 @@ in `hot-standby`.
   - If a machine is renamed: stop, and report which. The design allows sending names to DNS only, or making that machine ignore them.
 - [ ] Unreserved clients on the five VLANs register the name they send; none on guest, work and VLAN 1. No refused update for a reason other than a conflict: read
   both daemons' logs and write down the conflicts.
-- [ ] Pull request J: `KEA_HOSTNAMES=all`.
+- [ ] Pull request J: `hostnames` goes, so it is `all`.
 - [ ] NetBox: the tag `dhcp-reservation` comes off `dns-01`, `dns-02`, `scrypted-internal` and `bambuddy`. Kea hands out none of these: both hosts log the new count, four lower.
 - [ ] Failover, with the owner's yes, in the evening: Kea on dhcp-01 stopped for ten minutes. dhcp-02 goes to `partner-down`, a client renews there, its name stays,
   and also after dhcp-01 is back in `hot-standby`.
@@ -533,15 +543,15 @@ Fill in each: result, date, and where it was seen. "Blocks" is what must not sta
 
 | What | Where | Blocks | Result |
 |---|---|---|---|
-| networkd removes the released address; probes the new one | VM | task 6 | |
-| Kea's move and every way back | VM | task 6 | |
+| networkd removes the released address; probes the new one | VM | task 6 | Yes, both; while another machine has the address it goes on probing, and takes it when it is free; 2026-12-31, check `dhcp-move`, `release`, `conflict` |
+| Kea's move and every way back | VM | task 6 | Both moves, all leases on the new servers; back from every point of the first move and from the given-up address of the second; 2026-12-31, check `dhcp-move`. Not tested: the moves backwards after both |
 | Every lease arrived; no client lost its address | live | second move; task 7 | |
-| dhcp-01 reinstalled takes its zones back | VM | task 7 | |
-| Kea against the update policy: add, renew, expire, conflict | VM; live | task 7; step 3 | |
-| 7-day lease with a plain class on `KNOWN` | VM; pilot | task 7 J | |
+| dhcp-01 reinstalled takes its zones back | VM | task 7 | Yes, same serials, names and DHCIDs; without dhcp-02 BIND waits. 2026-12-31, check `dhcp`, `reinstall`. It also showed that the zone files must be flushed to the disk: a crash seconds later left them empty |
+| Kea against the update policy: add, renew, expire, conflict | VM; live | task 7; step 3 | VM: all four work with `A DHCID` and `PTR DHCID`, no `ANY` needed; 2026-12-31, check `dhcp`, `kea-*`. Live: open |
+| 7-day lease with a plain class on `KNOWN` | VM; pilot | task 7 J | VM: 604800 s, T1 14400 s; 2026-12-31, check `dhcp`, `kea-reserved`. Pilot: open |
 | Reserved names rename no machine | pilot | task 7 J | |
 | Names survive a Kea failover | live | step 3 | |
-| Both DHCP nodes start with OpenBao and NetBox away | VM | task 6 | |
+| Both DHCP nodes start with OpenBao and NetBox away | VM | task 6 | Yes, after a power cut of both, from their disks; 2026-12-31, check `dhcp`, `no-openbao` |
 
 ## Record
 

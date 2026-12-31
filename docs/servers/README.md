@@ -287,6 +287,28 @@ Replacing the static key takes two deployments. Store the new key in 1Password f
 2. Remove the two `previous_key` settings and the old key's credential, merge, and restart `openbao`. When it
    unseals with the new key alone, delete the old `.cred` file.
 
+### DHCP nodes
+
+`nixos/modules/dhcp-node/`, trait `dhcpNode`: one server of the Kea pair, and BIND with the internal zones. **No host has it yet**; dhcp-01 and
+dhcp-02 are installed in [step 2, task 4](dns-redesign-plan/step-2-dhcp-nodes.md#task-4-the-two-hosts-and-their-install). A host sets
+`mySystem.dhcpNode.partner`, `mySystem.kea` and `mySystem.bind.internal`; the options' descriptions are in the modules.
+
+- Kea (`nixos/modules/kea/`) is the module dns-01 and dns-02 run. `mySystem.kea.active = false` gives a node without Kea and without the Kea address, which is
+  how Kea moves from one machine to another. On a DHCP node systemd-networkd probes the Kea address before it uses it (`probeExtraAddresses`); while
+  another machine has it, Kea waits.
+- `mySystem.kea.ddns` makes Kea register names in BIND on dhcp-01 (`ddns.nix`, `kea-dhcp-ddns`). It is off by default, and `kea-base.json` is unchanged by it.
+- BIND (`nixos/modules/bind/`) listens on port 5301, on loopback and the node's own address. dhcp-01 is the primary; dhcp-02 copies each change at once. The zone
+  files in `/var/lib/named` are the only place with the names Kea wrote. A primary without them fetches them from dhcp-02, and does not start when it cannot;
+  `firstInstall` is for the very first install, and for the deployment that adds a zone.
+- The hosts' fixed names are in `nixos/dns-static.nix`. `dns-static.service` writes them, with their PTR records, on dhcp-01, at
+  the start, on a change and every 15 minutes: a lease that ends can take a static PTR with it.
+- No Caddy: NetBox's signed webhook goes to `http://<host>:8090/hook`, open to the three cluster nodes only.
+- The TSIG keys are in `/var/lib/dns-keys/`, outside `/run`, so a node starts after a power cut without OpenBao. They are made at the install, and recorded here then.
+- Metrics on the own address: Kea 9547 (only while Kea is active), BIND 9119.
+
+`nixos/tests/dhcp.nix` boots both nodes beside today's pair in two parts: `dhcp` (names, transfers, reinstall, failover, power cut) and `dhcp-move` (Kea's move and its ways
+back).
+
 ### Installing
 
 - Every host: nixos-anywhere from the owner's desktop against the running Fedora host (`todd`, passwordless sudo). It

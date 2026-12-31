@@ -34,6 +34,8 @@
     ./fluxer
     ./dns
     ./kea
+    ./bind
+    ./dhcp-node
     ./dns/dns-sync.nix
     ./dns/netboot.nix
     ./dns/technitium-backup.nix
