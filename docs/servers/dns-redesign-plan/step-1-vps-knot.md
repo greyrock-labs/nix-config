@@ -127,8 +127,7 @@ The boxes without a line of their own: 2026-12-31 14:46, from dns-01, with exact
 - [x] No restart of `knot-resolver`, memory below 600 MB, few SERVFAIL. The plan wanted half a day before this check; the owner dropped the wait on 2026-12-31.
   2026-12-31 14:49, five minutes after the start: `NRestarts=0`, 121 MB, 1 SERVFAIL in 1632 answers, no warning in the journal.
 
-**Rollback:** revert the pull request. Technitium's state is still in `/var/lib/private/technitium-dns-server`; its login has to be undeleted first since task 3 (`bao kv undelete -versions=1
-kv/hosts/<host>/technitium`), possible until the purge 30 days after 2026-12-31.
+**Rollback:** see task 2's. Task 2 took Technitium out of the shared module, so this pull request can no longer be reverted alone.
 
 ## Task 2: Knot on resolver-01, Technitium's module out
 
@@ -146,7 +145,7 @@ One pull request, nix-config, after task 1's checks.
   2026-12-31 14:59: all as in task 1, with `192.210.150.84` for whoami; both digs from public-edge timed out; `/knot/metrics` 200 by both names, `/` EOF, 8453 a timeout; all probes 1,
   Gatus green; no restart, 121 MB.
 - [x] Both VPSs are in use: Knot's request counters rise on both, since Technitium asks both for each query.
-  2026-12-31, 14:59 to 15:01: answers rose from 492 to 679 on resolver-01 and from 5363 to 5564 on resolver-02.
+  2026-12-31: 200 fresh names through dns-01 raised the answers by 400 on each VPS, and 200 through dns-02 by 534 and 542; idle, with the probes, it is 26 in about ten seconds.
 - [x] One VPS is enough for either dns host. The switches of tasks 1 and 2 are the test, since each stops one VPS's DNS for a moment: from before the merge until it is live, a loop on
   dns-01 asks the VPS itself, and a fresh name that nobody has cached through dns-01 and through dns-02, every second. Proven for a VPS when it failed at least once and every fresh name
   still got its answer in that time. If the switch was too short to see, the owner cuts it off for one dns host at a time, the other untouched:
@@ -155,7 +154,12 @@ One pull request, nix-config, after task 1's checks.
   2026-12-31: resolver-02 failed for 11 s (14:44:37 to 14:44:47), and 832 fresh names each through dns-01 and dns-02 all got an answer; resolver-01 for 8 s (14:57:47 to 14:57:55), and
   all 159 each did. No blackhole route was needed.
 
-**Rollback:** revert. If only resolver-01 is bad, home goes on with resolver-02 meanwhile.
+**Rollback**, one VPS at a time, so that the other serves home. Technitium's state is still in `/var/lib/private/technitium-dns-server`.
+
+1. Undelete the login, until the purge 30 days after 2026-12-31: `bao kv undelete -versions=1 kv/hosts/resolver-01/technitium`.
+2. Revert task 2 (#53): resolver-01 is Technitium again. Repeat the checks on it.
+3. For resolver-02 too: undelete `kv/hosts/resolver-02/technitium`, then revert task 1 (#52). For resolver-02 alone: a new pull request that brings back the option `resolver.knot` with the
+   Technitium branch, and sets it for resolver-01 only.
 
 ## Task 3: home-ops, and the two logins
 
@@ -188,5 +192,4 @@ Technitium's state directory on both VPSs stays until step 9.
 - [x] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 4.
   2026-12-31, from dns-01, 30 names nobody had asked for, one after the other: resolver-02's Knot 133 ms (90th percentile 297), resolver-01's Technitium 122 ms (282). A cached name takes 53
   and 46 ms, which is the way there. In its first minutes, with an empty cache, Knot took 505 ms for ten names.
-- SERVFAIL, 2026-12-31: 31 on resolver-01 in its first two minutes, 32 on resolver-02 at some time between 14:49 and 14:59, then none on either up to 15:01. Nearly the same number on both
-  suggests a broken domain asked for repeatedly, not Knot; which one was not looked up.
+- SERVFAIL, 2026-12-31: a burst of about 30 on each VPS in the first quarter of an hour, then almost none. The failing names and the cause were not identified.
