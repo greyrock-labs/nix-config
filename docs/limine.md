@@ -2,7 +2,7 @@
 
 The owner's decision (2026-12-27): the desktops boot through [Limine](https://github.com/limine-bootloader/limine) with the Catppuccin theme.
 A server with [Secure Boot](migration/secure-boot.md) boots through Limine too, because nixpkgs cannot sign systemd-boot; so far that is
-dns-02. The other home servers and the NAS have systemd-boot, the VPSs GRUB.
+dns-01 and dns-02. The other home server and the NAS have systemd-boot, the VPSs GRUB.
 `mySystem.boot.enable` gives a desktop, or a server with `mySystem.boot.secureBoot.enable`, Limine (`nixos/modules/limine.nix`), and any other
 server systemd-boot (`nixos/modules/boot.nix`).
 
@@ -39,5 +39,7 @@ entry again:
 - [ ] andys-desktop: configured, so the install puts Limine on it; not installed yet. Its Windows entry needs `windowsEsp`, read at the install.
 - [x] Limine on every desktop without a setting in its host, and lanzaboote out of the flake (2026-12-27): all 11 systems evaluated to the same
   store path before and after.
-- [ ] dns-02: configured. Limine is first in the boot order (2026-12-30, `bootctl status`), and dns-02 booted through it. The old systemd-boot is a way
-  back only until the [disk is encrypted](migration/disk-encryption.md#dns-02): its generations expect the plain disk. Once Secure Boot is on, its files (`EFI/systemd`, `EFI/BOOT`, `EFI/nixos`, `loader`) and firmware entry go.
+- [x] dns-02 (2026-12-30): `bootctl status` shows `Secure Boot: enabled (user)` and Limine as the current boot loader, and the disk unlocks by the TPM.
+- [ ] dns-02: the old systemd-boot is off the ESP (`EFI/systemd`, `EFI/BOOT`, `EFI/nixos`, `EFI/Linux`, `loader`; its entries expect the disk
+  before the encryption), and its firmware entry is deleted.
+- [ ] dns-01: configured, with [its encryption](migration/disk-encryption.md#dns-01).

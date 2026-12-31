@@ -16,6 +16,8 @@ in
 
   mySystem = {
     boot.enable = true;
+    # Needs the keys in /var/lib/sbctl before it is deployed (docs/migration/secure-boot.md).
+    boot.secureBoot.enable = true;
 
     # Static, as Fedora's NetworkManager has it (home-ops ansible/dns/inventory.yaml and playbook.yaml, tag `network`;
     # read with ip -br a, ip route and resolvectl dns, 2026-12-22): Kea serves DHCP here, so the host never takes its own
