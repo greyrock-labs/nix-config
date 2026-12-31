@@ -75,6 +75,7 @@ Only when tasks 3 and 4 are good. The first group now; the second is needed for 
   | `kv/hosts/dns-01/technitium-backups-age` | nothing to revoke | step 9 |
   | `kv/hosts/dns-01/backblaze-b2-technitium-backups` | the B2 key, by the owner | step 9 |
 
+- [ ] The owner deletes Caddy's state on dns-01, `sudo rm -r /var/lib/caddy`, once the unit is gone: the private key of `*.greyrock.io` and the ACME account's key are in it.
 - [ ] For each: `git grep` finds no reader in either repository; then soft-delete. A revert of task 3 or 4 needs them back: `bao kv undelete`, possible until the
   purge after 30 days, and a new NetBox token and, for the console, a new deSEC token.
 - [ ] NetBox: delete the webhook `dns-sync dns-01` and take it out of the event rule. `kea-sync`'s two webhooks, of dhcp-01 and dhcp-02, stay: change a description

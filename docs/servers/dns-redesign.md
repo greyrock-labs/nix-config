@@ -34,6 +34,7 @@ something depends on disappears unnoticed.
 | Owner, 2026-12-31 | Kea leaves the DNS nodes for two machines of its own, M720qs, here called dhcp-01 and dhcp-02. They run their own BIND for the DHCP names, as zariel's gateway does. The owner has one M720q and buys two, for these and util-01 |
 | Owner, 2026-12-31 | Every new machine has a TPM 2.0 and an encrypted system disk that unlocks by it. The M900s have none, so they are not used |
 | Owner, 2026-12-31 | The OpenBao unlocker and netboot leave dns-01 for a utility node, an M720q, here called util-01, so the three DNS nodes are exactly the same. It has little to do with DNS; it is in this plan because the owner wants it done along with it |
+| Owner, 2026-12-31 | No Caddy on the DNS nodes, dhcp-01, dhcp-02 and util-01: nothing there has a web page. The VPSs keep it for their status pages |
 | Owner, 2026-12-31 | The VPS resolvers run Knot Resolver and are the upstream of the home ones |
 | Owner, 2026-12-31 | `dns-sync` goes. Kea does the DNS registration, with the hostnames from `kea-sync`'s reservations |
 | Owner, 2026-12-31 | Devices with a hard-coded address get their names from a small static list |
@@ -113,6 +114,8 @@ Kea stays a hot-standby pair with automatic failover, as today, on two machines 
 - **The move** is one server at a time. The new machine gets the Kea address, starts without leases, and Kea's high availability copies them from the partner; the
   second moves once both are in `hot-standby` again. The peers' names in the configuration have to agree on both servers at every point of it.
 - **`kea-sync`** runs on each with its own NetBox token, webhook and secret. Those of dns-01 and dns-02 are revoked and deleted after the move.
+- **NetBox's webhook** goes straight to `kea-sync` on the host's own address, over HTTP and open to the cluster nodes only. It is signed, and it only starts a sync, which reads NetBox
+  over HTTPS. The content of a change, a MAC and a name, crosses VLAN 20 in the clear; so do DHCP and DNS.
 - **BIND** listens for the DNS nodes, the partner and Kea only; no client asks it.
 - If dhcp-01 fails, dhcp-02 gives out addresses by itself, and every name stays: dhcp-02 and the DNS nodes answer from their copies for 4 weeks. Only names of new
   devices are missing until dhcp-01 is back, and come with the next renewal. Nothing has to be promoted by hand.
@@ -332,6 +335,9 @@ This part does not depend on the home nodes: today's Technitium can use Knot ups
 
 ## Monitoring
 
+On a DNS node Vector collects the metrics of dnsdist, Blocky, Knot and BIND on loopback and serves them on one read-only port, because Blocky's and Knot's own ports can also change
+settings. On the DHCP nodes the exporters of Kea and BIND, which can only be read, listen themselves.
+
 Prometheus scrapes dnsdist, Blocky, Knot and BIND on every DNS node, Kea and BIND on the DHCP nodes, and the cluster's three BINDs. Alerts: a part is down; a node does not announce the address; a zone's serial differs between
 its servers for 15 minutes; dnsdist is using the public fallback; `kea-dhcp-ddns` fails updates; a blocklist is older than 48 hours; a
 node sends no query logs. The blackbox probes
@@ -345,7 +351,6 @@ Each is new, has one consumer and is recorded in the pull request that uses it.
 |---|---|---|
 | TSIG key, Kea | `kv/hosts/<host>/kea-ddns-tsig`, one per host | Kea on dhcp-01 and dhcp-02 |
 | NetBox token and webhook secret | `kv/hosts/<host>/kea-sync`, one per host | `kea-sync` on dhcp-01 and dhcp-02 |
-| Caddy's deSEC token and Google EAB key | `kv/hosts/<host>/desec-caddy` and `google-trust-services-eab-caddy` | Caddy on dhcp-01 and dhcp-02, for the `kea-sync` webhook |
 | TSIG key, transfer | `kv/hosts/<host>/bind-transfer-tsig`, one per host | BIND on dhcp-02 and on each DNS node, from dhcp-01 and dhcp-02 |
 | TSIG key, external-dns | `kv/cluster/bind-external-dns` | `external-dns-bind`, to the cluster's primary |
 | TSIG key, external-dns for DNSEndpoints | `kv/cluster/bind-external-dns-crd` | `external-dns-bind-crd`, to the cluster's primary |

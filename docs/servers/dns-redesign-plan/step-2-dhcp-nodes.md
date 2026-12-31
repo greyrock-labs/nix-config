@@ -27,8 +27,7 @@ Technitium and no Kea. No client asks the new BIND; `dns-sync` goes on writing e
 
 One pull request, home-ops. No secret is made here, only who may read which path.
 
-**Files:** `scripts/openbao/host_policies.py`, its test if there is one, `nixos_hosts.yaml`, `roles/approle/{dhcp-01,dhcp-02}.json`, `README.md`,
-`docs/network/tools/desec_tokens.py`.
+**Files:** `scripts/openbao/host_policies.py`, its test if there is one, `nixos_hosts.yaml`, `roles/approle/{dhcp-01,dhcp-02}.json`, `README.md`.
 
 - [ ] Choose four addresses in NetBox, prefix `10.1.20.0/24`: free, below the pool (`.100`), no answer to `ping`, not in either Kea's leases. For dhcp-01, dhcp-02,
   and already now for dns-03 and util-01, because the static list names them. Create each: `dns_name` `<host>.internal.greyrock.io`, status active (reserved for the
@@ -49,7 +48,6 @@ One pull request, home-ops. No secret is made here, only who may read which path
   `hosts/dns-02/bind-transfer-tsig` exit with "may not read".
 - [ ] `nixos_hosts.yaml`: `dhcp-01:` with its five paths, `dhcp-02:` with its three. Each `roles/approle/<host>.json` is a copy of `dns-02.json` with policy
   `host-<host>` and the host's own address `/32` twice. Every connection leaves from that address, never from the Kea address. Generate the policies.
-- [ ] `desec_tokens.py`: `"caddy - dhcp-01": caddy("dhcp-01")` and the same for dhcp-02. NetBox's webhook reaches `kea-sync` through Caddy, which needs a certificate.
 - [ ] `scripts/openbao/host_policies.py --check` and the repository's offline tests pass. Merge.
 - [ ] The owner applies it (`apply.py` needs their login): `scripts/openbao/apply.py plan`, then `policies` and `roles`. The plan shows the two new policies and roles, nothing else.
 
@@ -68,7 +66,8 @@ One pull request, nix-config A. It is live on dns-01 and dns-02, so it changes h
   ```nix
   mySystem.kea = {
     interface     # str
-    address       # str: the host's own address, for Caddy
+    address       # str: the host's own address
+    syncListen    # str, default "127.0.0.1": where kea-sync takes NetBox's webhook, port 8090
     keaAddress    # str: 10.1.20.29 or .30
     serverName    # str: which peer of kea-base.json this server is, "dns-01" or "dns-02"
     active        # bool, default true: has the Kea address and runs Kea
@@ -81,7 +80,7 @@ One pull request, nix-config A. It is live on dns-01 and dns-02, so it changes h
   takes the other for dead. comin deploys the two at different times, so a renaming would make them differ for a while. Therefore the names stay for good; a comment
   in `kea-base.json` says so.
 - [ ] `active = false`: no Kea address, no `kea-dhcp4-server`, no failover check. `kea-sync`, its site and its secret stay, so the configuration on disk is current and can be tested.
-  `kea-sync` listens on `127.0.0.1:8090` on every host, because the Kea address may be absent.
+  `kea-sync` never listens on the Kea address, which may be absent: on dns-01 and dns-02 on `127.0.0.1`, behind their Caddy as today, on a DHCP node on its own address.
 - [ ] `haSources` = the own addresses of dns-01, dns-02, dhcp-01 and dhcp-02 and both Kea addresses, from `addresses.nix`, which gets `dhcp-01` and `dhcp-02` with
   `{ address; kea; }`, and `dns-03` and `util-01` with `{ address; }`. A server's connections leave from its own address, so all four are needed before the move.
 - [ ] Kea starts from its disk. `kea-dhcp4-server` loses `wants` and `after` on `kea-sync.service` and waits by itself for a configuration and for its address,
@@ -130,7 +129,6 @@ One pull request, nix-config B. No host uses it yet, so nothing live changes. Bu
 | `nixos/modules/dhcp-node/default.nix` | Trait `dhcpNode`: sets `kea` and `mySystem.bind`, `kea-dhcp-ddns`, the metrics, the reboot check |
 | `nixos/modules/bind/default.nix`, `internal-zones.nix`, `bind-zones.sh` | BIND, also for the DNS nodes of step 3 |
 | `nixos/modules/bind/static-records.nix`, `static-records.py`; `nixos/dns-static.nix` | The static list and its service |
-| `nixos/modules/metrics-proxy.nix` | As in [step 1](step-1-vps-knot.md), unless that made it already |
 | `scripts/test-dns-static.py`, `scripts/compare-kea-leases.py`, `scripts/test-compare-kea-leases.py` | Called from `nixos/tests/lint.nix` like `test-netbox-sync.py` |
 | `nixos/tests/dhcp.nix`, `nixos/tests/dhcp.py` | The VM test |
 
@@ -161,7 +159,7 @@ mySystem.kea.ddns         # bool, default false: Kea sends names (task 7)
 options:  recursion no; allow-query { any; }; dnssec-validation no; allow-transfer { none; }; minimal-responses yes; notify explicit;
 ```
 
-- Firewall: 5301 TCP and UDP from the partner and the three DNS nodes only. The metrics site through `mySystem.monitoring.ports`.
+- Firewall: 5301 TCP and UDP from the partner and the three DNS nodes only.
 - Keys: one file per key, `/var/lib/dns-keys/<key name>.conf` (`root:named`, 0440; the directory 0711 from tmpfiles), rendered by the agent with `path` set there, so a
   reboot uses the last one:
 
@@ -196,7 +194,8 @@ options:  recursion no; allow-query { any; }; dnssec-validation no; allow-transf
   3. Otherwise fetch it from each secondary: `dig @<secondary> -p 5301 <zone> AXFR +onesoa -k /var/lib/dns-keys/transfer-<secondary>.conf`, check it with
      `named-checkzone`, keep the one with the higher serial, remove an old journal, and move it into place. The serial and the DHCID records stay as they were.
   4. None could be had: exit 1. BIND does not start, and the unit tries again every 30 seconds. All zones or none.
-- `services.prometheus.exporters.bind` on loopback 9119, statistics channel on `127.0.0.1:8053`; the metrics site serves it as `/bind/metrics`.
+- `services.prometheus.exporters.bind`, port 9119, statistics channel on `127.0.0.1:8053`. It can only be read. On a DHCP node it listens on the own address, through
+  `mySystem.monitoring.ports`; on a DNS node on loopback, where Vector collects it (step 3).
 
 ### 3c. The static list
 
@@ -223,7 +222,11 @@ Unit tests: `test_adds_a_and_ptr`, `test_nothing_to_do_is_empty`, `test_changed_
   (systemd.network(5), RFC 5227). It is the second guard against two machines with one address; the first is the order of task 6.
   `network.static.probeExtraAddresses`, default false, so no other host's file changes.
 - Reboot check `dhcp-peer`: `kea-ha-check.py`, and the partner's BIND answers `internal.greyrock.io SOA` on port 5301.
-- `kea-dhcp-ddns` when `ddns` is on; its settings are in [task 7](#task-7-kea-writes-names). The Kea exporter joins the metrics site as `/kea/metrics` from the start.
+- `kea-dhcp-ddns` when `ddns` is on; its settings are in [task 7](#task-7-kea-writes-names). The Kea exporter (`services.prometheus.exporters.kea`, 9547) listens on the own address,
+  through `mySystem.monitoring.ports`, from the start.
+- **No Caddy**, no certificate and no console name. `syncListen` is the own address, and 8090 is open to the three cluster nodes only, since NetBox's requests leave from its
+  node's address. The path is `/hook`; anything unsigned gets 403 (`kea-sync.py` does that today). Subtest `webhook`: a signed request from an allowed address starts a sync, an
+  unsigned one gets 403, one from another address no connection.
 
 ### 3e. `compare-kea-leases.py`
 
@@ -284,11 +287,9 @@ nix-config C (both hosts), the installs, D (after them); home-ops B (targets, do
   |---|---|---|
   | `kv/hosts/<host>/kea-sync#netbox_token` | NetBox, `kea-sync <host>`, read-only | `kea-sync` on that host |
   | `kv/hosts/<host>/kea-sync#webhook_secret` | generated; NetBox webhook `kea-sync <host>` | `kea-sync` and that webhook |
-  | `kv/hosts/<host>/desec-caddy#token` | deSEC, `caddy - <host>`, by `desec_tokens.py greyrock.io` | Caddy on that host |
-  | `kv/hosts/<host>/google-trust-services-eab-caddy#kid`, `#hmac` | Google Trust Services; EAB keys have no name | that Caddy's ACME account |
 
-  The EAB command is the one in home-ops `docs/network/public-edge.md`, with the path changed. Hand the owner one block with everything filled in. The NetBox
-  webhooks are made now, disabled, with the URL `https://<host>-kea-sync.greyrock.io/hook`, and enabled after the install.
+  Hand the owner one block with everything filled in. The NetBox webhooks are made now, disabled, with the URL `http://<own address>:8090/hook`, and enabled after the
+  install. Check first that NetBox's worker may connect there: its network policy, and the `block-all` egress label if it has one.
 - [ ] The records: this repository's `docs/servers/README.md` ("Secrets") and the metadata of each path.
 
 ### The hosts
@@ -331,7 +332,7 @@ and 7, without what dns-01 carried over, and fills in every value. For each:
 - [ ] `ip a` on both: only the own address. Nobody but dns-01 and dns-02 answers DHCP: `kea-dhcp4-server` does not exist on the new hosts.
 - [ ] On dhcp-01 and dhcp-02, `dig @127.0.0.1 -p 5301`: the 28 static names, with a PTR for each in `10.1.0.0/16` and `10.255.255.0/24`. Equal serials.
 - [ ] A changed description on one reservation in NetBox: `kea-sync` logs a sync on all four hosts.
-- [ ] home-ops B: targets of both in `node-exporter`, `smartctl-exporter`, `comin`; a new ScrapeConfig `bind`, port 9153, with its `metricsPath`;
+- [ ] home-ops B: targets of both in `node-exporter`, `smartctl-exporter`, `comin`; a new ScrapeConfig `bind`, port 9119;
   `docs/network/dns-dhcp.md` (the hosts and the static list), `docs/overview.md`, `docs/monitoring/`. Kea's own metrics follow after the move, because its target
   would only be down until then.
 
@@ -417,7 +418,7 @@ The standby goes first: it serves nobody in the normal state. Commands go throug
 
 - [ ] NetBox: `10.1.20.30` loses the tag `dhcp-reservation` and moves to dhcp-02's interface; then `10.1.20.29` the same, to dhcp-01's. Each gives both Keas a new
   configuration: wait for `hot-standby` in between.
-- [ ] home-ops C: a ScrapeConfig `kea`, port 9153, and a new PrometheusRule `dns.yaml`. Read each metric's exact name from the live endpoint first; a rule on a name
+- [ ] home-ops C: a ScrapeConfig `kea`, port 9547, and a new PrometheusRule `dns.yaml`. Read each metric's exact name from the live endpoint first; a rule on a name
   that does not exist never fires. Nothing watches Kea today.
 
   | Alert | When | For | Severity |

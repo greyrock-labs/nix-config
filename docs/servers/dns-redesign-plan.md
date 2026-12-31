@@ -68,10 +68,10 @@ Nothing else overlaps.
 | Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, checked in step 3 |
 | Traits | `dnsNode` (the new stack), `dhcpNode` (Kea with names, and BIND), `kea` (Kea and `kea-sync` alone; `dhcpNode` sets it), `netboot` and `openbaoUnseal` (util-01), `dns` (Technitium until step 8) |
 | Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback}`; `mySystem.kea.{interface,address,keaAddress,serverName,active,haSources,ddns}`; `mySystem.bind.{enable,address,recursion,internal.{role,firstInstall,updaters,secondaries}}`; `mySystem.netboot.address`; `mySystem.openbaoUnseal.{address,staticKey,previous}` |
-| Ports on a DHCP node | DHCP 67; Kea's failover 8005, `kea-sync` `127.0.0.1:8090`, `kea-dhcp-ddns` `127.0.0.1:53001`; BIND 5301 on loopback and the node's own address |
+| Ports on a DHCP node | DHCP 67; Kea's failover 8005, `kea-sync` 8090 on the own address, for the cluster nodes only, `kea-dhcp-ddns` `127.0.0.1:53001`; BIND 5301 on loopback and the node's own address |
 | Ports on util-01 | TFTP 69; the unlocker 8200, for the NAS only, and 9201 for its metrics |
 | Ports on a DNS node | dnsdist 53, and `127.0.0.1:5304` (always recursion); BIND 5301 on loopback and the node's address; Knot `127.0.0.1:5302`; Blocky `127.0.0.1:5303` |
-| Metrics | `http://<host>:9153/<part>/metrics`: `dnsdist`, `blocky`, `knot`, `bind`, `vector` on a DNS node, `kea`, `bind` on a DHCP node |
+| Metrics | DNS node: `http://<host>:9153/metrics`, all parts, from Vector. DHCP node: the exporters of Kea (9547) and BIND (9119) on the own address. VPS: `http://<tunnel address>:9153/knot/metrics`, from its Caddy |
 | Check names | `blocky-check`, `knot-check` and `upstream-check`, each under `internal.greyrock.io`; held by Blocky, the node's Knot and the VPSs' Knot, in no zone |
 | TSIG key names | `kea-<host>`, `transfer-<host>`, `cluster-<host>`, `external-dns`, `external-dns-crd`, `cluster-transfer`; all `hmac-sha256` |
 | Field in OpenBao | `secret` (base64), the only one in each path of the design's "Secrets" |
@@ -90,6 +90,27 @@ bao kv get -mount=kv -field=secret hosts/dhcp-01/kea-ddns-tsig | base64 -d | wc 
 ```
 
 Compare its SHA-256 with the other TSIG paths' without printing either. The pull request's record: name, issuer, path with key, used by.
+
+## Secrets that end
+
+Compared on 2026-12-31 with the names in OpenBao under `kv/hosts/{dns-01,dns-02,resolver-01,resolver-02}`, `kv/shared` and `kv/cluster`: every path that loses its reader is here. The
+step named does all of it: revoke at the issuer, soft-delete the path, delete what lies on a disk, and check that what used it stays healthy. **A step is not live while its
+row is open.**
+
+| What goes | OpenBao path | Revoke at the issuer | Also delete | Step |
+|---|---|---|---|---|
+| Technitium on the VPSs | `kv/hosts/resolver-01/technitium`, `kv/hosts/resolver-02/technitium` | nothing, its server is gone | Technitium's state on both | 1; state 9 |
+| Kea on dns-01 and dns-02 | `kv/hosts/dns-01/kea-sync`, `kv/hosts/dns-02/kea-sync` | NetBox: both tokens and both webhooks, each with its secret | `/var/lib/private/kea` on both | 2, task 8 |
+| Caddy on dns-02 | `kv/hosts/dns-02/desec-caddy`, `google-trust-services-eab-caddy` | deSEC: `caddy - dns-02` | Caddy's state: the key of `*.greyrock.io` and the ACME account | 6 |
+| Technitium on dns-02 | none | | its state | 9 |
+| Caddy on dns-01 | `kv/hosts/dns-01/desec-caddy`, `google-trust-services-eab-caddy` | deSEC: `caddy - dns-01` | Caddy's state, the same | 8 |
+| `dns-sync` | `kv/hosts/dns-01/netbox-dns-sync`, `technitium-dns-sync` | NetBox: its token and webhook with its secret | | 8 |
+| The Technitium external-dns | `kv/cluster/technitium-external-dns` | nothing, its server is gone | the ExternalSecret and its Secret, by Flux | 8 |
+| The Technitium backup | `kv/hosts/dns-01/technitium-backup` | nothing, its server is gone | | 8 |
+| The way back to Technitium | `kv/shared/technitium`, `kv/hosts/dns-01/technitium-backups-age`, `backblaze-b2-technitium-backups` | Backblaze: the key and the bucket | the age key in 1Password; Technitium's state on dns-01 | 9, 30 days after step 8 |
+| The unlocker on dns-01 | none, by design | | its data, static key, TLS key and certificate, on dns-01 and in 1Password | U, task 8 |
+
+The AppRoles, WireGuard keys and Gatus credentials of these hosts stay in use, and so do the VPSs' Caddy credentials.
 
 ## Review focus
 

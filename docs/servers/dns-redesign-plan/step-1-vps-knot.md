@@ -17,7 +17,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 
 One pull request, nix-config. resolver-01 keeps Technitium, so home always has a resolver that did not change.
 
-**Files:** create `nixos/modules/knot-resolver.nix` and `nixos/modules/metrics-proxy.nix`; modify `nixos/modules/resolver.nix`, `nixos/modules/default.nix`,
+**Files:** create `nixos/modules/knot-resolver.nix`; modify `nixos/modules/resolver.nix`, `nixos/modules/default.nix`,
 `nixos/hosts/resolver-02/default.nix`.
 
 - [ ] `nixos/modules/resolver.nix`: option `mySystem.resolver.knot = lib.mkEnableOption "Knot Resolver instead of Technitium"`. Everything that is Technitium's (service,
@@ -28,7 +28,6 @@ One pull request, nix-config. resolver-01 keeps Technitium, so home always has a
   options.mySystem.knot = {
     enable = lib.mkEnableOption "Knot Resolver";
     settings = lib.mkOption { type = lib.types.attrs; default = { }; };
-    metricsAddress = lib.mkOption { type = lib.types.str; };   # Caddy listens here, port 9153
   };
   config = lib.mkIf cfg.enable {
     services.knot-resolver = {
@@ -41,32 +40,31 @@ One pull request, nix-config. resolver-01 keeps Technitium, so home always has a
     };
     # The module would make Knot the host's own resolver.
     networking.resolvconf.useLocalResolver = false;
-    # The management API can also change the configuration, so only its metrics leave the host.
-    services.caddy = {
-      enable = true;
-      virtualHosts."http://${cfg.metricsAddress}:9153".extraConfig = ''
-        bind ${cfg.metricsAddress}
-        handle /knot/metrics {
-          rewrite * /metrics/prometheus
-          reverse_proxy 127.0.0.1:8453
-        }
-        handle {
-          abort
-        }
-      '';
-    };
-    mySystem.monitoring.ports = [ 9153 ];
   };
   ```
 
-  Steps 2 and 3 add more paths to that site on other hosts, so it is a module of its own, `nixos/modules/metrics-proxy.nix`: `mySystem.metricsProxy.address` and
-  `mySystem.metricsProxy.paths.<name>.{upstream,path}`, one `handle` block per name. Step 2 may run beside this one; whichever comes first makes the module, exactly like this.
+- [ ] Metrics, in `resolver.nix`: Knot's management API can also change its configuration, so only its metrics leave the host, through the Caddy that serves the status page:
+
+  ```nix
+  services.caddy.virtualHosts."http://${address}:9153".extraConfig = ''
+    bind ${address}
+    handle /knot/metrics {
+      rewrite * /metrics/prometheus
+      reverse_proxy 127.0.0.1:8453
+    }
+    handle {
+      abort
+    }
+  '';
+  mySystem.monitoring.ports = [ 9153 ];
+  ```
+
+  The home nodes have no Caddy and do this otherwise (steps 2 and 3).
 - [ ] The resolver's settings, in `resolver.nix` under `lib.mkIf cfg.knot`:
 
   ```nix
   mySystem.knot = {
     enable = true;
-    metricsAddress = address;
     settings = {
       workers = 2;                    # both VPSs have 2 vCPU
       network = {
@@ -142,5 +140,5 @@ Technitium's state directory on both VPSs stays until step 9.
 
 ## Record
 
-- [ ] Name and form of the metrics proxy option, and any setting that differed from the above.
+- [ ] Any setting that differed from the above.
 - [ ] How long Knot takes to answer an uncached name (`dig` query time for ten names, median), for step 4.

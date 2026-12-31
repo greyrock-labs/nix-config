@@ -49,7 +49,7 @@ The shared BIND part and the DHCP nodes are there since step 2 (`nixos/modules/b
 
 | Create | For |
 |---|---|
-| `nixos/modules/dns-node/default.nix` | Trait `dnsNode`, the options, firewall, the metrics site, reboot check |
+| `nixos/modules/dns-node/default.nix` | Trait `dnsNode`, the options, firewall, reboot check |
 | `dnsdist.nix`, `blocky.nix`, `knot.nix`, `greyrock-zone.nix`, `announce.nix`, `query-log.nix` in it | One part each |
 | `nixos/tests/dns.nix`, `nixos/tests/dns.py` | The VM test |
 
@@ -132,7 +132,7 @@ example does), whether one server may be listed twice, and whether `NetmaskGroup
 
 ### 2c. Knot
 
-The helper of step 1 (`mySystem.knot`), with `metricsAddress = cfg.address` and:
+The helper of step 1 (`mySystem.knot`), with:
 
 ```nix
 network.listen = [ { interface = "127.0.0.1"; port = 5302; } ];
@@ -183,7 +183,7 @@ services.blocky.settings = {
   `doh-vpn-proxy-bypass`, `nsfw` and three of the native ones exist; check the rest. Check too that their lines start with `*.`.
 - `hagezi/nrd` has `domains/dga7.txt` only (no wildcard file, 2026-12-31), and ShadowWhisperer `Typo` is plain too. Blocky's plain domains do not cover subdomains, so these two
   block less than today. StevenBlack's file is a hosts file and names each host; nothing changes there. Accept that and write it in the docs.
-- Blocky's HTTP port can also switch blocking off (`/api/blocking/disable`), so it stays on loopback and only `/metrics` goes out.
+- Blocky's HTTP port can also switch blocking off (`/api/blocking/disable`), so it stays on loopback, where Vector reads `/metrics`.
 
 ### 2e. BIND
 
@@ -247,8 +247,11 @@ options (recursion = true):  recursion yes; allow-recursion { 127.0.0.1; }; allo
   };
   ```
 
-  The form is VictoriaLogs' own example. Blocky's field names in the console log are not documented: read them in the VM and write them here. Vector's internal
-  metrics (`internal_metrics` to a `prometheus_exporter` on loopback) join the metrics site as `/vector/metrics`; the alert on missing logs needs them.
+  The form is VictoriaLogs' own example. Blocky's field names in the console log are not documented: read them in the VM and write them here.
+- **Metrics**, `metrics.nix`: Vector too, so there is no Caddy on the node. A `prometheus_scrape` source with the loopback endpoints of dnsdist (`8083/metrics`), Blocky (`4000/metrics`),
+  Knot (`8453/metrics/prometheus`) and the BIND exporter (`9119/metrics`), the source `internal_metrics`, and one sink `prometheus_exporter` on the node's own address, port 9153. It
+  serves only metrics; nothing sent there can change a setting. The four have different metric names; check that, and that histograms come through unchanged.
+  When a part stops, its metrics must disappear and not stand still: subtest `metrics` stops Blocky and looks, and that port 9153 answers nothing but metrics.
 - The node's own resolver: `127.0.0.1` first, then the other nodes' addresses.
 
 ### 2i. The VM test
@@ -466,8 +469,7 @@ One pull request, home-ops.
   dns-03 is in Grafana within a minute with client, name, answer, reason and `node`. No other path of `victoria-logs.greyrock.io` opened.
 - [ ] The nodes read their copy of `greyrock.io` for that name, so logs flow only while Envoy is up; Vector's buffer covers the rest. Scale `victoria-logs` down for
   five minutes: the queries arrive afterwards.
-- [ ] ScrapeConfigs `dnsdist`, `blocky`, `knot` and `vector` for dns-03, port 9153, each with its `metricsPath`; dns-03 joins `bind`, which step 2 made for the DHCP
-  nodes. `up` is 1 for all.
+- [ ] One ScrapeConfig `dns-node` for dns-03, port 9153. `up` is 1 and each of the four parts has metrics.
 - [ ] Blackbox: dns-03 in new jobs `dns_node_internal` (`dns-probe.internal.greyrock.io`), `dns_node_greyrock` (a module that asks for `bao.greyrock.io` and expects
   `10.1.25.21`) and `dns_node_public`. Exclude them from the general probe alert, as the present ones are. The present jobs stay as they are until steps 7 and 8.
 - [ ] The PrometheusRule `dns.yaml` of step 2 gets these. Read each metric's exact name from the live endpoint first and write the rule from that; a rule on a name
@@ -475,7 +477,7 @@ One pull request, home-ops.
 
   | Alert | When | For | Severity |
   |---|---|---|---|
-  | `DnsPartDown` | `up` of any of the jobs is 0, or the part's check is 0 | 5m | warning |
+  | `DnsPartDown` | `up{job="dns-node"}` is 0, a part's `dns_shared_address_check` is 0, or a part's metrics are absent | 5m | warning |
   | `DnsNodeDown` | a node fails `dns_node_internal` | 5m | warning |
   | `DnsSharedAddressNotAnnounced` | `dns_shared_address_announced == 0` | 5m | warning |
   | `DnsZoneSerialDiffers` | a zone's serials differ between its servers | 15m | warning |

@@ -59,6 +59,8 @@ The request states the date of the switch and that there is no way back to Techn
 
 ## Done when
 
+- [ ] Every row of [Secrets that end](../dns-redesign-plan.md#secrets-that-end) is done. `bao kv list` of `kv/hosts/` for all of these hosts, `kv/shared` and `kv/cluster` names no live path without
+  a reader (`git grep` in both repositories), and NetBox's and deSEC's token lists have none of the retired names.
 - [ ] All of the design's goals, each with where it was seen: any node can fail (step 6), no Technitium (`git grep`, four hosts), names from Kea (step 2), configuration
   only here, blocking and query history (steps 4 and 5).
 - [ ] None of "It has failed if" happened: internal names through a cluster outage and an internet outage (step 3's results), DNS during the change (blackbox history of

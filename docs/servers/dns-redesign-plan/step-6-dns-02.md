@@ -65,7 +65,8 @@ The owner pulls the plugs. A loop runs from VLAN 10, VLAN 50 and VLAN 20: one qu
 dns-02 served its console and `kea-sync` through Caddy with a certificate. Both are gone, so its `internalCaddy` is off and two credentials have no reader.
 
 - [ ] When task 4 is good: `git grep` finds no reader; the owner deletes the token `caddy - dns-02` in deSEC; soft-delete `kv/hosts/dns-02/desec-caddy` and
-  `kv/hosts/dns-02/google-trust-services-eab-caddy` (an EAB key cannot be revoked by itself; it is bound to that Caddy's account). `caddy("dns-02", …)` leaves home-ops
+  `kv/hosts/dns-02/google-trust-services-eab-caddy` (an EAB key cannot be revoked by itself; it is bound to that Caddy's account). The owner
+  deletes Caddy's state on dns-02, `sudo rm -r /var/lib/caddy`: the private key of `*.greyrock.io` and the ACME account's key are in it. First check that the unit is gone. `caddy("dns-02", …)` leaves home-ops
   `docs/network/tools/desec_tokens.py`.
 - [ ] An hour later: `openbao-agent-host` on dns-02 is quiet, no DNS alert. A revert of task 2 after this has Technitium without its console until both are made
   again; DNS itself does not need them.
