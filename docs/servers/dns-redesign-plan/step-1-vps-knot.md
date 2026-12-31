@@ -133,9 +133,11 @@ One pull request, nix-config, at the earliest half a day after task 1.
 - [ ] Docs as in task 1.
 - [ ] Merge; wait for `comin_deployment_info` of both hosts (resolver-01 30 minutes after resolver-02).
 - [ ] The checks of task 1 against `10.254.53.2`, from outside against `192.210.150.84`.
-- [ ] Both dns hosts still get answers when one VPS does not answer. Do not stop one for it: compare Knot's request counters on both; Technitium asks both for each query, so
-  both rise. That shows both are asked, not that one is enough. For that, look at a moment when one was away (a switch or a restart,
-  `probe_success{job="dns_upstream"}` 0 for one host): `dns_home_public` has to be 1 for both dns hosts then. Say so here if no probe caught one.
+- [ ] Both VPSs are in use: Knot's request counters rise on both, since Technitium asks both for each query.
+- [ ] One VPS is enough for either dns host. The switches of tasks 1 and 2 are the test, since each stops one VPS's DNS for a moment: from before the merge until it is live, a loop on
+  dns-01 asks the VPS itself, and a fresh name that nobody has cached through dns-01 and through dns-02, every second. Proven for a VPS when it failed at least once and every fresh name
+  still got its answer in that time. If the switch was too short to see, the owner cuts it off for one dns host at a time, the other untouched:
+  `sudo ip route add blackhole 10.254.53.6/32`, twenty fresh names, `sudo ip route del blackhole 10.254.53.6/32`. This box is not ticked without one of the two.
 
 **Rollback:** revert. If only resolver-01 is bad, home goes on with resolver-02 meanwhile.
 

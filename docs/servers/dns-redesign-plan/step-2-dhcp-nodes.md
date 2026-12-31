@@ -249,7 +249,7 @@ MAC and no name. A lease renewed between the two reads differs once; the second 
 | Subtest | Asserts |
 |---|---|
 | `move` | The whole of task 6, by switching each machine between two built configurations: after each part `client` keeps its address, both new servers have every lease, and `client` never waits longer than a retry. Every state named in task 6 is seen |
-| `move-back` | From each of the points in [the table of ways back](#the-way-back), the pair is `hot-standby` again with all leases. Also: `client2` gets a lease after the old peer stopped, then the lone server dies for good; the other gets the missing lease from the saved copy before it serves, and `client3` is not given that address |
+| `move-back` | From each of the points in [the table of ways back](#the-way-back), the pair is `hot-standby` again with all leases. Also: `client2` gets a lease after the old peer stopped, then the lone server dies for good; the other gets the missing lease while its Kea is stopped, and `client3` is not given that address. With an import that breaks off it gives out no lease; with only the saved copy it serves reserved devices and gives `client3` nothing |
 | `release` | After `active = false` and the switch, the address is gone from the interface and does not answer ARP |
 | `conflict` | `dhcp2` told to take an address `dns2` still has: it does not use it, Kea does not start, `dns2` is undisturbed. When `dns2` lets go, `dhcp2` takes it by itself, or after the command that is then written into task 6 |
 | `transfer` | A record added on `dhcp1` is on `dhcp2` within 5 s; a transfer without a key, or with another host's, is refused |
@@ -377,8 +377,8 @@ Nothing here changes anything live.
 
 > Kea moves from dns-02 to dhcp-02 and then from dns-01 to dhcp-01, one at a time, on *day and time*. In each move one server serves the house alone: about ten
 > minutes in the first, more than an hour in the second without your `comin confirmation accept`. If that one fails in this time, there is no DHCP until it is back:
-> new devices get nothing, and a device that has an address keeps it only until its lease ends. Most have at least half of it left, four hours, on guest two, on VLAN 1
-> five minutes; one that was just about to renew loses it almost at once. While the leases are copied, new
+> new devices get nothing, and a device that has an address keeps it only until its lease ends. Devices renew at half the lease, so one that did has at least four hours left, on
+> guest two, on VLAN 1 five minutes; one that missed its renewals, such as a laptop that slept, can lose it at once. While the leases are copied, new
 > devices may wait up to a minute. In the window: nothing else is merged, no reservation is changed in NetBox, neither old nor new server is restarted. No alert is
 > expected. You run the commands with `sudo`, or say that the agent may. Every point has a way back.
 
@@ -450,11 +450,12 @@ At every point one server has all leases and serves. It is the one that must not
 **When the lone server is lost for good.** The other one does not know the leases given since it stopped, and could give such an address to a second device.
 
 1. Take the newest leases there are: `/var/lib/kea` from the lost machine's disk if the owner can read it, otherwise the copy saved every minute.
-2. Put the other on its feet, by the revert or by taking the address, whichever is nearer. It is `waiting` for 60 seconds and serves nobody.
-3. In that time add what it lacks, with `lease4-add` and `lease4-update`; `compare-kea-leases.py` says what that is. `move-back` shows whether Kea takes them in this state and whether 60 seconds
-   are enough. If not, load them into its lease file before Kea starts.
-4. A copy older than two minutes, or none: it starts **without the dynamic pools**, for reserved devices only, until the longest lease has ended since the last good copy (8 hours, guest 4), or until
-   the owner accepts the risk of a double address. Have this configuration built and tested before the window.
+2. Put the other on its feet, by the revert or by taking the address, whichever is nearer, **with its Kea stopped**: `systemctl mask --runtime kea-dhcp4-server` before its address comes up.
+3. Write the leases into its lease file while Kea is stopped, and compare the file with the source: `compare-kea-leases.py` finds nothing missing. Only then unmask and start Kea. If the import
+   breaks off or the comparison shows a difference, Kea stays stopped.
+4. Leases from the lost machine's disk are complete: Kea starts with its pools. The copy saved every minute, or none at all, can lack the last leases: it starts **without the dynamic pools**, for
+   reserved devices only, until the longest lease has ended since the last good copy (8 hours, guest 4), or until the owner accepts the risk of a double address. Have this configuration
+   built and tested before the window.
 
 ## Task 7: Kea writes names
 
