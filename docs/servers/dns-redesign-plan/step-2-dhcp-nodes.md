@@ -267,8 +267,8 @@ nix-config C (both hosts), the installs, D (after them); home-ops B (targets, do
 
 ### Read on the machines first
 
-- [ ] The machines are two M720qs; the owner has one and buys the second. Tasks 1 to 3 do not wait for it; this
-  task does. The owner boots each with any Linux. Read there and write into [Record](#record): model, `ip -br link` (interface, MAC),
+- [ ] The machines are two M720qs; the owner has one and buys two more, one of them for util-01. Tasks 1 to 3 do not
+  wait for them; this task does. The owner boots each with any Linux. Read there and write into [Record](#record): model, `ip -br link` (interface, MAC),
   `lsblk -o NAME,SIZE,MODEL,SERIAL` and the disk's `/dev/disk/by-id/` name, UEFI or not, memory (nixos-anywhere's installer needs 1.5 GB), and
   `systemd-analyze has-tpm2` with `cat /sys/class/tpm/tpm0/tpm_version_major`.
 - [ ] The TPM version read is `2` on both, as the owner says. If not, stop and tell the owner.

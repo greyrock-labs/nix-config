@@ -31,9 +31,9 @@ something depends on disappears unnoticed.
 |---|---|
 | Owner, 2026-12-31 | No VMs |
 | Owner, 2026-12-31 | The DNS nodes are three NUCs: dns-01, dns-02 and one more, a NUC i7, here called dns-03 |
-| Owner, 2026-12-31 | Kea leaves the DNS nodes for two machines of its own, M720qs, here called dhcp-01 and dhcp-02. They run their own BIND for the DHCP names, as zariel's gateway does. The owner has one and buys the second |
+| Owner, 2026-12-31 | Kea leaves the DNS nodes for two machines of its own, M720qs, here called dhcp-01 and dhcp-02. They run their own BIND for the DHCP names, as zariel's gateway does. The owner has one M720q and buys two, for these and util-01 |
 | Owner, 2026-12-31 | Every new machine has a TPM 2.0 and an encrypted system disk that unlocks by it. The M900s have none, so they are not used |
-| Owner, 2026-12-31 | The OpenBao unlocker and netboot leave dns-01 for a utility node, the other NUC i7, here called util-01, so the three DNS nodes are exactly the same. It has little to do with DNS; it is in this plan because the owner wants it done along with it |
+| Owner, 2026-12-31 | The OpenBao unlocker and netboot leave dns-01 for a utility node, an M720q, here called util-01, so the three DNS nodes are exactly the same. It has little to do with DNS; it is in this plan because the owner wants it done along with it |
 | Owner, 2026-12-31 | The VPS resolvers run Knot Resolver and are the upstream of the home ones |
 | Owner, 2026-12-31 | `dns-sync` goes. Kea does the DNS registration, with the hostnames from `kea-sync`'s reservations |
 | Owner, 2026-12-31 | Devices with a hard-coded address get their names from a small static list |
@@ -128,7 +128,7 @@ on dns-01.
 **The unlocker** is the one-node OpenBao with the transit key `nas-unseal`, through which the NAS's OpenBao unseals. It keeps today's rules: its API is open to the NAS
 only, its keys are encrypted to its TPM, it starts by itself after a power cut, and it never reboots while the NAS's OpenBao is down or sealed.
 
-- **It needs a TPM 2.0** for its keys. The NUC has one, says the owner; the install reads it before anything else.
+- **It needs a TPM 2.0** for its keys. The owner's present M720q has one; the install reads it on this machine before anything else.
 - **The transit key moves, it is not replaced.** The NAS's OpenBao and all its snapshots in B2 are sealed with it. The unlocker's data is copied from dns-01; the NAS's token is in
   it. The static key and the TLS key and certificate are new, made by the owner, with originals in the owner's 1Password as today.
 - The NAS's token at the unlocker is renewed only at the one in use and lapses after 768 hours. So the NAS has to use util-01 within 32 days of the copy, or the data is

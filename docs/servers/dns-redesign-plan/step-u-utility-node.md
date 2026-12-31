@@ -34,7 +34,7 @@ vault `OpenBao`**, nor a key file on a host.
 **Files:** `nixos/modules/dns/netboot.nix` and `openbao-unseal.nix` move to `nixos/modules/utility/`; `nixos/hosts/util-01/{default,hardware,disko}.nix`;
 `nixos/hosts/dns-01/default.nix`; `flake.nix`; docs.
 
-- [ ] The machine is a NUC i7. The owner boots it with any Linux. Read there and write into [Record](#record): model, `ip -br link`, `lsblk -o NAME,SIZE,MODEL,SERIAL` and
+- [ ] The machine is an M720q, bought together with the second DHCP node's. The owner boots it with any Linux. Read there and write into [Record](#record): model, `ip -br link`, `lsblk -o NAME,SIZE,MODEL,SERIAL` and
   the disk's `/dev/disk/by-id/` name, UEFI, memory, `systemd-analyze has-tpm2` and `cat /sys/class/tpm/tpm0/tpm_version_major`. MAC and serial go in NetBox.
 - [ ] The TPM version read is `2`, as the owner says. If not, stop and tell the owner.
 - [ ] Neither module needs the trait `dns` or `mySystem.dns.address` any more: `mySystem.netboot.address` and `mySystem.openbaoUnseal.address`, both without a
