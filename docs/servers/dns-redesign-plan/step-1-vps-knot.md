@@ -156,10 +156,11 @@ One pull request, nix-config, after task 1's checks.
 
 **Rollback**, one VPS at a time, so that the other serves home. Technitium's state is still in `/var/lib/private/technitium-dns-server`.
 
-1. Undelete the login, until the purge 30 days after 2026-12-31: `bao kv undelete -versions=1 kv/hosts/resolver-01/technitium`.
-2. Revert task 2 (#53): resolver-01 is Technitium again. Repeat the checks on it.
-3. For resolver-02 too: undelete `kv/hosts/resolver-02/technitium`, then revert task 1 (#52). For resolver-02 alone: a new pull request that brings back the option `resolver.knot` with the
-   Technitium branch, and sets it for resolver-01 only.
+1. Undelete that VPS's login first, whichever way follows: `bao kv undelete -versions=1 kv/hosts/<host>/technitium`. Possible until the purge 30 days after 2026-12-31.
+2. resolver-01, or both: revert the code of task 2 (#53), which puts resolver-01 on Technitium; for both, then revert the code of task 1 (#52). resolver-02 alone: a new pull request that brings
+   back the option `resolver.knot` with the Technitium branch and sets it for resolver-01 only.
+3. After each VPS, before the next: `technitium-settings.service` succeeded, the public-name, DNSSEC and TCP checks of task 1 pass against it, and the blackbox probes are 1. The check name and
+   `/knot/metrics` exist on Knot only.
 
 ## Task 3: home-ops, and the two logins
 
