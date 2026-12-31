@@ -12,7 +12,6 @@
 # and bao with BAO_ADDR and BAO_TOKEN.
 set -euo pipefail
 
-# migration-rustfs only copies from Garage and goes with it (docs/servers/nas-rustfs-plan.md, task 11).
 consumers() {
   cat <<'LIST'
 kopiur rw kv/cluster/rustfs-s3-kopiur kopiur
@@ -26,7 +25,6 @@ silo rw kv/cluster/rustfs-s3-silo silo-assets silo-private
 restic-todds-desktop rw kv/workstation/rustfs-s3-restic-todds-desktop restic-todds-desktop
 restic-todds-workstation rw kv/workstation/rustfs-s3-restic-todds-workstation restic-todds-workstation
 restic-andys-desktop rw kv/workstation/rustfs-s3-restic-andys-desktop restic-andys-desktop
-migration-rustfs rw kv/hosts/nas/rustfs-s3-migration kopiur cnpg nextcloud silo-assets silo-private niks3-cache kritika-cache
 LIST
 }
 

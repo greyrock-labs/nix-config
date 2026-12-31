@@ -96,7 +96,7 @@ jobs:
       - name: Remove containers a cancelled job left behind
         run: docker container prune -f
 
-      # Before the DNS records: a package fetched during evaluation (pkgs/garage-ui) can stop the evaluation on its hash.
+      # Before the DNS records: a package fetched during evaluation can stop the evaluation on its hash.
       # A step that changed something stages it and sets `message`; the App then commits it, and the rest is left to the run
       # that commit starts.
       - name: Update the package hashes

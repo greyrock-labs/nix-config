@@ -235,19 +235,23 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
       2026-12-30: scheduled snapshots succeed. The Actual app's volume restored into a scratch volume, files identical.
 - [x] Nextcloud: an upload, an old file. Silo: artwork at home and from outside; a write through the public name is refused.
       2026-12-30: three old files with the right size; a new 3 MB file read back identical. Silo's artwork 200 at home and through the external gateway, where a write and another bucket get 404.
-- [ ] niks3: a push from CI and a fetch by a host. Kritika: a review runs.
-      2026-12-30: a fetch from the cache verified, and Kritika finished a review ([home-ops #101](https://github.com/greyrock-labs/home-ops/pull/101)). Open: a push from CI.
-- [ ] Both desktops: `/etc/restic/home.env` with the new key, a first backup, `restic check`, one file restored and compared. `restic-andys-desktop` has only its bucket and key.
-      2026-12-30: `todds-workstation` done (11.3 GiB, `restic check --read-data-subset=2%` without errors, one restored file identical). Open: the check on `todds-desktop`, whose first backup was still running at 18:13.
-- [ ] Time one restic prune, one kopiur maintenance and one WAL retention (bulk deletes, `rustfs/rustfs` issue 10775).
-      2026-12-30: 5,000 small objects deleted in 5 seconds; kopiur's quick maintenance succeeded at 18:10. Open: a restic prune, kopiur's full maintenance and a WAL retention, which run in the night.
+- [x] niks3: a push from CI and a fetch by a host. Kritika: a review runs.
+      2026-12-30: a fetch from the cache verified, and Kritika finished a review ([home-ops #101](https://github.com/greyrock-labs/home-ops/pull/101)). CI pushed the build of [#41](https://github.com/greyrock-labs/nix-config/pull/41) at 18:20; `nix store verify` on a host found content and signature of a pushed path right.
+- [x] Both desktops: `/etc/restic/home.env` with the new key, a first backup, `restic check`, one file restored and compared. `restic-andys-desktop` has only its bucket and key.
+      2026-12-30: `todds-workstation` done (11.3 GiB, `restic check --read-data-subset=2%` without errors, one restored file identical). `todds-desktop` done too (217.9 GiB of files, same check without errors, two restored files identical).
+- [x] Time one restic prune, one kopiur maintenance and one WAL retention (bulk deletes, `rustfs/rustfs` issue 10775).
+      2026-12-30: 5,000 small objects deleted in 5 seconds; kopiur's quick maintenance succeeded at 18:10.
+      2026-12-31, the first night: 9 of 9 databases backed up at 02:00; retention (30 days) on `netbox-postgres` took 4.4 seconds. `niks3-gc` 7 seconds. kopiur's full maintenance succeeded at 03:38 (30.9 MB reclaimed),
+      a quick one takes 10 seconds. Both desktops: a second snapshot, `restic forget --prune` within a second (nothing to remove yet), `restic check --read-data-subset=1%` without errors.
+      RustFS logs `Scanner disk bucket scan failed` ("scanner directory changed during traversal") for `kopiur` about twice an hour: its usage scanner meets a directory that changes, and a later pass succeeds. No disk or heal errors.
 
 ## Task 10: Mirrors
 
 - [x] `offsite-sync`: `rclone sync --dry-run` per bucket deletes and uploads only what changed since the last good run. Then resumed; a run ends well.
       2026-12-30: the dry run deleted nothing and copied 387 (`cnpg`) and 1 (`nextcloud`); the run after it ended well in 2 minutes 28 seconds.
-- [ ] kopiur: blob names in RustFS and B2 compared. B2 has nothing RustFS lacks, apart from blobs deleted since the last run. Only then resumed; a run ends well (about 31 GiB again).
-      2026-12-30: B2 had nothing RustFS lacks and missed 5,454 objects. Resumed at 18:04. Open: the end of that run.
+- [x] kopiur: blob names in RustFS and B2 compared. B2 has nothing RustFS lacks, apart from blobs deleted since the last run. Only then resumed; a run ends well (about 31 GiB again).
+      2026-12-30: B2 had nothing RustFS lacks and missed 5,454 objects. Resumed at 18:04; the run ended well at 20:17 (31.5 GiB, everything sent again).
+      2026-12-31: the scheduled runs ended well too, `offsite-sync` in 3 minutes 40 seconds (no errors; a dry run after it deletes nothing) and kopiur at 05:06. B2 has nothing RustFS lacks, and lacks only blobs written after 05:02.
 
 ## Task 11: Clean-up
 
@@ -256,7 +260,9 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
 - [ ] nix-config: `garage.nix`, `garage-ui.nix`, `pkgs/garage-ui`, `garage_2` in `nixos/home/packages.nix`, `tank/garage`, rclone in `rustfs.nix`, the Renovate and docs entries. `git grep -i garage` finds only history that says so.
 - [ ] home-ops: the OIDC client, PushSecret, `nixos_hosts.yaml` entry and every mention in the docs. `garage-iotawatt` and Home Assistant's garage stay: they are a room.
 - [ ] Owner: `sudo zfs destroy -r tank/garage`. With it go all of Garage's keys.
-- [ ] `migration-rustfs` removed on RustFS. Soft-deleted: `kv/hosts/nas/garage`, `garage-ui-admin-token`, `garage-s3-garage-ui`, `garage-s3-migration-rustfs`, `rustfs-s3-migration`, `kv/cluster/garage-s3-*`,
-      `kv/workstation/garage-s3-*`; `kv/cluster-push/pocket-id-garage-ui` goes with its PushSecret or by the owner. Everything that read them is healthy.
+- [x] Before the merge: `migration-rustfs` removed on RustFS, its key refused, `kv/hosts/nas/rustfs-s3-migration` soft-deleted.
+      2026-12-31: user and policy removed; the key listed `cnpg` before and gets 403 `InvalidAccessKeyId` after.
+- [ ] Only once the NAS runs the generation without Garage (until then its agents read them, also after a reboot), soft-deleted: `kv/hosts/nas/garage`, `garage-ui-admin-token`, `garage-s3-garage-ui`, `garage-s3-migration-rustfs`,
+      `kv/cluster/garage-s3-*`, `kv/workstation/garage-s3-*`; `kv/cluster-push/pocket-id-garage-ui` by the owner. Everything that read them is healthy.
 - [ ] `groups/garage-admins.yaml` in `pocket-id-provision`, on the owner's go.
 - [ ] What stays true moves from the design and this plan to `docs/servers/nas.md` and home-ops `docs/nas/README.md`; the open-plan mentions in `AGENTS.md` and `docs/README.md` go.

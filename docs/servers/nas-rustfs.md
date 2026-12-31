@@ -1,6 +1,6 @@
 # RustFS in place of Garage on the NAS: design
 
-Status: **approved by the owner on 2026-12-30**. What is done is in the [plan](nas-rustfs-plan.md). The approval covers the design; steps 4, 5 and 8 each need his go. Facts were read on 2026-12-30 from both repositories, the NAS (read-only) and
+Status: **done**; approved by the owner on 2026-12-30. What runs now is in [NAS](nas.md#rustfs), the record of the move in the [plan](nas-rustfs-plan.md). This page keeps the reasons. Facts were read on 2026-12-30 from both repositories, the NAS (read-only) and
 RustFS's source at tag `1.1.0`; what is only planned says so.
 
 ## Intent

@@ -7,7 +7,7 @@ this flake. It is planned apart from the other hosts because the NAS holds the d
 the S3 service the backups and caches use, and the OpenBao every other machine reads its secrets
 from. The move is complete: read the section a task needs, not the whole page.
 
-Last updated: 2026-12-24.
+Last updated: 2026-12-31.
 
 ## What the NAS did under TrueNAS
 
@@ -60,7 +60,7 @@ import and sets none.
 | `tank/apps` | 152G | | stays: `paperless` (NFS export), `zot`, `openbao`, `coolercontrol`, `node-exporter`, each a directory |
 | `tank/s3/*` | 187G (destroyed 2026-12-23) | `acltype=nfsv4`, `aclmode=restricted`, `aclinherit=passthrough` | gone |
 | `drone/s3/*` | 73.5G (destroyed 2026-12-23) | the same as `tank/s3/*` | gone |
-| `drone/garage/meta`, `drone/garage/data` | created after the inventory | `recordsize` 16K and 1M | gone with the pool on 2026-12-30; both are in `tank/garage/*` until RustFS replaces Garage. The data was in `tank/garage/data` until 2026-12-24 ("Garage's setup") |
+| `drone/garage/meta`, `drone/garage/data` | created after the inventory | `recordsize` 16K and 1M | gone with the pool on 2026-12-30; both were in `tank/garage/*` until Garage was removed |
 | `tank/iso` | 2.18G | | one Fedora IoT image; destroyed on 2026-12-24 (owner) |
 | `tank/homedirs` | 393K | | one folder of shell dotfiles; destroyed on 2026-12-24 (owner) |
 | `drone/ix-apps` | 3.10G | mounted at `/mnt/.ix-apps` | Docker's data and TrueNAS's app catalogue; destroyed on 2026-12-24 (owner) |
@@ -125,7 +125,7 @@ before the install.
 As inventoried, before the move to Garage: TrueNAS listens on `10.1.20.12:9000` without TLS and has no region set. Six buckets, all enabled, each owned by the user of the same
 name; **no grants or policies**, no versioning, no object lock, no audit. Buckets created over S3 would go to `drone/s3`,
 but no key could create any. It had seven access keys, one per bucket and two for `claude-sync`; all were deleted on 2026-12-23
-("Status", "Cleaned up"), and the owner deleted the buckets and their datasets the same day. The consumers' keys are Garage's ("Garage's setup").
+("Status", "Cleaned up"), and the owner deleted the buckets and their datasets the same day. The consumers got keys of Garage then, and of RustFS on 2026-12-30.
 
 On Garage: each key gets read and write on its own bucket and nothing else. Only `niks3` is also the owner of its bucket, because Garage lets
 nobody else read or set lifecycle rules ("Garage's setup").
@@ -152,9 +152,9 @@ Checked 2026-12-21 against this flake's locked nixpkgs.
 | Snapshots: none today | `services.sanoid` | new; retention under [Decisions](#decisions) |
 | Scrubs; no SMART tests today | `services.zfs.autoScrub`, `services.smartd` | self-tests are new |
 | NFS exports | `services.nfs.server` (`nixos/modules/nas/nfs.nix`) | same paths and ids ("NFS exports"), NFSv4 only, for the cluster nodes only |
-| S3 service | `services.garage`, with garage-ui | Garage replaces it on TrueNAS first, in Docker; NixOS takes over its data. See "S3" below |
+| S3 service | `services.rustfs`, with its Console | Garage came first, on TrueNAS and then here, until 2026-12-30. See "S3" below |
 | FRR | `services.frr` | same BGP session and announcement |
-| Traefik | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`), one entry in `sites` per name | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` and `rustfs.greyrock.io` (RustFS and its Console), `garage.greyrock.io` (garage-ui), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
+| Traefik | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`), one entry in `sites` per name | Caddy, not Traefik (owner, 2026-12-23), as on the resolvers and dns hosts. It serves `s3.greyrock.io` and `rustfs.greyrock.io` (RustFS and its Console), `bao.greyrock.io` and `registry.greyrock.io` on `10.1.25.21`, with a Cloudflare token of its own |
 | dexd | not run | its names come from `mySystem.internalCaddy.sites` ([DNS records](../dns-records.md)) |
 | node-exporter, smartctl-exporter | `services.prometheus.exporters.node`, `.smartctl` | node-exporter's ZFS collector has the pools' state; the last scrub's end and errors are a textfile metric (`nixos/modules/nas/zfs.nix`) |
 | none | `services.prometheus.exporters.zfs` (trait `zfsExporter`) | new, port 9134: space of each pool and dataset (used, free, by snapshots, compression) and pool fragmentation, for the Grafana dashboard "ZFS" in home-ops. It runs unprivileged |
@@ -180,77 +180,30 @@ The old stack is in home-ops' history: `git show b32f7827^:docker/codswallop/04-
 `config/garage.toml` beside it. #804 says its data stayed in `/mnt/tank/apps/garage/data` and
 `/mnt/drone/apps/garage/meta`; both are gone (2026-12-23). The new Garage starts empty.
 
-#### Garage's setup
+**Garage served S3 from 2026-12-23 until 2026-12-30**, when [RustFS](#rustfs) took over with new keys for every consumer. Garage and garage-ui are gone.
+How both were set up ("Garage's setup" and "garage-ui", which the history below names) is in this page's history:
+`git show 35e4fca:docs/servers/nas.md`.
 
-RustFS answers `s3.greyrock.io` and has every consumer ([design](nas-rustfs.md)). Garage still runs, on localhost only, until the clean-up
-([plan](nas-rustfs-plan.md), task 11); what follows describes it as it was.
+#### RustFS
 
-One node, replication factor 1. Chosen so that NixOS can take it over unchanged. It runs as home-ops `docker/nas/04-garage`;
-how to operate it is in home-ops `docker/nas/README.md`, "Garage":
+Answers `s3.greyrock.io`, with its Console at `rustfs.greyrock.io` (`nixos/modules/nas/rustfs.nix`). The reasons for the settings are in the
+[design](nas-rustfs.md), how it replaced Garage in the [plan](nas-rustfs-plan.md).
 
-- **Version:** the container's tag is never newer than `garage_2` in this flake's locked `nixpkgs-stable` (the servers' release), and Renovate does
-  not raise it past that before the install, so that NixOS never starts an older Garage on newer data. The cap is
-  home-ops `.renovate/apps/garage.json5`, raised by hand after `nixpkgs-stable` has the newer version.
-- **Datasets:** in `tank/garage/meta` and `tank/garage/data` until RustFS replaces Garage ([plan](nas-rustfs-plan.md), task 4). Before that both were on the SSD pool: metadata in `drone/garage/meta`, data in `drone/garage/data`, `recordsize` 16K and 1M,
-  owned by `3006:3006` with mode `0700`. The data was on the hard drives, in `tank/garage/data`, until 2026-12-24, and moved because every
-  write waits for the disk (`data_fsync`). That dataset, its parent `tank/garage` and the
-  snapshots of the move were destroyed the same day (`zfs destroy`, each exit code 0).
-- **User:** a fixed UID and GID, which the NixOS host gives its `garage` user too. The old stack's
-  `3000:4000` cannot be used again: uid 3000 is `niks3-cache` now. `3006:3006` is free (no user or group above has it).
-- **Metadata engine:** `db_engine = "sqlite"`, not the old stack's LMDB. Garage's documentation says LMDB is prone to
-  corruption after an unclean shutdown, and that such a database is generally not recoverable; with one node there is
-  no replica to rebuild it from
-  ([configuration](https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/),
-  [known issues](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/)).
-- **Metadata snapshots:** `metadata_auto_snapshot_interval` is set. The same known-issues page says a filesystem
-  snapshot of the metadata directory may be inconsistent, so the ZFS snapshots are not the only copy. It is `6h`, in
-  `snapshots/` in the metadata directory; the first automatic one is from 2026-12-23 18:30:11, 3 hours after
-  the last start (15:30:11): `snapshots/2026-12-23T23:30:11Z/db.sqlite`, 347 MB (`ls -lR` on the NAS). Garage makes it 3 hours after a start, half the interval, and then every 6 to 7.2 hours
-  (`src/model/snapshot.rs`), and every restart of the container starts that again.
-- **Durability:** `metadata_fsync` and `data_fsync` are on, because there is no replica; NixOS keeps both.
-- **Block size:** `block_size` is 10 MiB, not the default 1 MiB, because `data_fsync` waits for the disk once per block.
-  Measured on `tank`, where the data was then, on 2026-12-24, one fsynced file per block, pool otherwise idle: 29 MiB/s with 1 MiB, 208 MiB/s with 10 MiB. Garage took 64 MB of new data in
-  8.4 to 9.9 seconds with 1 MiB blocks. Test with new random data: Garage stores repeated blocks once, so sending the same file again looks fast.
-  Objects written before the change keep their 1 MiB blocks and stay readable.
-- **Layout:** the container starts with `--single-node`, which wrote layout version 1 on the first start. NixOS needs no flag:
-  the layout is in the metadata.
-- **Region:** `us-east-1`, path-style requests; a request signed for another region is refused.
-- **Names** (owner, 2026-12-23): `s3.greyrock.io` stays the S3 name for good and ends up answered by Garage;
-  `garage.greyrock.io` becomes garage-ui at the move to NixOS. Until then `garage.greyrock.io` is Garage's S3 API, used only
-  to copy and check, and no consumer is configured with it.
-- **Routing:** the router `garage-s3` on the `garage` container (home-ops `docker/nas/04-garage`) sends all of `s3.greyrock.io` to Garage, and dexd writes
-  the name's record from it; on NixOS Caddy takes over. While the buckets moved, it had one path pair per moved bucket
-  (``Path(`/<b>`) || PathPrefix(`/<b>/`)``) with a priority above Traefik's `truenas-s3` router, which sent the rest to `s3d`. After a merge restart
-  doco-cd; a restart within a few seconds of the merge still reads the old commit, so check the label on the container. Restart it a second time only
-  when `docker ps` shows no container being replaced: on 2026-12-23 a second restart interrupted the replacement, and Garage ran as
-  `<id>_garage` until `docker rename` gave it its name back.
-- **Lifecycle rules:** Garage has them, `s3d` did not. niks3 installs one at its start that aborts incomplete uploads under `nar/` after 2 days;
-  home-ops had turned that off for `s3d` (`--abort-incomplete-uploads-days=0`). A key needs `--owner` for it: with read and write alone niks3 logs
-  a warning (tested).
-- **Keys:** one per consumer, each at its own new OpenBao path, recorded as the owner's rules say. `offsite-sync`
-  shared CloudNativePG's key on `s3d`; on Garage it has its own, read-only.
-  Fields `access_key_id` and `secret_access_key`. Issuer of all: Garage on `nas`, revoked with
-  `sudo docker exec garage /garage key delete --yes <name>`. The cluster's keys and Garage's RPC secret are recorded in
-  home-ops `docker/nas/README.md`; the desktops' are:
+- **Disks:** four Intel SSDs, each one XFS filesystem, labelled `RUSTFS0` to `RUSTFS3` and mounted at `/mnt/rustfs/0` to `/mnt/rustfs/3`. Their order is part of the data.
+  With `EC:2` any two of them hold everything, and RustFS starts with one missing. The mount points are root's with mode `0000`, so nothing is written to the system disk
+  when a disk is away; each filesystem's root belongs to `rustfs`, mode `0750`, set once when it was formatted. No ZFS snapshots and no disko for them.
+- **Old versions:** kept for 7 days on every bucket but `niks3-cache` and `kritika-cache`, so a deleted object frees its space only after that. No consumer's key may delete
+  an old version or change versioning.
+- **Consumers:** one RustFS user, key and policy each. `scripts/rustfs-setup.sh` has the list and makes them, straight into OpenBao; after a restore or a copy its `protect` turns
+  the old versions on again.
+- **Login:** Pocket ID, for the group `rustfs-admins`, which has `consoleAdmin` inside RustFS. The root key is for setup and for when Pocket ID is down; no consumer uses it.
+- **No copy elsewhere:** `silo-assets`, `silo-private` and the two caches. `kopiur`, `cnpg` and `nextcloud` are mirrored to B2.
 
-  | Name in Garage | Stored at | Used by | Grant when it moves |
-  |---|---|---|---|
-  | `restic-andys-desktop` | `kv/workstation/garage-s3-restic-andys-desktop` | restic on `andys-desktop` | read, write on `restic-andys-desktop` (made on Garage, nothing to move) |
-  | `restic-todds-desktop` | `kv/workstation/garage-s3-restic-todds-desktop` | restic on `todds-desktop` | read, write on `restic-todds-desktop` |
-  | `restic-todds-workstation` | `kv/workstation/garage-s3-restic-todds-workstation` | restic on `todds-workstation` | read, write on `restic-todds-workstation` |
+The keys are recorded in home-ops' `docs/nas/README.md`, the desktops' in [backup](../backup.md).
 
-- **garage-ui** was not needed for the move; it comes with NixOS, at `garage.greyrock.io` ("garage-ui" below).
+#### Moving the buckets
 
-Garage has no conditional writes (`If-None-Match`) and no object
-lock (its known-issues page): check whether a consumer needs either before it moves. niks3 needs neither: it puts, gets, heads,
-deletes (also in batches), presigns and makes multipart uploads, and its source expects Garage's answer to an abort. restic needs neither:
-it puts, gets (also ranges), heads, lists and deletes single objects and asks for the bucket's location; it would make a multipart upload only
-above 200 MiB (`internal/backend/s3/s3.go`), and its largest object in the two buckets is 24.3 MB. CloudNativePG's backup plugin
-(`plugin-barman-cloud`, which runs Barman's `barman-cloud-*` commands) needs neither: Barman sends `If-None-Match` only from its own server's WAL
-archiver (`wal_archiver.py`), and checks object lock only with an option the plugin does not set. It puts, gets, lists, deletes in batches and makes
-multipart uploads; boto3 adds a CRC32 checksum as a trailer (`STREAMING-UNSIGNED-PAYLOAD-TRAILER`), which Garage accepts. kopiur reaches S3 only
-through Kopia, which needs neither: `repo/blob/s3/s3_storage.go` puts with multipart off and a `Content-MD5` header, gets (also ranges), heads, lists and deletes single
-objects, and uses object lock only when a retention is configured, which it is not.
+What a copy with rclone changes for the consumers:
 
 A copy gives every object a new modification time. A consumer that compares it sees everything as new: claude-sync did, so each
 desktop pushed before its first pull. niks3 does not: its garbage
@@ -263,46 +216,6 @@ that is newer at the source, so the first replication to R2 after a copy uploads
 A plain `rclone copy` drops the `Content-Encoding` header, and `rclone check` does not notice. niks3 needs it (its narinfos, listings and logs are
 stored as zstd): copy with `--metadata` and compare the headers of both sides (`rclone lsjson -R --metadata`). `s3d` gives no checksums either, so
 `rclone check` alone compares only sizes; `rclone check --download` compares the contents.
-
-#### garage-ui
-
-Runs on the NAS since 2026-12-24 (`nixos/modules/nas/garage-ui.nix`). `pkgs/garage-ui` builds a release with that release's own
-`nix/package.nix` and the servers' nixpkgs. It is not a flake input, because Renovate does not move an input pinned to a tag
-([dependencies](../dependencies.md#what-it-updates)). Read from its source at v0.15.1 and tested in local containers ("Status").
-
-- **Garage:** it needs 2.1.0 or later (its README); the NAS runs 2.6.0. It needs Garage's admin API: NixOS sets
-  `[admin] api_bind_addr = "127.0.0.1:3903"`, on localhost because `/metrics` there answers without a token. No `admin_token` in `garage.toml`: that one can do everything.
-- **Login:** OIDC only, with `auth.admin` and `auth.token` off (their login routes then do not exist). Settings that worked with Pocket ID 3.4.0, the release
-  home-ops runs: `issuer_url` `https://auth.greyrock.io`, scopes `openid email profile groups`, `role_attribute_path: groups`,
-  `admin_role: garage-admins`, `username_attribute: preferred_username`, `email_attribute: email`, `name_attribute: name`, `cookie_secure: true`, and
-  `server.root_url` `https://garage.greyrock.io`. Without `access_control` only members of the admin group get in; it refuses to start with OIDC and no admin role.
-- **Pocket ID client:** confidential, `pkceEnabled` off (garage-ui sends no code challenge), callback `https://garage.greyrock.io/auth/oidc/callback`, logout callback
-  `https://garage.greyrock.io/login`, `allowedUserGroups` `garage-admins`.
-- **Admin token:** its own, limited to the 20 calls garage-ui makes (`internal/services/admin_v2.go`), not `*`, which could also make admin tokens:
-  `GetClusterHealth,GetClusterStatus,GetClusterStatistics,GetNodeInfo,GetNodeStatistics,ListBuckets,GetBucketInfo,CreateBucket,UpdateBucket,DeleteBucket,ListKeys,GetKeyInfo,CreateKey,ImportKey,UpdateKey,DeleteKey,AllowBucketKey,DenyBucketKey,AddBucketAlias,RemoveBucketAlias`.
-  The last ten were added on 2026-12-25 with `garage admin-token set --scope=+<calls> garage-ui`, because the owner wants to manage keys in the UI; the token's value
-  did not change. Tested with that token on a throwaway key and bucket: every added call but `ImportKey` answered 200, `ListAdminTokens` 403. It can read every key's secret and
-  open every bucket, so the login (`garage-admins`) and the localhost-only admin API protect all of them. Garage refuses to delete a bucket that is not empty.
-- **S3 key:** its own, read-only on every bucket: the browser lists and downloads, and a delete is refused. The buckets are mostly backups.
-- **Endpoints:** `garage.endpoint` `127.0.0.1:3900` with `use_ssl` off, `admin_endpoint` `http://127.0.0.1:3903`, `region` `us-east-1`; `cors.enabled` off.
-- **Never set `logging.level: debug`:** it logs the OIDC access token (`internal/routes/routes.go`).
-- **Start order:** it exits when Garage's admin API or Pocket ID does not answer at its start. Pocket ID runs in the cluster, which needs the NAS, so the
-  unit has to keep retrying (`RestartSec`, `StartLimitIntervalSec = 0`) and start after Garage. The release's NixOS module (`nix/module.nix`: a dynamic user, the settings as
-  YAML, secrets as `GARAGE_UI_*` in an environment file, the session key kept in `/var/lib/garage-ui`) evaluates on `nixpkgs-stable`, but has only
-  `Restart=on-failure`, which systemd's start limit can end.
-
-Its credentials, made on 2026-12-24:
-
-| Name at the issuer | Issuer | Stored at | Used by |
-|---|---|---|---|
-| admin token `garage-ui` | Garage on `nas`; made with `garage admin-token create --scope <the list above> garage-ui`, revoked with `garage admin-token delete` | `kv/hosts/nas/garage-ui-admin-token#token` | garage-ui |
-| S3 key `garage-ui` | Garage on `nas`; made with `garage key create garage-ui`, then `garage bucket allow --read --key garage-ui <bucket>` for each bucket | `kv/hosts/nas/garage-s3-garage-ui#access_key_id`, `#secret_access_key` | garage-ui |
-| OIDC client `garage-ui` | Pocket ID; not made by hand: a `PocketIDOIDCClient` and a `PushSecret` in home-ops, as zot has | `kv/cluster-push/pocket-id-garage-ui#client_id`, `#client_secret` | garage-ui |
-
-The owner also adds the group `garage-admins` with its members to `greyrock-labs/pocket-id-provision`, and home-ops' `scripts/openbao/nixos_hosts.yaml` lists the
-`kv/cluster-push/` path for `nas`. The session key is not a stored credential: garage-ui makes it at its first start.
-
-#### Moving the buckets
 
 Sizes read on the NAS on 2026-12-23; one dataset per bucket:
 
@@ -410,8 +323,8 @@ NAS that day by one read-only script, run at the owner's word (`truenas_admin`, 
 | NFS | `nfs.nix` | NFSv4 only: Prometheus counted no NFSv3 request in a week (137 million NFSv4) and the cluster mounts with 4.2 |
 | BGP | `bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
 | OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
-| Garage, garage-ui, zot | `garage.nix`, `garage-ui.nix`, `zot.nix` | as their sections above say |
-| RustFS (trait `rustfs`) | `rustfs.nix` | on four XFS SSDs, once the pool `drone`; no consumer uses it yet. Will replace Garage: [design](nas-rustfs.md), [plan](nas-rustfs-plan.md). Each consumer's policy comes from `scripts/rustfs-setup.sh` |
+| zot | `zot.nix` | as its section above says |
+| RustFS (trait `rustfs`) | `rustfs.nix` | on four XFS SSDs, once the pool `drone`: [RustFS](#rustfs) |
 | Fans | `fans.nix`, `hosts/nas/coolercontrol/` | today's settings, on nixpkgs' CoolerControl, which is older than the container. The function type it no longer has is written as what both versions run it as (`Identity`) |
 
 Two things the tests showed:
@@ -434,7 +347,7 @@ nix build -L path:.#checks.x86_64-linux.nas
 
 | Date | Decision |
 |---|---|
-| 2026-12-24 | Snapshots (owner): `tank/media` 14 daily and 2 monthly; `tank/apps` 24 hourly, 30 daily and 3 monthly; Garage's data and metadata (`drone/garage/data`, `drone/garage/meta`; from task 4 of the [plan](nas-rustfs-plan.md) on `tank/garage/*`) 7 daily |
+| 2026-12-24 | Snapshots (owner): `tank/media` 14 daily and 2 monthly; `tank/apps` 24 hourly, 30 daily and 3 monthly; Garage's datasets, 7 daily, are gone |
 | 2026-12-24 | `tank/iso` and `tank/homedirs` go (owner): not mounted by NixOS, destroyed at the install |
 | 2026-12-24 | `coolercontrol.greyrock.io` stays, behind Caddy like the other names |
 
@@ -444,7 +357,8 @@ Nothing was minted or stored for step 45. Kept, all of them exist:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
-| none (random value) | generated, not issued | `kv/hosts/nas/garage#rpc_secret` | Garage |
+| none (random values) | generated, not issued | `kv/hosts/nas/rustfs#access_key`, `#secret_key` | RustFS root |
+| OIDC client `rustfs` | Pocket ID; a `PocketIDOIDCClient` and a `PushSecret` in home-ops | `kv/cluster-push/pocket-id-rustfs#client_id`, `#client_secret` | RustFS |
 | zot's three | see [zot](#zot) | `kv/hosts/nas/zot`, `kv/cluster-push/pocket-id-zot` | zot |
 | `home-ops-openbao-backups`, limited to that bucket and without `deleteFiles` | Backblaze, B2 application keys | `kv/hosts/nas/backblaze-b2-openbao-backups#access_key_id`, `#secret_access_key`, `#endpoint`, `#region` | OpenBao's nightly snapshot |
 | none (age recipient; the private key is only in the owner's 1Password) | generated, not issued | `kv/hosts/nas/openbao-backups-age#public_key` | OpenBao's nightly snapshot |
@@ -459,10 +373,9 @@ Made for the install on 2026-12-24:
 |---|---|---|---|
 | `caddy - nas` (TXT `_acme-challenge` in the zone `greyrock.io`; made 2026-12-29, replacing Cloudflare's) | deSEC, Token Management | `kv/hosts/nas/desec-caddy#token` | Caddy |
 | EAB key for a new ACME account (used by no other host) | Google Trust Services (`gcloud publicca external-account-keys create`) | `kv/hosts/nas/google-trust-services-eab-caddy#kid`, `#hmac` | Caddy |
-| garage-ui's three | see [garage-ui](#garage-ui) | `kv/hosts/nas/garage-ui-admin-token`, `kv/hosts/nas/garage-s3-garage-ui`, `kv/cluster-push/pocket-id-garage-ui` | garage-ui |
 | a new `secret_id` of the AppRole `nas` (bound to `10.1.25.21/32`, as today) | OpenBao on `nas` | `kv/admin/approle/nas`; at the install `/var/lib/openbao-agent/approle/` | the OpenBao agent |
 
-home-ops' `scripts/openbao/nixos_hosts.yaml` gets the entry `nas` with `cluster-push/pocket-id-zot` and `cluster-push/pocket-id-garage-ui`. No longer read after the
+home-ops' `scripts/openbao/nixos_hosts.yaml` has the entry `nas` with `cluster-push/pocket-id-zot` and `cluster-push/pocket-id-rustfs`. No longer read after the
 install, so revoked and soft-deleted on 2026-12-24: `kv/hosts/nas/cloudflare-traefik`, `kv/hosts/nas/google-trust-services-eab`, `kv/hosts/nas/technitium-dexd`, `kv/ansible/nas/doco-cd`.
 
 ## Risks and order

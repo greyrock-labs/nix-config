@@ -113,11 +113,7 @@ in
       };
     };
 
-    environment.systemPackages = [
-      pkgs.rustfs-cli
-      # Only for the move from Garage (docs/servers/nas-rustfs-plan.md).
-      pkgs.rclone
-    ];
+    environment.systemPackages = [ pkgs.rustfs-cli ];
 
     mySystem.internalCaddy.sites = {
       s3.upstream = "127.0.0.1:9000";
