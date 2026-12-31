@@ -124,13 +124,14 @@ The boxes without a line of their own: 2026-12-31 14:46, from dns-01, with exact
   2026-12-31: both digs timed out. From k8s-01, through blackbox-exporter's module `http_2xx`: `/knot/metrics` 200 for both names, `/` EOF, port 8453 a timeout.
 - [x] Home still resolves: blackbox `dns_upstream` and `dns_home_public` are 1 for every target; `status-resolver-02.greyrock.io` shows green.
   2026-12-31 14:46: all 1 (the one for resolver-02 was 0 in the scrape during the switch), and all three Gatus endpoints `true`.
-- [ ] Half a day later: no restart of `knot-resolver`, memory below 600 MB, and dns-01's Technitium shows no more SERVFAIL than the day before.
+- [x] No restart of `knot-resolver`, memory below 600 MB, few SERVFAIL. The plan wanted half a day before this check; the owner dropped the wait on 2026-12-31.
+  2026-12-31 14:49, five minutes after the start: `NRestarts=0`, 121 MB, 1 SERVFAIL in 1632 answers, no warning in the journal.
 
 **Rollback:** revert the pull request. Technitium's state is still in `/var/lib/private/technitium-dns-server` and its login in OpenBao.
 
 ## Task 2: Knot on resolver-01, Technitium's module out
 
-One pull request, nix-config, at the earliest half a day after task 1.
+One pull request, nix-config, after task 1's checks.
 
 **Files:** `nixos/modules/resolver.nix`, both resolver hosts.
 
