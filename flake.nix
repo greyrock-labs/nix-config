@@ -38,7 +38,7 @@
     # nixpkgs days later. The commit is pinned here, not only in flake.lock, so Renovate updates this input on its own
     # and automerges it (.renovate/autoMerge.json5); without a pinned rev only the weekly lock file maintenance moves it.
     claude-code = {
-      url = "github:sadjow/claude-code-nix/5b23ed7550e2d6bcb9eeac9d982f8a31a76b715c";
+      url = "github:sadjow/claude-code-nix/0be17a88ef43c4c9ef23846565395b1754edecb9";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
