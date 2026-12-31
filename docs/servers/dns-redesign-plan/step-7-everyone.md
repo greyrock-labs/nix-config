@@ -38,7 +38,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 
 - [ ] home-ops: `nameservers` in `cluster.yaml.j2`: `10.1.25.22` and dns-03. The rendered machine configurations differ in that only.
 - [ ] Owner's go with the `talosctl apply-config` command for each node, in the mode that needs no reboot (`--dry-run` first shows whether it does). A worker first, then
-  the other, then kerfuffle.
+  the other, then k8s-01.
 - [ ] After each: `talosctl get resolvers`, a new pod resolves `bao.greyrock.io` and `cloudflare.com`, CoreDNS logs no error.
 - [ ] The cluster now asks nodes that get `greyrock.io` from the cluster. That is no circle: they answer from their copies. Check it once: CoreDNS restarted while the BIND secondaries are at 0 resolves `bao.greyrock.io`.
 

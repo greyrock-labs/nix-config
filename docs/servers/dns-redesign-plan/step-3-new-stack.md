@@ -398,6 +398,10 @@ and `external-dns/bind`; read them first.
 - [ ] Pull request B with `FIRST_INSTALL=yes` on the init container. `flux-local` or the repository's own CI passes. Merge.
 - [ ] Within ten minutes: `dig @10.1.25.45` and `@10.1.25.46 greyrock.io SOA` have the same serial. The names in the zone (an AXFR from the primary's pod) are those
   of the Technitium zone that carry external-dns's TXT, compared as sets. Neither instance logs an error, and each has only its own records.
+- [ ] **A rebuilt cluster** (home-ops `docs/cluster-rebuild.md`, done once on 2026-12-31) has neither the primary's volume nor the secondaries' copies, so the init container would
+  refuse to start for good. The DNS nodes still hold the zone, with the current serial. Let the init container ask them after the secondaries: each node allows a transfer of
+  `greyrock.io` with its key `cluster-<host>`. From step 5 on that is the normal way; before dns-03 exists a rebuild needs `FIRST_INSTALL` again. Test it in the VM test `dns`, and write
+  it into `cluster-rebuild.md`.
 - [ ] Pull request C removes `FIRST_INSTALL`, at once. After it the primary restarts and the serial does not go back.
 - [ ] Volume emptied: scale the primary to 0, delete its volume claim and let Flux make a new one, scale up. This is a claim made today, holding only what the
   secondaries hold. The names and the serial are as before, compared with a transfer taken before. Record.
@@ -465,7 +469,7 @@ One pull request, home-ops.
 - [ ] The way in: an HTTPRoute `victoria-logs-insert` on `envoy-internal`, host `logs-insert.greyrock.io`, **only** the exact path `/insert/jsonline`, to
   `victoria-logs` port 9428. A SecurityPolicy on that route with `authorization.defaultAction: Deny` and `clientCIDRs` = the three nodes' addresses `/32` (pattern:
   `crowdsec/app/securitypolicy.yaml`). The network policy `victoria-logs-ingress` already admits envoy-internal.
-- [ ] Checks: from dns-03 `POST /insert/jsonline` is 200 and `/select/logsql/query` 404; from dns-01's address too; from kerfuffle's, 403. A query from VLAN 10 to
+- [ ] Checks: from dns-03 `POST /insert/jsonline` is 200 and `/select/logsql/query` 404; from dns-01's address too; from k8s-01's, 403. A query from VLAN 10 to
   dns-03 is in Grafana within a minute with client, name, answer, reason and `node`. No other path of `victoria-logs.greyrock.io` opened.
 - [ ] The nodes read their copy of `greyrock.io` for that name, so logs flow only while Envoy is up; Vector's buffer covers the rest. Scale `victoria-logs` down for
   five minutes: the queries arrive afterwards.

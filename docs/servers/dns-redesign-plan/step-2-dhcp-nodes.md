@@ -474,7 +474,7 @@ in `hot-standby`.
 - [ ] `kea-sync.py`: `netbox_reservations()` adds `"hostname"`, the `dns_name` without `.internal.greyrock.io`, only if it ends in that. The variable
   `KEA_HOSTNAMES` (a comma-separated list of such short names; unset means all) limits it for the pilot. Tests: `test_hostname_is_the_short_name`,
   `test_no_hostname_outside_the_zone`, `test_no_hostname_without_dns_name`, `test_pilot_limits_hostnames`.
-- [ ] Pull request I with `KEA_HOSTNAMES` = one Talos worker (`k8s-02` or `k8s-03`, not kerfuffle), one printer or IoT device and one desktop. Merge; check dhcp-02
+- [ ] Pull request I with `KEA_HOSTNAMES` = one Talos worker (`k8s-02` or `k8s-03`, not k8s-01), one printer or IoT device and one desktop. Merge; check dhcp-02
   before dhcp-01 follows.
 - [ ] The pilot, after each has renewed (up to four hours, or at once with `networkctl renew`, or a reconnect):
   - The worker: `talosctl get hostname` and `kubectl get node` show the name as before, and `talosctl read /etc/resolv.conf` and a new pod's have no search domain

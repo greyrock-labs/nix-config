@@ -64,7 +64,7 @@ One pull request, nix-config: `scripts/compare-dns.py`, `scripts/test-compare-dn
   - Rebinding: Blocky answers a blocked address with an empty NOERROR, for the whole answer; compare it with what Technitium's app gives.
   - Lists fetched at different times. Ask the name again after both have refreshed.
 - [ ] Everything else is a fault until shown otherwise. Fix it in its own pull request (`fix(dns-node): …`), run the script again, and write what it was.
-- [ ] The names that something depends on, by hand and with the application where there is one: `bao`, `s3`, `niks3`, `auth`, `nas.internal`, `k8s.internal`, `unleashed.internal`, `wpad.internal`, `kerfuffle.internal`,
+- [ ] The names that something depends on, by hand and with the application where there is one: `bao`, `s3`, `niks3`, `auth`, `nas.internal`, `k8s.internal`, `unleashed.internal`, `wpad.internal`, `k8s-01.internal`,
   `victoria-logs`, both `status-resolver-*`, and the public `greyrock.io MX`.
 - [ ] An alias under `greyrock.io` that points at a public-only name under `greyrock.io`: BIND answers it NXDOMAIN, because it holds the zone. If there is one, it is in the differences. The fix is an
   address or a target outside the zone, at the DNSEndpoint.

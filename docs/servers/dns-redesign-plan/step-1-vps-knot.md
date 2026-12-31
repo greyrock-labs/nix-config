@@ -101,7 +101,7 @@ One pull request, nix-config. resolver-01 keeps Technitium, so home always has a
 - [ ] `dig @10.254.53.6 example.org +tcp`: NOERROR.
 - [ ] `dig @10.254.53.6 whoami.akamai.net +short`: the VPS's own public address, so nothing forwards.
 - [ ] From public-edge, `dig @64.188.8.13 example.org`: no answer, on UDP and TCP. `10.254.53.6:8453` refuses a connection from a cluster node, and
-  `curl http://10.254.53.6:9153/` is cut off while `/knot/metrics` answers from kerfuffle.
+  `curl http://10.254.53.6:9153/` is cut off while `/knot/metrics` answers from k8s-01.
 - [ ] Home still resolves: blackbox `dns_upstream` and `dns_home_public` are 1 for every target; `status-resolver-02.greyrock.io` shows green.
 - [ ] Half a day later: no restart of `knot-resolver`, memory below 600 MB, and dns-01's Technitium shows no more SERVFAIL than the day before.
 

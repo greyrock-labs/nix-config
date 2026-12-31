@@ -55,6 +55,8 @@ everywhere. Therefore the annotation of task 1, and:
 - [ ] After it: `nix-config-dns` is Ready and belongs to `externaldns-bind-crd`; the DNSEndpoint is as old as before; the serial did not jump; a push to nix-config
   still arrives (the Receiver's last event).
 - [ ] The annotation comes off in step 9.
+- [ ] home-ops' cluster rebuild writes the NixOS hosts' records into Technitium (the `dns` stage of `just k8s-bootstrap`) and restarts `dns-sync`: both change to the new stack in this pull
+  request, with `docs/cluster-rebuild.md`. The DNS nodes answer from their copies meanwhile, so the stage may turn out to be unnecessary; check before removing it.
 - [ ] In the same pull request: `prometheusrules/technitium-backup.yaml` and its entry go; the blackbox jobs `dns_home` and `dns_home_public` with `HomeDns*` go,
   because the `dns_node_*` jobs get dns-01 and dns-02; `.github/scripts/dns_conflict_check.py` and `docs/platform.md` name the new instances;
   `docs/monitoring/alerting.md`, `docs/apps.md`.
