@@ -181,7 +181,8 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
       2026-12-30: nix-config#37, home-ops#98.
 - [x] Deployed: `rc admin info disk` lists four disks online, the storage class is `EC:2`.
       2026-12-30: 4 of 4 online, parity 2, empty.
-- [ ] The trial directory `/var/lib/rustfs-trial` is deleted.
+- [x] The trial directory `/var/lib/rustfs-trial` is deleted.
+      2026-12-31, 08:20: deleted by the owner, together with `/run/rustfs-migration` and `/var/log/rustfs-migration`.
 - [x] The group and `consoleAdmin` again, and the owner's login once more.
       2026-12-30: login good.
 - [x] Owner unmounts one SSD: a test bucket reads and writes, the alert is pending; he mounts it again, `rc admin heal start` (refused until RustFS has noticed the disk: repeat it) ends without errors. The test bucket is deleted.
@@ -257,12 +258,18 @@ Garage's daily snapshots from before the move go with it: they were not sent, an
 
 **Needs the owner's go. No way back after it.** First: every consumer good, one nightly run of each backup and mirror good.
 
-- [ ] nix-config: `garage.nix`, `garage-ui.nix`, `pkgs/garage-ui`, `garage_2` in `nixos/home/packages.nix`, `tank/garage`, rclone in `rustfs.nix`, the Renovate and docs entries. `git grep -i garage` finds only history that says so.
-- [ ] home-ops: the OIDC client, PushSecret, `nixos_hosts.yaml` entry and every mention in the docs. `garage-iotawatt` and Home Assistant's garage stay: they are a room.
-- [ ] Owner: `sudo zfs destroy -r tank/garage`. With it go all of Garage's keys.
+- [x] nix-config: `garage.nix`, `garage-ui.nix`, `pkgs/garage-ui`, `garage_2` in `nixos/home/packages.nix`, `tank/garage`, rclone in `rustfs.nix`, the Renovate and docs entries. No live Garage configuration is left; `git grep -i garage` finds history, the old package inventory and the VM test's check that old Garage datasets are not mounted.
+      2026-12-31: merged as `47d4eef` (pull request 41) and running on the NAS (`comin status`: deployment succeeded). `garage` and `garage-ui` inactive, no failed unit, `s3.greyrock.io/health/ready` 200, `garage.greyrock.io` gone from DNS.
+- [x] home-ops: the OIDC client, PushSecret, garage-ui's path in the NAS's list in `nixos_hosts.yaml` and what the docs say of Garage as running. Old measurements stay, and so do `garage-iotawatt` and Home Assistant's garage: they are a room.
+      2026-12-31: merged as `38f37c6` (home-ops pull request 102). Flux removed the client and the PushSecret; no Kustomization or HelmRelease is failing. The owner applied the policies (`scripts/openbao/apply.py policies`).
+- [x] Owner: `sudo zfs destroy -r tank/garage`. With it go all of Garage's keys.
+      2026-12-31, 08:20: done (`zpool history tank`), 305 GB. Below `tank`, `zfs list` shows only `tank/apps` and `tank/media`; the mount points, garage-ui's state and both rendered secret files are deleted too.
 - [x] Before the merge: `migration-rustfs` removed on RustFS, its key refused, `kv/hosts/nas/rustfs-s3-migration` soft-deleted.
       2026-12-31: user and policy removed; the key listed `cnpg` before and gets 403 `InvalidAccessKeyId` after.
-- [ ] Only once the NAS runs the generation without Garage (until then its agents read them, also after a reboot), soft-deleted: `kv/hosts/nas/garage`, `garage-ui-admin-token`, `garage-s3-garage-ui`, `garage-s3-migration-rustfs`,
+- [x] Only once the NAS runs the generation without Garage (until then its agents read them, also after a reboot), soft-deleted: `kv/hosts/nas/garage`, `garage-ui-admin-token`, `garage-s3-garage-ui`, `garage-s3-migration-rustfs`,
       `kv/cluster/garage-s3-*`, `kv/workstation/garage-s3-*`; `kv/cluster-push/pocket-id-garage-ui` by the owner. Everything that read them is healthy.
-- [ ] `groups/garage-admins.yaml` in `pocket-id-provision`, on the owner's go.
-- [ ] What stays true moves from the design and this plan to `docs/servers/nas.md` and home-ops `docs/nas/README.md`; the open-plan mentions in `AGENTS.md` and `docs/README.md` go.
+      2026-12-31: Garage's 15 paths soft-deleted after the deployment; the owner soft-deleted `kv/cluster-push/pocket-id-garage-ui`, a sixteenth. 9 of 9 databases archive, no ExternalSecret or PushSecret is failing.
+- [x] `groups/garage-admins.yaml` in `pocket-id-provision`, on the owner's go.
+      2026-12-31: approved by the owner and merged (`5a37aed`); the group is gone from the cluster.
+- [x] What stays true moves from the design and this plan to `docs/servers/nas.md` and home-ops `docs/nas/README.md`; the open-plan mentions in `AGENTS.md` and `docs/README.md` go.
+      2026-12-31: in the pull requests above.
