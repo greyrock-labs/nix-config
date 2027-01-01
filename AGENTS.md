@@ -19,7 +19,8 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 
 - The repository is public: never commit credentials, keys, tokens, resolved secrets or personal data. Internal hostnames and
   private addresses are fine. Secrets come from OpenBao ([servers](docs/servers/README.md#secrets),
-  [desktops](docs/migration/decisions.md)).
+  [desktops](docs/migration/decisions.md)); new servers get theirs from sops files in `secrets/`
+  ([how](docs/servers/secrets-plan.md#files-in-this-repository)).
 - One credential, one consumer: a token, API key or other credential has exactly one app, host or purpose, unless the owner says
   otherwise for that case. The pull request that starts using one records its name at the issuer, the issuer, where it is stored and
   what uses it; never the value, a hash or a prefix. Accepted exception: every Gatus is one Pushover application, so they all read
@@ -143,7 +144,7 @@ What it manages and the automerge policy: [docs/dependencies.md](docs/dependenci
 - `scripts/flake-check.sh`: evaluates every configuration and the flake's `checks`.
 - `scripts/flake-build.sh [host...]`: builds the named hosts, or every host and package (heavy).
 - `scripts/flake-lint.sh`: formatting, shell scripts, workflows and the scripts' own tests.
-- `scripts/flake-vm-tests.sh`: boots the VM tests `limine`, `limine-server`, `nas`, `knot`, `dhcp` and `dns`; needs `/dev/kvm`.
+- `scripts/flake-vm-tests.sh`: boots the VM tests `limine`, `limine-server`, `nas`, `knot`, `dhcp`, `dns` and `sops`; needs `/dev/kvm`.
 - `scripts/flake-diff.sh [base-ref]`: each host's package changes against `origin/main`.
 - `scripts/nix-in-container.sh <nix arguments>`: anything else. Update `flake.lock` as a separate run.
 

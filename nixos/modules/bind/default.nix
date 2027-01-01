@@ -163,10 +163,6 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = config.mySystem.traits.openbaoAgent;
-        message = "mySystem.bind needs mySystem.traits.openbaoAgent (the TSIG keys).";
-      }
-      {
         assertion = primary || (internal.newZones == [ ] && internal.updaters == [ ]);
         message = "mySystem.bind.internal: newZones and updaters are for the primary.";
       }
@@ -254,15 +250,19 @@ in
 
     # On the disk, so that BIND starts after a power cut without OpenBao.
     systemd.tmpfiles.rules = [ "d ${keyDir} 0711 root root -" ];
-    mySystem.openbaoAgent.secrets = lib.mapAttrs' (
+    mySystem.secrets = lib.mapAttrs' (
       name: path:
       lib.nameValuePair "tsig-${name}" {
-        path = keyFile name;
+        onDisk = keyFile name;
         group = "named";
         mode = "0440";
         units = [ "bind.service" ];
-        template = ''
-          key "${name}" { algorithm hmac-sha256; secret "{{ with secret "kv/data/${path}" }}{{ .Data.data.secret }}{{ end }}"; };
+        values.secret = {
+          inherit path;
+          key = "secret";
+        };
+        content = v: ''
+          key "${name}" { algorithm hmac-sha256; secret "${v.secret}"; };
         '';
       }
     ) keys;

@@ -7,7 +7,7 @@
 let
   addresses = import ../../addresses.nix;
   cfg = config.mySystem.fluxer;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   dataDir = "/var/lib/fluxer";
   backupDir = "${dataDir}/backups";
   # The image runs as this user (docker inspect fluxer: User 65532:65532); fluxer-data is owned by it.
@@ -111,11 +111,8 @@ in
   config = lib.mkIf config.mySystem.traits.fluxer {
     assertions = [
       {
-        assertion =
-          config.mySystem.traits.wgHome
-          && config.mySystem.traits.openbaoAgent
-          && config.mySystem.traits.crowdsec;
-        message = "mySystem.traits.fluxer needs mySystem.traits.wgHome, mySystem.traits.openbaoAgent and mySystem.traits.crowdsec.";
+        assertion = config.mySystem.traits.wgHome && config.mySystem.traits.crowdsec;
+        message = "mySystem.traits.fluxer needs mySystem.traits.wgHome and mySystem.traits.crowdsec.";
       }
     ];
 
@@ -285,41 +282,63 @@ in
 
     # What docker/fluxer/.doco-cd.yaml and the playbook's backup tag read. The host's policy host-fluxer allows
     # kv/hosts/fluxer/*; the shared paths are in its entry in home-ops scripts/openbao/nixos_hosts.yaml.
-    mySystem.openbaoAgent.secrets = {
+    mySystem.secrets = {
       # Read by systemd (EnvironmentFile), so root-only. The e-mail address of the ACME account (also public-edge's) and
       # the Google Trust Services EAB key it registered with; the account itself is carried over.
       caddy-env = {
-        template = ''
-          CADDY_ACME_EMAIL={{ with secret "kv/data/shared/public-edge-acme" }}{{ .Data.data.username }}{{ end }}
-          {{ with secret "kv/data/hosts/${config.networking.hostName}/google-trust-services-eab" }}GTS_EAB_KID={{ .Data.data.kid }}
-          GTS_EAB_HMAC={{ .Data.data.hmac }}{{ end }}
+        values = {
+          email = {
+            path = "shared/public-edge-acme";
+            key = "username";
+          };
+        }
+        // lib.genAttrs [ "kid" "hmac" ] (key: {
+          path = "hosts/${config.networking.hostName}/google-trust-services-eab";
+          inherit key;
+        });
+        content = v: ''
+          CADDY_ACME_EMAIL=${v.email}
+          GTS_EAB_KID=${v.kid}
+          GTS_EAB_HMAC=${v.hmac}
         '';
         units = [ "caddy.service" ];
       };
       # Read by podman (--env-file) as root. The password of Fluxer's own SMTP2GO user.
       fluxer-env = {
-        template = ''
-          FLUXER_EMAIL_SMTP_PASSWORD={{ with secret "kv/data/hosts/${config.networking.hostName}/smtp2go" }}{{ .Data.data.password }}{{ end }}
+        values.password = {
+          path = "hosts/${config.networking.hostName}/smtp2go";
+          key = "password";
+        };
+        content = v: ''
+          FLUXER_EMAIL_SMTP_PASSWORD=${v.password}
         '';
         units = [ "${config.virtualisation.oci-containers.containers.fluxer.serviceName}.service" ];
       };
       # The B2 key, limited to the bucket and without deleteFiles (home-ops docs/backups/README.md).
       fluxer-backup-rclone = {
-        template = ''
-          {{ with secret "kv/data/hosts/${config.networking.hostName}/backblaze-b2-backups" }}[b2]
+        values = lib.genAttrs [ "access_key_id" "secret_access_key" "endpoint" "region" ] (key: {
+          path = "hosts/${config.networking.hostName}/backblaze-b2-backups";
+          inherit key;
+        });
+        content = v: ''
+          [b2]
           type = s3
           provider = Other
-          access_key_id = {{ .Data.data.access_key_id }}
-          secret_access_key = {{ .Data.data.secret_access_key }}
-          endpoint = {{ .Data.data.endpoint }}
-          region = {{ .Data.data.region }}
-          no_check_bucket = true{{ end }}
+          access_key_id = ${v.access_key_id}
+          secret_access_key = ${v.secret_access_key}
+          endpoint = ${v.endpoint}
+          region = ${v.region}
+          no_check_bucket = true
         '';
         units = [ "fluxer-backup-sweep.service" ];
       };
       # The cadshosting Gatus heartbeat `fluxer backup`; its other end is the cluster's gatus-cadshosting.
       fluxer-backup-heartbeat = {
-        template = ''{{ with secret "kv/data/cluster/gatus-fluxer-backup-heartbeat" }}{{ .Data.data.token }}{{ end }}'';
+        values.token = {
+          path = "cluster/gatus-fluxer-backup-heartbeat";
+          key = "token";
+        };
+        content = v: v.token;
         units = [ "fluxer-backup-sweep.service" ];
       };
     };

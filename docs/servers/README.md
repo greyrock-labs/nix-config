@@ -88,6 +88,7 @@ options) and the images in home-ops `docker/<host>/`.
 | zfs_exporter | nas | `services.prometheus.exporters.zfs` (`nixos/modules/monitoring.nix`, trait `zfsExporter`) | new with NixOS; [NAS](nas.md) |
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
 | OpenBao agent | every host with a secret | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
+| sops | no host yet; ns-01 to ns-03 and the router first | sops-nix (`nixos/modules/secrets.nix`, trait `sops`) | the same files from `secrets/`, without OpenBao ([secrets](secrets-plan.md)) |
 | OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` (`nixos/modules/dns/openbao-unseal.nix`, trait `openbaoUnseal`) | its static key and TLS key are encrypted to dns-01's TPM ([OpenBao unlocker keys](#openbao-unlocker-keys)) |
 | `dns-sync.py`, `kea-sync.py` | dns-sync on dns-01 only, kea-sync on both | systemd services with `python3`: `nixos/modules/dns/dns-sync.nix` (trait `dnsSync`) and `nixos/modules/kea` (trait `kea`) | the scripts are beside their modules, `kea-base.json` in `nixos/modules/kea/` |
 | rclone backup | dns-01 | systemd timer with `rclone` (`nixos/modules/dns/technitium-backup.nix`, trait `technitiumBackup`) | |
@@ -193,7 +194,8 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Secrets
 
-- OpenBao stays the only place secrets live. Each host has its own AppRole (one credential per host,
+- Today's hosts read OpenBao. The router and the DNS nodes will read sops files in this repository instead, and the others follow
+  ([secrets](secrets-plan.md)). Each host on OpenBao has its own AppRole (one credential per host,
   never shared), the one home-ops made for its doco-cd agent (home-ops `scripts/openbao/roles/approle/<host>.json`,
   applied by `scripts/openbao/apply.py`; README "Auth and policies"):
 
@@ -216,8 +218,7 @@ Fedora greenboot health check are host configuration, written as modules.
   requests arrive from the same one (a login from another address answers `permission denied`).
 - `nixos/modules/openbao-agent.nix`, trait `openbaoAgent`: one `services.openbao-agent` instance, unit
   `openbao-agent-host`, logs in to `https://bao.greyrock.io` with the AppRole and keeps the token in memory only.
-  A host lists its files in `mySystem.openbaoAgent.secrets.<name>`: a consul-template `template`, the `path`
-  (default `/run/secrets/<name>`), `owner`, `group`, `mode` (default `0400`) and the `units` that read it. The agent
+  Its files are those of `mySystem.secrets` (next point), at `/run/secrets/<name>` or the place `onDisk` names. The agent
   renders to a root-only staging file and an exec hook (`nixos/modules/openbao-install.sh`) installs it at `path` with its
   owner and mode, then `systemctl try-restart`s the units, so a changed value reaches them within the render interval (5
   minutes for KV v2). When `path` already has the same contents, the hook restarts nothing: that is so after a boot for a file
@@ -226,6 +227,10 @@ Fedora greenboot health check are host configuration, written as modules.
   `/run/secrets` wait for the first render. The wait ends after 5 minutes and the units stay down,
   except with `mySystem.openbaoAgent.waitForServer`, which the NAS sets and the trait `kea` (dns-01 and dns-02): there it has
   no limit, and a deployment that starts such a unit while OpenBao is away waits as long. DHCP goes on in the meantime.
+- `nixos/modules/secrets.nix`, `mySystem.secrets.<name>`: how a module asks for a file with secrets, wherever the host's come from. `values` names each
+  one by its OpenBao `path` and `key`, and `content` is the file as a function of them; then `owner`, `group`, `mode` (default `0400`) and the
+  `units` that read it. A reader takes the place from `.path`. The host's trait decides: `openbaoAgent`, or `sops`, and never both. With `sops`,
+  sops-nix writes the files when the system is activated, before any unit starts and without the network, and a deployment that changes one restarts its units, but not a oneshot, which reads it the next time it runs.
 - The AppRole `role_id` and `secret_id` are the files `role_id` and `secret_id` in `/var/lib/openbao-agent/approle/`
   (root, mode 0400), placed at install: nixos-anywhere `--extra-files` from a tmpfs directory, as Ansible writes
   `/var/opt/doco-cd/openbao-approle` today. The owner mints a new `secret_id` for the host's AppRole for the install

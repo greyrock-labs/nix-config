@@ -51,6 +51,7 @@
     ./crowdsec.nix
     ./geo-block.nix
     ./openbao-agent.nix
+    ./secrets.nix
     ./backup.nix
     ./ssh.nix
     ./wakeonlan.nix

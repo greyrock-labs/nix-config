@@ -7,7 +7,7 @@
 let
   addresses = import ../addresses.nix;
   address = config.mySystem.wgHome.address;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   gatusPort = config.services.gatus.settings.web.port;
 
   # envoy-external's address at home. Its proxy listeners (8443, 8080) require PROXY v2 and accept it only from
@@ -29,8 +29,8 @@ in
   config = lib.mkIf config.mySystem.traits.publicEdge {
     assertions = [
       {
-        assertion = config.mySystem.traits.wgHome && config.mySystem.traits.openbaoAgent;
-        message = "mySystem.traits.publicEdge needs mySystem.traits.wgHome and mySystem.traits.openbaoAgent.";
+        assertion = config.mySystem.traits.wgHome;
+        message = "mySystem.traits.publicEdge needs mySystem.traits.wgHome.";
       }
     ];
 
@@ -229,14 +229,24 @@ in
     # uses (kv/cluster/pushover-gatus). GATUS_REMOTE_DDNS_HOSTNAME (kv/hosts/public-edge/gatus) is not read: the Gatus configuration never used it. The
     # host's policy host-public-edge allows kv/hosts/public-edge/*; the shared paths are in its entry in home-ops
     # scripts/openbao/nixos_hosts.yaml.
-    mySystem.openbaoAgent.secrets = {
+    mySystem.secrets = {
       # Read by systemd (EnvironmentFile), so root-only. The e-mail address of Caddy's ACME account (also fluxer's) and
       # the Google Trust Services EAB key it registered with; the account itself is carried over.
       caddy-env = {
-        template = ''
-          CADDY_ACME_EMAIL={{ with secret "kv/data/shared/public-edge-acme" }}{{ .Data.data.username }}{{ end }}
-          {{ with secret "kv/data/hosts/${config.networking.hostName}/google-trust-services-eab" }}GTS_EAB_KID={{ .Data.data.kid }}
-          GTS_EAB_HMAC={{ .Data.data.hmac }}{{ end }}
+        values = {
+          email = {
+            path = "shared/public-edge-acme";
+            key = "username";
+          };
+        }
+        // lib.genAttrs [ "kid" "hmac" ] (key: {
+          path = "hosts/${config.networking.hostName}/google-trust-services-eab";
+          inherit key;
+        });
+        content = v: ''
+          CADDY_ACME_EMAIL=${v.email}
+          GTS_EAB_KID=${v.kid}
+          GTS_EAB_HMAC=${v.hmac}
         '';
         units = [ "caddy.service" ];
       };

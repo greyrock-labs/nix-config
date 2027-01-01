@@ -40,8 +40,8 @@ in
   config = lib.mkIf config.mySystem.traits.resolver {
     assertions = [
       {
-        assertion = config.mySystem.traits.wgHome && config.mySystem.traits.openbaoAgent;
-        message = "mySystem.traits.resolver needs mySystem.traits.wgHome and mySystem.traits.openbaoAgent.";
+        assertion = config.mySystem.traits.wgHome;
+        message = "mySystem.traits.resolver needs mySystem.traits.wgHome.";
       }
     ];
 

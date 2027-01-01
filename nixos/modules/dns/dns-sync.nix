@@ -7,7 +7,7 @@
 let
   cfg = config.mySystem.dns;
   host = config.networking.hostName;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   port = 8091;
 in
 {
@@ -61,11 +61,25 @@ in
 
     # Its own read-only NetBox token and webhook secret, and the API token of the Technitium user dns-sync (Modify on
     # internal.greyrock.io and the reverse zones only).
-    mySystem.openbaoAgent.secrets.dns-sync-env = {
-      template = ''
-        {{ with secret "kv/data/hosts/${host}/netbox-dns-sync" }}NETBOX_TOKEN={{ index .Data.data "netbox token" }}
-        WEBHOOK_SECRET={{ .Data.data.password }}{{ end }}
-        TECHNITIUM_TOKEN={{ with secret "kv/data/hosts/${host}/technitium-dns-sync" }}{{ .Data.data.token }}{{ end }}
+    mySystem.secrets.dns-sync-env = {
+      values = {
+        netbox = {
+          path = "hosts/${host}/netbox-dns-sync";
+          key = "netbox token";
+        };
+        webhook = {
+          path = "hosts/${host}/netbox-dns-sync";
+          key = "password";
+        };
+        technitium = {
+          path = "hosts/${host}/technitium-dns-sync";
+          key = "token";
+        };
+      };
+      content = v: ''
+        NETBOX_TOKEN=${v.netbox}
+        WEBHOOK_SECRET=${v.webhook}
+        TECHNITIUM_TOKEN=${v.technitium}
       '';
       units = [ "dns-sync.service" ];
     };

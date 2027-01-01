@@ -1,7 +1,7 @@
 { config, lib, ... }:
 let
   cfg = config.mySystem.crowdsec;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   # The cluster's keys in kv/cluster/crowdsec name each host with underscores (resolver_02_machine_password).
   key = lib.replaceStrings [ "-" ] [ "_" ] config.networking.hostName;
 in
@@ -34,13 +34,6 @@ in
   };
 
   config = lib.mkIf config.mySystem.traits.crowdsec {
-    assertions = [
-      {
-        assertion = config.mySystem.traits.openbaoAgent;
-        message = "mySystem.traits.crowdsec reads its credentials from OpenBao: set mySystem.traits.openbaoAgent.";
-      }
-    ];
-
     services.crowdsec = {
       enable = true;
       # The container's COLLECTIONS and PARSERS.
@@ -116,12 +109,16 @@ in
       };
     };
 
-    mySystem.openbaoAgent.secrets = {
+    mySystem.secrets = {
       crowdsec-lapi = {
-        template = ''
+        values.password = {
+          path = "cluster/crowdsec";
+          key = cfg.machinePasswordKey;
+        };
+        content = v: ''
           url: ${cfg.lapiUrl}
           login: ${config.services.crowdsec.name}
-          password: {{ with secret "kv/data/cluster/crowdsec" }}{{ index .Data.data "${cfg.machinePasswordKey}" }}{{ end }}
+          password: ${v.password}
         '';
         # The agent runs as `crowdsec`, a static user the nixpkgs module makes (in `systemd-journal`, for the journal).
         owner = config.services.crowdsec.user;
@@ -130,7 +127,11 @@ in
       };
       # Read by systemd (LoadCredential), so root-only.
       crowdsec-bouncer = {
-        template = ''{{ with secret "kv/data/cluster/crowdsec" }}{{ index .Data.data "${cfg.bouncerKeyKey}" }}{{ end }}'';
+        values.key = {
+          path = "cluster/crowdsec";
+          key = cfg.bouncerKeyKey;
+        };
+        content = v: v.key;
         units = [ "crowdsec-firewall-bouncer.service" ];
       };
     };

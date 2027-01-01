@@ -6,7 +6,7 @@
 }:
 let
   package = pkgs.callPackage ../../../pkgs/zot/package.nix { };
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   dataDir = "/mnt/tank/apps/zot/data";
   # ./zot.json is the configuration zot had in Docker, unchanged; these are the values that differ here.
   settings = (pkgs.formats.json { }).generate "zot.json" (
@@ -16,19 +16,21 @@ let
         address = "127.0.0.1";
         auth = {
           htpasswd.path = secrets.zot-htpasswd.path;
-          sessionKeysFile = secrets.zot-session-keys.path;
-          openid.providers.oidc.credentialsFile = secrets.zot-oidc.path;
+          sessionKeysFile = secrets."zot-session-keys.json".path;
+          openid.providers.oidc.credentialsFile = secrets."zot-oidc.json".path;
         };
       };
     }
   );
-  secret = template: {
-    inherit template;
+  secret = path: keys: content: {
+    values = lib.genAttrs keys (key: {
+      inherit path key;
+    });
+    inherit content;
     owner = "zot";
     group = "zot";
     units = [ "zot.service" ];
   };
-  json = name: template: secret template // { path = "/run/secrets/${name}.json"; };
 in
 {
   # zot, the container registry registry.greyrock.io (trait `zot`): the mirrors the cluster nodes pull through
@@ -79,11 +81,13 @@ in
 
     mySystem.internalCaddy.sites.registry.upstream = "127.0.0.1:5000";
 
-    mySystem.openbaoAgent.secrets = {
-      zot-htpasswd = secret ''{{ with secret "kv/data/hosts/nas/zot" }}{{ .Data.data.htpasswd }}{{ end }}'';
+    mySystem.secrets = {
+      zot-htpasswd = secret "hosts/nas/zot" [ "htpasswd" ] (v: v.htpasswd);
       # zot reads these two by their extension.
-      zot-session-keys = json "zot-session-keys" ''{{ with secret "kv/data/hosts/nas/zot" }}{{ .Data.data.session_keys }}{{ end }}'';
-      zot-oidc = json "zot-oidc" ''{{ with secret "kv/data/cluster-push/pocket-id-zot" }}{"clientid": "{{ .Data.data.client_id }}", "clientsecret": "{{ .Data.data.client_secret }}"}{{ end }}'';
+      "zot-session-keys.json" = secret "hosts/nas/zot" [ "session_keys" ] (v: v.session_keys);
+      "zot-oidc.json" = secret "cluster-push/pocket-id-zot" [ "client_id" "client_secret" ] (
+        v: ''{"clientid": "${v.client_id}", "clientsecret": "${v.client_secret}"}''
+      );
     };
   };
 }

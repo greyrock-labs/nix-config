@@ -34,6 +34,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # The hosts' secrets from encrypted files (nixos/modules/secrets.nix); not in nixpkgs.
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Claude Code (nixos/home/packages.nix), from sadjow/claude-code-nix: it follows Anthropic's releases within hours,
     # nixpkgs days later. The commit is pinned here, not only in flake.lock, so Renovate updates this input on its own
     # and automerges it (.renovate/autoMerge.json5); without a pinned rev only the weekly lock file maintenance moves it.
@@ -79,6 +85,7 @@
         ./nixos/modules
         inputs.disko.nixosModules.disko
         inputs.comin.nixosModules.default
+        inputs.sops-nix.nixosModules.sops
       ];
       host = hostname: [
         ./nixos/hosts/${hostname}
@@ -207,6 +214,13 @@
           modules = baseModules;
           specialArgs = { inherit inputs; };
           resolver = inputs.self.nixosConfigurations.resolver-02;
+        };
+        # Secrets from sops files (scripts/flake-vm-tests.sh).
+        sops = import ./nixos/tests/sops.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          inherit (nixpkgs-stable) lib;
+          modules = baseModules;
+          specialArgs = { inherit inputs; };
         };
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
         # Limine's menu and boot in a VM (scripts/flake-vm-tests.sh).

@@ -296,7 +296,7 @@ release that runs today, and tested in local containers ("Status").
   (`RequiresMountsFor`) and does not need Pocket ID to start: without it only the login fails (503) and works again once it is back.
 - **Configuration:** home-ops' `config.json` holds no secret, so it can be in the Nix store. It keeps everything (access rules, retention, the two mirrors, timeouts) but five values: `storage.rootDirectory`
   `/mnt/tank/apps/zot/data`, `http.address` `127.0.0.1` (Caddy is in front: `sites.registry`, upstream `127.0.0.1:5000`), and the paths of the three files below.
-- **Credentials:** three files from `mySystem.openbaoAgent.secrets`, owner and group `zot`, mode `0400`, `units = [ "zot.service" ]`. The two JSON files are named `.json`: zot reads them by their extension. All exist and are kept; zot needs no new one:
+- **Credentials:** three files from `mySystem.secrets`, owner and group `zot`, mode `0400`, `units = [ "zot.service" ]`. The two JSON files are named `.json`: zot reads them by their extension. All exist and are kept; zot needs no new one:
 
   | Name at the issuer | Issuer | Stored at | File, and the setting that names it |
   |---|---|---|---|

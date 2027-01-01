@@ -7,7 +7,7 @@
 let
   cfg = config.mySystem.dns;
   host = config.networking.hostName;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   # node-exporter's textfile collector reads the backup's timestamp here (home-ops alert TechnitiumBackupMissing, on
   # instance <host>.internal.greyrock.io:9100), the directory the Fedora host used.
   metricsDir = "/var/lib/node-exporter";
@@ -121,15 +121,29 @@ in
     # The paths home-ops docker/dns-01/.doco-cd.yaml read for the backup, all under kv/hosts/<host>/: the API token of the
     # Technitium user `backup` (Settings: View and Delete, which the backup API needs), the age recipient (the private
     # key is only in the owner's 1Password), and the B2 key limited to the bucket. Read by systemd (EnvironmentFile),
-    # so root-only. The oneshot waits for the first render; try-restart leaves it alone when it is not running.
-    mySystem.openbaoAgent.secrets.technitium-backup-env = {
-      template = ''
-        TECHNITIUM_TOKEN={{ with secret "kv/data/hosts/${host}/technitium-backup" }}{{ .Data.data.token }}{{ end }}
-        AGE_RECIPIENT={{ with secret "kv/data/hosts/${host}/technitium-backups-age" }}{{ .Data.data.public_key }}{{ end }}
-        {{ with secret "kv/data/hosts/${host}/backblaze-b2-technitium-backups" }}RCLONE_CONFIG_B2_ACCESS_KEY_ID={{ .Data.data.access_key_id }}
-        RCLONE_CONFIG_B2_SECRET_ACCESS_KEY={{ .Data.data.secret_access_key }}
-        RCLONE_CONFIG_B2_ENDPOINT={{ .Data.data.endpoint }}
-        RCLONE_CONFIG_B2_REGION={{ .Data.data.region }}{{ end }}
+    # so root-only. The oneshot waits for the first render, and a changed file does not start it.
+    mySystem.secrets.technitium-backup-env = {
+      values = {
+        token = {
+          path = "hosts/${host}/technitium-backup";
+          key = "token";
+        };
+        recipient = {
+          path = "hosts/${host}/technitium-backups-age";
+          key = "public_key";
+        };
+      }
+      // lib.genAttrs [ "access_key_id" "secret_access_key" "endpoint" "region" ] (key: {
+        path = "hosts/${host}/backblaze-b2-technitium-backups";
+        inherit key;
+      });
+      content = v: ''
+        TECHNITIUM_TOKEN=${v.token}
+        AGE_RECIPIENT=${v.recipient}
+        RCLONE_CONFIG_B2_ACCESS_KEY_ID=${v.access_key_id}
+        RCLONE_CONFIG_B2_SECRET_ACCESS_KEY=${v.secret_access_key}
+        RCLONE_CONFIG_B2_ENDPOINT=${v.endpoint}
+        RCLONE_CONFIG_B2_REGION=${v.region}
       '';
       units = [ "technitium-backup.service" ];
     };

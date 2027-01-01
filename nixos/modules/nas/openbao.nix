@@ -6,7 +6,7 @@
 }:
 let
   addresses = import ../../addresses.nix;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   # The seal's token and the unlocker's CA from the owner's 1Password (vault OpenBao: the token in `Unlocker dns-01 - seal
   # token`, `Unseal CA - certificate`), placed at install and never from OpenBao, which cannot unseal without them. The
   # token file has no trailing newline: OpenBao refuses a token with one. Root-only; systemd hands them to the units.
@@ -261,13 +261,23 @@ in
     services.prometheus.exporters.node.extraFlags = [ "--collector.textfile.directory=${metricsDir}" ];
 
     # The age recipient (the private key is only in the owner's 1Password) and the B2 key limited to the bucket.
-    mySystem.openbaoAgent.secrets.openbao-backup-env = {
-      template = ''
-        AGE_RECIPIENT={{ with secret "kv/data/hosts/nas/openbao-backups-age" }}{{ .Data.data.public_key }}{{ end }}
-        {{ with secret "kv/data/hosts/nas/backblaze-b2-openbao-backups" }}RCLONE_CONFIG_B2_ACCESS_KEY_ID={{ .Data.data.access_key_id }}
-        RCLONE_CONFIG_B2_SECRET_ACCESS_KEY={{ .Data.data.secret_access_key }}
-        RCLONE_CONFIG_B2_ENDPOINT={{ .Data.data.endpoint }}
-        RCLONE_CONFIG_B2_REGION={{ .Data.data.region }}{{ end }}
+    mySystem.secrets.openbao-backup-env = {
+      values = {
+        recipient = {
+          path = "hosts/nas/openbao-backups-age";
+          key = "public_key";
+        };
+      }
+      // lib.genAttrs [ "access_key_id" "secret_access_key" "endpoint" "region" ] (key: {
+        path = "hosts/nas/backblaze-b2-openbao-backups";
+        inherit key;
+      });
+      content = v: ''
+        AGE_RECIPIENT=${v.recipient}
+        RCLONE_CONFIG_B2_ACCESS_KEY_ID=${v.access_key_id}
+        RCLONE_CONFIG_B2_SECRET_ACCESS_KEY=${v.secret_access_key}
+        RCLONE_CONFIG_B2_ENDPOINT=${v.endpoint}
+        RCLONE_CONFIG_B2_REGION=${v.region}
       '';
       units = [ "openbao-backup.service" ];
     };

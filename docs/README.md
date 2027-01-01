@@ -13,7 +13,7 @@ every machine: [servers/README.md](servers/README.md).
 
 - [Hosts](servers/README.md#hosts): each server, its hardware and its role.
 - [What runs where](servers/README.md#what-runs-where-and-its-nixos-replacement): each service and its NixOS module.
-- [Secrets](servers/README.md#secrets): how a server reads OpenBao.
+- [Secrets](servers/README.md#secrets): how a server reads OpenBao, or sops files.
 - [Installing](servers/README.md#installing): nixos-anywhere, and each host's install runbook.
 - [DNS records](dns-records.md): how a service gets its name under `greyrock.io`, with or without Caddy.
 - [NAS](servers/nas.md): the ZFS pools, NFS, S3, OpenBao and zot, and how it moved from TrueNAS to NixOS.
