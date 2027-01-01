@@ -12,7 +12,7 @@ let
   keaSocket = "/run/kea/kea4-ctrl-socket";
 in
 {
-  # A DHCP node (docs/servers/dns-redesign.md, "The DHCP nodes"): one server of the Kea pair, and BIND with the internal
+  # A DHCP node (docs/servers/README.md, "DHCP nodes"): one server of the Kea pair, and BIND with the internal
   # zones. It has to start with nothing else running, so nothing here waits for OpenBao, NetBox or DNS once it has run.
   options.mySystem.traits.dhcpNode = lib.mkEnableOption "a DHCP node: Kea, kea-sync and BIND with the internal zones";
 

@@ -12,7 +12,8 @@ machine polls `main` and switches to it: **a merge is a live deployment**.
 Nothing has to be read before starting. [docs/README.md](docs/README.md) is the index; look up only the section a task needs.
 `docs/servers/README.md` and `docs/servers/nas.md` are very long, mostly the record of a finished move: list the headings
 (`grep -n '^#' <page>`) and read one section, never the whole page. Two plans are open: installing andys-desktop
-(`docs/migration/README.md`), and DNS without Technitium (`docs/servers/dns-redesign-plan.md`, one session per step).
+(`docs/migration/README.md`), and the NixOS router, DNS without Technitium and secrets without OpenBao, which are one plan in 12 steps
+(`docs/servers/dns-redesign-plan.md`, one session per step).
 
 ## Project conventions
 

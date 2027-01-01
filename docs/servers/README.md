@@ -289,8 +289,8 @@ Replacing the static key takes two deployments. Store the new key in 1Password f
 
 ### DHCP nodes
 
-`nixos/modules/dhcp-node/`, trait `dhcpNode`: one server of the Kea pair, and BIND with the internal zones. **No host has it yet**; dhcp-01 and
-dhcp-02 are installed in [step 2, task 4](dns-redesign-plan/step-2-dhcp-nodes.md#task-4-the-two-hosts-and-their-install). A host sets
+`nixos/modules/dhcp-node/`, trait `dhcpNode`: one server of the Kea pair, and BIND with the internal zones. **No host has it, and none will as it is:** the owner
+replaced the pair by [the gateway](gateway.md) on 2027-01-01, and [step 2, task 1](dns-redesign-plan/step-02-adapt.md#task-1-one-kea-and-one-bind-on-the-gateway) turns this into one Kea and one BIND. What follows describes the code of today. A host sets
 `mySystem.dhcpNode.partner`, `mySystem.kea` and `mySystem.bind.internal`; the options' descriptions are in the modules.
 
 - Kea (`nixos/modules/kea/`) is the module dns-01 and dns-02 run. `mySystem.kea.active = false` gives a node without Kea and without the Kea address, which is
@@ -312,8 +312,9 @@ back).
 
 ### DNS nodes
 
-`nixos/modules/dns-node/`, trait `dnsNode`: dnsdist, Blocky, Knot Resolver and BIND. **No host has it yet**; dns-03 is installed in
-[step 3, task 5](dns-redesign-plan/step-3-new-stack.md#task-5-dns-03). A host sets `mySystem.dnsNode.address`, and `announce` and `peers` when it is their turn.
+`nixos/modules/dns-node/`, trait `dnsNode`: dnsdist, Blocky, Knot Resolver and BIND. **No host has it yet**; ns-01 is the first, in
+[step 5, task 2](dns-redesign-plan/step-05-ns-01.md#task-2-ns-01). A host sets `mySystem.dnsNode.address`, and `announce` and `peers` when it is their turn.
+What follows is the code of today; step 2 changes it before ns-01 is installed, and the [DNS design](dns-redesign.md#the-dns-nodes) says what runs then.
 
 - **dnsdist** (port 53) chooses: `internal.greyrock.io` and the private reverse zones to BIND; names below `greyrock.io` to BIND, and to recursion when BIND has no such name; the
   servers', containers' and management networks to recursion; everyone else to Blocky, which asks recursion through `127.0.0.1:5304`.
@@ -502,9 +503,9 @@ from the first `systemctl stop` in step 1 until the first boot.
 `ip route`, `lsmod`, `resolvectl dns`, `chronyc sources`, `docker ps`, `docker volume ls` with `du`, `wg show wg-home`,
 `free`). The role is shared with resolver-01, which differs only in the host file's values.
 
-Since the [DNS redesign's step 1](dns-redesign-plan/step-1-vps-knot.md) this host and resolver-01 run Knot Resolver, not Technitium: no console, no
+Since [2026-12-31](dns-redesign-plan/built.md#the-vpss-run-knot) this host and resolver-01 run Knot Resolver, not Technitium: no console, no
 `technitium-settings`, and the names `resolver-0N.greyrock.io` are gone. The table and the runbook below are the install of 2026-12-22. Technitium's state stays in
-`/var/lib/private/technitium-dns-server` until the redesign's step 9; the logins `kv/hosts/resolver-0N/technitium` had no reader
+`/var/lib/private/technitium-dns-server` until [step 11, task 3](dns-redesign-plan/step-11-clean-up.md#task-3-technitiums-state-on-the-vpss) of the plan; the logins `kv/hosts/resolver-0N/technitium` had no reader
 any more and were soft-deleted on 2026-12-31.
 
 | Part | Fedora today | NixOS |
@@ -686,7 +687,7 @@ system on `main` is in niks3.
 
 #### resolver-01
 
-Since the [DNS redesign's step 1](dns-redesign-plan/step-1-vps-knot.md) this host runs Knot Resolver (`nixos/modules/resolver.nix`), and of the two HTTPS names only
+Since [2026-12-31](dns-redesign-plan/built.md#the-vpss-run-knot) this host runs Knot Resolver (`nixos/modules/resolver.nix`), and of the two HTTPS names only
 `status-resolver-01.greyrock.io` is left. What follows about Technitium, its console and `resolver-01.greyrock.io`, runbook included, is the install of 2026-12-22.
 
 `nixos/hosts/resolver-01/` (step 15, 2026-12-22): the role of [resolver-02](#resolver-02), every part in its table the
@@ -2774,7 +2775,7 @@ state restored; every service checked (answers, scraped, its Gatus check green);
     2026-12-22. At the first boot the tunnel never shook hands: systemd-networkd had resolved `home-wan.greyrock.io` to
     its AAAA record (`2602:107:…`; the VPS has only a link-local IPv6 address), and the OpenBao agent logged `dial tcp
     10.1.25.21:443: i/o timeout`, so the units waiting on secrets stayed `inactive`. `wg set wg-home peer … endpoint
-    home-wan.greyrock.io:51831` (18:44:10) set `45.46.40.30` and every unit was `active` by 18:44:43; #133 made that
+    home-wan.greyrock.io:51831` (18:44:10) set the house's public address and every unit was `active` by 18:44:43; #133 made that
     permanent (`wg-home-endpoint`, in [resolver-02](#resolver-02)'s table), and after comin deployed it (`6c3959b`)
     `wg-home-endpoint` had `Result=success` on both resolvers with IPv4 endpoints and fresh handshakes. Its run at boot
     is not yet observed: neither resolver has rebooted since. The outage lasted about 6 minutes (18:38:24 to 18:44:15,

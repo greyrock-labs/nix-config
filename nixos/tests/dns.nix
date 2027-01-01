@@ -291,7 +291,7 @@ pkgs.testers.runNixOSTest {
         pkgs.iptables
       ];
 
-      # A VPS's settings, without the list of clients that may ask it (the DNS nodes join it in step 3, task 5).
+      # A VPS's settings, without the list of clients that may ask it (ns-01 joins it in step 5, task 2, the other two in step 8).
       mySystem.knot = {
         enable = true;
         settings = removeAttrs resolver.config.mySystem.knot.settings [ "views" ] // {

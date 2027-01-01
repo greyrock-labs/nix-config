@@ -1,0 +1,25 @@
+# Step 1: sops for the hosts, 1Password for the cluster
+
+Part of the [plan](../dns-redesign-plan.md). What exists already is in its ["Where we are"](../dns-redesign-plan.md#where-we-are) and in the [record](built.md).
+
+**Now:** every host and the cluster read OpenBao on the NAS. Nothing of sops or Connect exists.
+
+**After it:** a host can read its secrets from sops, and the cluster can read 1Password beside OpenBao. Nothing has moved yet. The router and the three DNS nodes start on sops and never get an AppRole.
+
+**From the owner:** the vault Agent, one service account, Connect's login, and the age keys in 1Password. What the end looks like: [secrets](../secrets-plan.md).
+
+## Task 1: sops, and Connect
+
+- [ ] `sops-nix` as a flake input, pinned. A small module sets `age.keyFile` and the two empty lists. `.sops.yaml` with the owner's key. The check in CI that refuses a recipient that does not begin with `age1pq1`, a file with any other kind of key (`pgp`, `kms`), and a file whose recipients are not exactly those of its rule in `.sops.yaml`: sops reads the rules only when it makes a file. Shown failing once for each.
+- [ ] A VM test `sops`, named in `flake.nix`, `scripts/flake-vm-tests.sh`, `docs/ci.md` and `AGENTS.md`, or CI never boots it: a host with such a key gets its secret at boot with no network; a file for another host does not open; a service restarts when its secret changes. sops-nix documents hybrid keys, but nobody here has used one on a host: this test is the first. And a running host that goes from the OpenBao agent to sops, as step 12 does: both use `/run/secrets`, which the agent's module makes a directory.
+- [ ] The modules that read a secret (`git grep openbaoAgent`) take it from either place, so hosts move one at a time.
+- [ ] The owner makes the vault Agent beside Private, Infrastructure and Kubernetes, and decides whether the agent may read Kubernetes. Who reads what, and why only the agent gets a service account: [secrets](../secrets-plan.md#1password).
+- [ ] The agent's first credential, the service account's token, cannot lie in the vault it opens. The owner makes it: **one service account, `claude-code`, for the agent on both workstations** (owner, 2027-01-01, an accepted exception to one credential per consumer). It is kept in each workstation's keyring, as the AppRole's two values are today. Recorded with name, issuer, place and user in the pull request that starts using it.
+- [ ] Connect's credentials file and its token, made by the owner: named `home-ops-connect`, kept in Infrastructure, used by Connect and the ClusterSecretStore. The token gets the vault Kubernetes alone, read and write: step 12, task 2 writes through it, and a token's vaults cannot be changed later. Recorded in home-ops in the pull request that adds Connect.
+- [ ] Connect in the cluster, as zariel's `k8s/apps/external-secrets/onepassword`, with a ClusterSecretStore beside OpenBao's. 1Password names no request limit for it, except when it fetches something for the first time ([Connect](https://www.1password.dev/connect/)).
+- [ ] Tried: the cluster starts with 1Password unreachable. The pages do not say whether Connect then answers from its copy. The Secrets in the cluster stay as they are either way.
+
+## Record
+
+- The vaults and accounts that exist, each with name, issuer, place and user
+- Whether Connect answers while 1Password is unreachable

@@ -26,9 +26,9 @@ modules, Kea, BIND and the DNS node. PRs 8 to 10 left both unchanged. They come 
 todds-workstation on 2026-12-29, builds included: `limine` 83 s, `nas` 148 s, and 8 s for both when nothing changed. `dns` takes nine minutes
 (2026-12-31, five machines, about 7.5 GB of memory).
 
-`dhcp-move` is a check that CI does not run: it rehearses the move of Kea to dhcp-01 and dhcp-02, which happens once, and takes a quarter of an hour.
-Run it by hand before the move, and when something in it changes: `NIX_KVM=1 scripts/nix-in-container.sh build -L --no-link .#checks.x86_64-linux.dhcp-move`.
-It goes when Kea has moved ([step 2, task 8](servers/dns-redesign-plan/step-2-dhcp-nodes.md#task-8-kea-leaves-dns-01-and-dns-02)).
+`dhcp-move` is a check that CI does not run: it rehearses the move of Kea to two DHCP nodes, which [the gateway](servers/gateway.md) has replaced in the plan, and takes a quarter of an hour.
+By hand: `NIX_KVM=1 scripts/nix-in-container.sh build -L --no-link .#checks.x86_64-linux.dhcp-move`.
+It goes in [step 2, task 1](servers/dns-redesign-plan/step-02-adapt.md#task-1-one-kea-and-one-bind-on-the-gateway).
 
 `fan.sh` (NAS), `openbao-install.sh`, `wait-for-config-and-address.sh` (Kea), `bind-zones.sh` (BIND), `shared-address.sh` (DNS node) and `home-secrets-sync.sh` are not in the lint's `shellcheck`: `writeShellApplication` runs `shellcheck` on them when it builds them. Not tested on a
 change to the script itself: `update-package-hashes.sh`, which does something only when a package's version or `flake.lock` changes.
