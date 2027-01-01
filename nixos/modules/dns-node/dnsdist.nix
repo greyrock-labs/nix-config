@@ -43,7 +43,7 @@ in
           newServer({address="${f.address}:853", name="${f.hostname}", pool={"recursion", "fallback"}, order=2, tls="openssl", subjectName="${f.hostname}", validateCertificates=true, checkInterval=5, checkTimeout=1500})
         '') cfg.fallback}
         -- When the internet is gone every check above fails. Knot still has old answers, on this port without trying first.
-        newServer({address="127.0.0.1:5305", name="knot-stale", pool="recursion", order=3, healthCheckMode="up", udpTimeout=6})
+        newServer({address="127.0.0.1:5305", name="knot-stale", pool={"recursion", "knot"}, order=3, healthCheckMode="up", udpTimeout=6})
 
         local internal = newSuffixMatchNode()
         ${lib.concatMapStrings (z: ''
@@ -54,6 +54,9 @@ in
 
         addAction(AllRule(), LuaAction(function(dq) dq:setRestartable() return DNSAction.None end))
         addAction(DSTPortRule(5304), PoolAction("recursion"))
+        -- Another node asks these before it reboots: whether this one's Blocky and Knot answer (default.nix).
+        addAction(QNameRule("blocky-check.internal.greyrock.io."), PoolAction("blocky"))
+        addAction(QNameRule("knot-check.internal.greyrock.io."), PoolAction("knot"))
         addAction(SuffixMatchNodeRule(internal), PoolAction("bind"))
         -- BIND has only SOA and NS for the name itself and would hide the public mail records.
         addAction(QNameRule("greyrock.io."), PoolAction("recursion"))

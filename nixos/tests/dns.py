@@ -24,7 +24,9 @@ def wait_for(what, check, timeout=60):
     while not check():
         assert time.monotonic() - start < timeout, f"timed out after {timeout} s: {what}"
         time.sleep(0.3)
-    return time.monotonic() - start
+    seconds = time.monotonic() - start
+    assert seconds <= timeout, f"only after {seconds:.1f} s, not {timeout}: {what}"
+    return seconds
 
 
 def write_key(node, name, secret):
@@ -255,6 +257,10 @@ with subtest("fallback-certificate: a fallback with a certificate for another na
         time.sleep(5)
 
     certificate("wrong")
+    for at in FALLBACKS:
+        outside.succeed(
+            f"dig @{at} +tls-ca=/etc/wrong-certificate/ca.crt +tls-hostname=dns.example.org +short servfail.public.example | grep -x 198.51.100.12"
+        )
     answer = ask("servfail.public.example", source=SERVER)
     assert not answer.records, answer
     certificate("right")
@@ -281,8 +287,8 @@ with subtest("query-log: a query reaches VictoriaLogs once, also when that was d
     print(row)
     assert (row["node"], row["app"], row["client_ip"]) == ("dns-03", "blocky", FILTERED), row
     assert BY_VPS in row["answer"] and row["response_reason"] and row["message"] and row["timestamp"], row
-    ask("sub.ads.public.example", options="+tcp")
-    wait_for("the blocked query", lambda: any("filtered" in row["response_reason"] for row in arrived("sub.ads.public.example")), 30)
+    assert ask("tcp.ads.public.example", options="+tcp").status == "NXDOMAIN"
+    wait_for("the blocked query", lambda: any("filtered" in row["response_reason"] for row in arrived("tcp.ads.public.example")), 30)
     outside.succeed("systemctl stop victorialogs")
     ask("second.which.public.example")
     time.sleep(60)
@@ -293,7 +299,8 @@ with subtest("query-log: a query reaches VictoriaLogs once, also when that was d
     assert len(logged("second.which.public.example")) == 1
     # The health checks would be most of the log.
     assert not logged(f"blocky-check.{INTERNAL}")
-    assert "_stream_fields=node,app" in outside.succeed("sort -u /var/log/insert.paths")
+    paths = outside.succeed("sort -u /var/log/insert.paths").split()
+    assert paths == ["/insert/jsonline?_stream_fields=node,app&_msg_field=message&_time_field=timestamp"], paths
 
 with subtest("metrics: all four parts on one port, gone when the part stops, and nothing but metrics"):
     def metrics():
@@ -307,6 +314,7 @@ with subtest("metrics: all four parts on one port, gone when the part stops, and
     }
     for part, name in wanted.items():
         wait_for(name, lambda: re.search(rf'^{name}\{{[^}}]*part="{part}"', metrics(), re.M), 60)
+    assert re.search(r'^bind_up\{[^}]*\} 1\b', metrics(), re.M)
     assert re.search(r'^vector_.*\{', metrics(), re.M)
     # A histogram is still one, with the buckets of its source.
     kind, buckets = "# TYPE blocky_request_duration_seconds histogram", r'^blocky_request_duration_seconds_bucket\{.*le="([^"]+)"'
@@ -329,6 +337,13 @@ with subtest("metrics: all four parts on one port, gone when the part stops, and
 
 with subtest("reboot-check: only while the other node answers"):
     dns3.succeed("/etc/reboot-check-dns-node")
+    # Public names still resolve there, but the node is not fit to have the shared address.
+    for unit in ("bind", "blocky", "knot-resolver"):
+        dns2.succeed(f"systemctl stop {unit}")
+        wait_for("dns2 still has public names", lambda: ask(f"{unit}{time.monotonic_ns()}.which.public.example", at=DNS2, source=SERVER).records, 30)
+        dns3.fail("/etc/reboot-check-dns-node")
+        dns2.succeed(f"systemctl start {unit}")
+        wait_for(f"dns2 answers with {unit}", lambda: dns3.execute("/etc/reboot-check-dns-node")[0] == 0)
     dns2.succeed("systemctl stop knot-resolver")
     block(FALLBACKS)
     wait_for("dns2 has no public names", lambda: dns3.execute("/etc/reboot-check-dns-node")[0] != 0, 30)
@@ -342,7 +357,7 @@ with subtest("reboot-check: only while the other node answers"):
 with subtest("one-tunnel-down: a VPS that is away costs a question some seconds at most"):
     for away in TUNNELS:
         block([away])
-        answers = [ask(f"one{n}{away[-1]}.which.public.example", source=source, seconds=5) for n in range(8) for source in (SERVER, FILTERED)]
+        answers = [ask(f"one{n}{'s' if source == SERVER else 'f'}{away[-1]}.which.public.example", source=source, seconds=5) for n in range(8) for source in (SERVER, FILTERED)]
         alias = ask(f"to-one{away[-1]}.greyrock.io", seconds=5)
         block([away], False)
         print(f"an alias without {away}: {alias}")
@@ -398,13 +413,14 @@ with subtest("withdraw: a node that misses a part, or its power, is not asked an
     for unit in ("dnsdist", "bind", "blocky", "knot-resolver"):
         dns3.succeed(f"systemctl stop {unit}")
         away = wait_for(f"withdrawn without {unit}", lambda: not announced(), 15)
-        assert "dns_shared_address_announced 0" in dns3.succeed("cat /run/dns-shared/dns.prom")
+        wait_for("the metric says so", lambda: "dns_shared_address_announced 0" in dns3.succeed("cat /run/dns-shared/dns.prom"), 5)
         dns3.succeed(f"systemctl start {unit}")
         back = wait_for(f"announced with {unit}", announced, 45)
         print(f"{unit}: withdrawn after {away:.1f} s, back after {back:.1f} s")
         wait_for("the whole stack", lambda: works(SHARED))
     dns3.succeed("systemctl stop dns-shared-address")
     wait_for("withdrawn without the check", lambda: not announced(), 5)
+    assert "dns_shared_address_announced 0" in dns3.succeed("cat /run/dns-shared/dns.prom")
     dns3.succeed("systemctl start dns-shared-address")
     wait_for("the announcement", announced)
     assert "dns_shared_address_announced 1" in outside.succeed(f"curl -sf --interface 10.1.20.10 http://{DNS3}:9100/metrics")
@@ -415,7 +431,7 @@ with subtest("withdraw: a node that misses a part, or its power, is not asked an
     wait_for("the whole stack", lambda: works(SHARED))
 
 with subtest("reinstall: a node without any zone fetches them all"):
-    dns3.succeed("systemctl stop bind; rm -rf /var/lib/named; systemd-tmpfiles --create; systemctl start bind")
+    dns3.succeed("systemctl stop bind && rm -rf /var/lib/named && systemd-tmpfiles --create && systemctl start bind")
     wait_for("dns3 has every zone", lambda: has_copies(dns3) and has_cluster_zone(dns3), 30)
     wait_for("the announcement", announced)
 

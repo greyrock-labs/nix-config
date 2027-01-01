@@ -29,8 +29,8 @@ is live.
 
 ## Task 3: dns-01 switches
 
-- [ ] nix-config B: traits `dns`, `dnsSync` and `technitiumBackup` off, `dnsNode` on with `announce = true`; `network.static.dns` as dns-02's; dns-01 joins the
-  reboot checks of the other two. The Technitium modules stay in the repository until step 9, so that a revert is enough. dns-01's host then sets what dns-02's
+- [ ] nix-config B: traits `dns`, `dnsSync` and `technitiumBackup` off, `dnsNode` on with `announce = true`; the host's own `network.static.dns` goes; dns-01 joins the
+  reboot checks of the other two (`peers`), and has both of them in its own. dns-02 and dns-03 have each other since step 6. The Technitium modules stay in the repository until step 9, so that a revert is enough. dns-01's host then sets what dns-02's
   sets: compare the two files, only name, address, MAC, disk, `comin.deployDelay` and the reboot night differ.
 - [ ] Gone from the DNSEndpoint: `dns-01` and `dns-01-dns-sync`. Nothing else goes.
 - [ ] Docs: `docs/servers/README.md`, `docs/dns-records.md`.

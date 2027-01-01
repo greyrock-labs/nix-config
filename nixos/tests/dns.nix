@@ -347,7 +347,7 @@ pkgs.testers.runNixOSTest {
         wantedBy = [ "multi-user.target" ];
         before = [ "knot-resolver.service" ];
         serviceConfig = {
-          ExecStart = "${lib.getExe pkgs.tcpdump} -l -n -i any udp dst port 53 and (${
+          ExecStart = "${lib.getExe pkgs.tcpdump} -l -n -i any dst port 53 and (${
             lib.concatMapStringsSep " or " (a: "dst host ${a}") vps
           })";
           StandardOutput = "append:/var/log/asked";

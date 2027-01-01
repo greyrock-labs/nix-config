@@ -31,11 +31,11 @@ in
         lib.types.submodule {
           options = {
             keepalive = lib.mkOption {
-              type = lib.types.ints.positive;
+              type = lib.types.ints.between 1 65535;
               description = "Seconds between two signs of life.";
             };
             hold = lib.mkOption {
-              type = lib.types.ints.positive;
+              type = lib.types.ints.between 3 65535;
               description = "Seconds without one after which a neighbor drops this host's routes.";
             };
           };

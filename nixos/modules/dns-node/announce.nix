@@ -46,8 +46,14 @@ in
       startLimitIntervalSec = 0;
       serviceConfig = {
         ExecStart = "${lib.getExe check} ${addresses.dnsShared} ${metricsDir}/dns.prom";
-        # Whatever ended it, nobody looks any more, so the address goes.
-        ExecStopPost = "-${lib.getExe' pkgs.iproute2 "ip"} address flush dev dns-shared";
+        # Whatever ended it, nobody looks any more, so the address goes, and the metrics say so.
+        ExecStopPost = [
+          "-${lib.getExe' pkgs.iproute2 "ip"} address flush dev dns-shared"
+          "-${pkgs.writeShellScript "dns-shared-address-stopped" ''
+            echo "dns_shared_address_announced 0" >${metricsDir}/dns.prom.tmp
+            ${lib.getExe' pkgs.coreutils "mv"} ${metricsDir}/dns.prom.tmp ${metricsDir}/dns.prom
+          ''}"
+        ];
         Restart = "always";
         RestartSec = 2;
       };

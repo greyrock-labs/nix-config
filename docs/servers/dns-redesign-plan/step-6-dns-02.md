@@ -23,8 +23,8 @@ Both are harmless while dns-02 does not listen on 5301.
 ## Task 2: dns-02 switches
 
 - [ ] Before: dns-01's Technitium is good (blackbox), dns-01's nightly Technitium backup is there. Nothing else waits to be merged.
-- [ ] nix-config B, dns-02's host only: trait `dns` off, `dnsNode` on, `dnsNode = { address; announce = true; peers = [ "dns-03" ]; }`; `network.static.dns` = `127.0.0.1`, then dns-03
-  and dns-01. In dns-03's host: `peers = [ "dns-02" ]`, its reboot check. `dns-02.greyrock.io` (the console) leaves the DNSEndpoint; nothing else does.
+- [ ] nix-config B, dns-02's host only: trait `dns` off, `dnsNode` on, `dnsNode = { address; announce = true; peers = [ "dns-03" ]; }`; the host's own
+  `network.static.dns` goes, because the trait sets it. In dns-03's host: `peers = [ "dns-02" ]`, its reboot check. `dns-02.greyrock.io` (the console) leaves the DNSEndpoint; nothing else does.
 - [ ] The technitium external-dns names `dns-02.greyrock.io` as its failover URL. It stays there unused; only an outage of dns-01 would show it. Say so in the pull request.
 - [ ] Docs: `docs/servers/README.md`.
 - [ ] The owner's go. Merge outside the evening. dns-02's DNS is away while it switches; clients have dns-01, or `10.1.25.22` from dns-03. Watch `comin_deployment_info`, not SSH.

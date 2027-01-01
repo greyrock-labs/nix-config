@@ -49,7 +49,7 @@ in
       description = "The cluster's name servers, from which greyrock.io is copied.";
     };
     fallback = lib.mkOption {
-      type = lib.types.listOf (
+      type = lib.types.nonEmptyListOf (
         lib.types.submodule {
           options = {
             address = lib.mkOption {
@@ -105,11 +105,17 @@ in
       autoReboot.checks.dns-node = lib.getExe (
         pkgs.writeShellApplication {
           name = "reboot-check-dns-node";
-          runtimeInputs = [ pkgs.dig ];
+          runtimeInputs = [
+            pkgs.dig
+            pkgs.gnugrep
+          ];
+          # What a node needs to have the shared address (shared-address.sh), and a public name.
           text = lib.concatMapStrings (peer: ''
-            for question in "internal.greyrock.io SOA" "cloudflare.com A"; do
+            for question in "internal.greyrock.io SOA" "bao.greyrock.io A" "blocky-check.internal.greyrock.io A" \
+              "knot-check.internal.greyrock.io A" "cloudflare.com A"; do
+              # A record, and not one of dig's own remarks, which begin with a semicolon.
               # shellcheck disable=SC2086
-              answer=$(dig +noall +answer +time=3 +tries=2 @${addresses.${peer}.address} $question) && [ -n "$answer" ] ||
+              dig +noall +answer +time=3 +tries=2 @${addresses.${peer}.address} $question | grep '^[^;]' >/dev/null ||
                 { echo "${peer} does not answer $question"; exit 1; }
             done
           '') cfg.peers;

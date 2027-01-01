@@ -50,7 +50,8 @@ empty private reverse zones), `nixos/modules/nas/bgp.nix`, now `nixos/modules/bg
 ### 2a. Options
 
 `mySystem.dnsNode.{address,announce,clusterServers,fallback,peers}`, described in `default.nix`. `peers` is the list of the reboot check: the other DNS nodes that are
-there already, empty for dns-03 until step 6. `fallback` has no `tls`: it is always TLS.
+there already, empty for dns-03 until step 6. Each must answer an internal name, `bao.greyrock.io`, a public name, and through its Blocky and its Knot; dnsdist sends the check names of those
+two to them, for everyone. `fallback` has no `tls`: it is always TLS.
 
 ### 2b. dnsdist
 
@@ -77,7 +78,7 @@ there already, empty for dns-03 until step 6. `fallback` has no `tls`: it is alw
 
 ### 2e. BIND
 
-Forwards to dnsdist's recursion port `127.0.0.1:5304`, not to Knot itself as first planned: an alias to a public name would have had neither the fallback nor an old answer. Recursion for loopback only, secondary of every zone, `privateReverse` in `nixos/modules/bind/internal-zones.nix` for both BIND and dnsdist.
+Forwards to dnsdist's recursion port `127.0.0.1:5304`, not to Knot itself as first planned: an alias to a public name would have had neither the fallback nor an old answer. Recursion for loopback only, secondary of the internal zones and `greyrock.io`, primary of an empty zone for every other private address: `privateReverse` in `nixos/modules/bind/internal-zones.nix` for both BIND and dnsdist.
 
 ### 2f. Starting alone
 
@@ -90,7 +91,7 @@ As planned. The NAS's system is the same as before.
 ### 2h. The rest
 
 - **Metrics:** Blocky and the BIND exporter both have Go's own metrics, so Vector gives each part's metrics the label `part` (`dnsdist`, `blocky`, `knot`, `bind`). Names to
-  use: `dnsdist_queries`, `blocky_query_total`, `resolver_request_total`, `bind_up`, `vector_*`. Histograms come through unchanged. A stopped part's metrics are gone within a minute.
+  use: `dnsdist_queries`, `blocky_query_total`, `resolver_request_total`, `bind_up`, `vector_*`. Histograms come through unchanged. A stopped part's metrics are gone after 44 to 52 s in the VM, 85 s at the latest.
 - Now and then (1 query in 25 in the VM) Vector sends the newest log entry only together with the next one
   ([vectordotdev/vector#26523](https://github.com/vectordotdev/vector/issues/26523), open). Nothing is lost, and on a real node the next query is never far.
 - Vector does not start when its disk buffer (1 GiB) is larger than the free disk.
@@ -113,7 +114,7 @@ there is signed.
 | `reverse` | A PTR in `1.10` answers; `9.9.168.192.in-addr.arpa` is NXDOMAIN and `outside` never saw it |
 | `one-tunnel-down` | One VPS away: every new name still answers, from the other one or the fallback |
 | `metrics` | All four parts on port 9153, with their own label; gone when the part stops; nothing but metrics; the parts' own ports closed |
-| `reboot-check` | Passes only while the other node answers both questions |
+| `reboot-check` | Passes only while BIND, Blocky, Knot and dnsdist of the other node answer |
 | `servfail-fallback` | A name both tunnel resolvers answer with SERVFAIL gets the fallback's answer within 2 s, over TLS, for a question over UDP and over TCP |
 | `fallback-certificate` | With a certificate for another name the fallback is not used |
 | `tunnels-down` | Tunnel addresses blocked: after the health check a new public name answers from the fallback, also behind an alias in `greyrock.io` |
@@ -217,7 +218,7 @@ nix-config C (the host), then the install, then D (Gatus); home-ops D (router, m
   and the disk's `/dev/disk/by-id/` name, `systemd-analyze has-tpm2` and `cat /sys/class/tpm/tpm0/tpm_version_major` (2), UEFI. MAC, serial and address go in NetBox (device, interface, the address step 2 reserved).
 - [ ] The key `kv/hosts/dns-03/bind-transfer-tsig`, as in [the plan](../dns-redesign-plan.md#making-a-tsig-key).
 - [ ] nix-config C: `nixos/hosts/dns-03/{default,hardware,disko}.nix`, modelled on dns-02's; `flake.nix`.
-  - `network.static` with dns-03's address, gateway `10.1.20.1`, `dns = [ "127.0.0.1" ]` and then dns-01 and dns-02.
+  - `network.static` with dns-03's address, gateway `10.1.20.1`. No `dns`: the trait sets it, 127.0.0.1 and then dns-01 and dns-02.
   - Traits `server`, `sshServer`, `comin`, `nodeExporter`, `smartctlExporter`, `openbaoAgent`, `dnsNode`; nothing else.
   - `dnsNode.address`; no `announce` before step 5.
   - On dhcp-01 and dhcp-02: `bind.internal.secondaries` gets `"dns-03"`. BIND restarts there, Kea does not: check it in CI's diff.

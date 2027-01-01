@@ -46,6 +46,8 @@
           encoding.codec = "json";
           framing.method = "newline_delimited";
           healthcheck.enabled = false;
+          # The place in the journal moves on only when the entries are in the buffer on the disk.
+          acknowledgements.enabled = true;
           buffer = {
             type = "disk";
             max_size = 1073741824;
