@@ -1,0 +1,53 @@
+# Secrets: sops for the hosts, 1Password for the cluster
+
+Where secrets are once [the plan](dns-redesign-plan.md) is done. The owner decided the direction on 2027-01-01. Until a host or app has moved, [the plan](dns-redesign-plan.md#where-we-are) says where its secrets are. How to get there: [step 1](dns-redesign-plan/step-01-sops.md) and [step 12](dns-redesign-plan/step-12-openbao-off.md).
+
+## At a glance
+
+| Who reads secrets | From |
+|---|---|
+| The NixOS hosts | Files in this repository, encrypted with [sops](https://github.com/getsops/sops) for the hosts that need them |
+| The cluster | 1Password, through a Connect server in the cluster |
+| The agent, on both workstations | 1Password, its own vault |
+
+As zariel has it. There is no secret server at home that everything waits for, so no unlocker and no backup of it.
+
+## 1Password
+
+The owner's account is a Families plan with four vaults:
+
+| Vault | Holds | Who reads it |
+|---|---|---|
+| Private | The owner's own logins | The owner |
+| Infrastructure | Infrastructure secrets, disk recovery keys, the hosts' age keys, Talos's secrets | The owner |
+| Kubernetes | Everything the cluster uses | Connect; whether the agent too, the owner decides when making its account |
+| Agent | The agent's GitHub token, SSH key and key for the reservations | The agent |
+
+- **Connect** has no limit on requests, except when it fetches something for the first time ([Connect](https://www.1password.dev/connect/)).
+- **Only the agent has a service account.** A Families plan allows 1,000 requests a day for all service accounts together ([limits](https://www.1password.dev/service-accounts/rate-limits/)), so no host, CI job or cluster gets one, and the agent reads in batches.
+- It is one account, `claude-code`, for both workstations: an accepted exception to "one credential, one consumer" (owner). Its token is in each workstation's keyring.
+- An account's rights are per vault and cannot be changed later ([docs](https://www.1password.dev/service-accounts/get-started/)). The agent does not get Infrastructure, which has every disk and host key.
+
+## Files in this repository
+
+- One file per secret, `secrets/<host>/<name>.yaml`, encrypted for the hosts that use it and for the owner. A key with two ends on two hosts is one file for both.
+- The agent can add or replace a file and cannot read one. The one exception is the DHCP reservations ([why](dns-redesign.md#reservations)).
+- Every secret still has one consumer, is recorded, and is revoked when its reader goes. "Stored at" in its record is the file, or the item and field in 1Password. Deleting a file does not take it out of the history, so **revoking at the issuer is what counts**.
+
+## The age keys
+
+The repository is public, so an encrypted file can be kept today and opened when the key's mathematics is broken. All keys are therefore age's hybrid ones (ML-KEM-768 with X25519), which begin with `age1pq1`.
+
+| Key | Opens | Kept |
+|---|---|---|
+| One per host | That host's files | On the host, `/var/lib/sops-nix/key.txt`, for root; and in the vault Infrastructure, so a reinstall gives the same one |
+| The owner's | Every file | 1Password only, for a lost host key |
+| The agent's | `secrets/gateway/reservations` and nothing else | The vault Agent; in use on tmpfs only. |
+
+- **Not the SSH host keys**, which sops-nix and zariel use: they are not safe this way. `sops.age.sshKeyPaths` and `sops.gnupg.sshKeyPaths` are empty lists.
+- **One classical key among a file's recipients undoes it, and sops does not warn.** So CI refuses a recipient that does not begin with `age1pq1`, a file with another kind of key, a file whose recipients differ from its rule in `.sops.yaml`, and the agent's key on any other file than the reservations.
+- A host's key is made on tmpfs with `age-keygen -pq`. nixos-anywhere gets it with `--extra-files`.
+- The VPSs' disks are not encrypted, so their provider could read their key. A VPS's key opens only that VPS's files.
+- **A key that leaked** means that every secret it ever opened is replaced at its issuer, the ones in the history too.
+
+Tried on 2027-01-01 with throwaway keys (age 1.4.0, sops 3.13.3, both from `nixpkgs-stable`): a file for two such keys opens with either and not with another; a classical key added to it opened it, without a word from sops.

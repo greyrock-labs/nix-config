@@ -1,4 +1,5 @@
-# Task 6 of docs/servers/dns-redesign-plan/step-2-dhcp-nodes.md: Kea moves from dns1 and dns2 to dhcp1 and dhcp2.
+# Kea moves from dns1 and dns2 to dhcp1 and dhcp2, a move that the plan no longer has (docs/servers/dns-redesign-plan/built.md).
+# "Task 6" below is that earlier plan's.
 
 
 def switch(node, config=None):

@@ -11,7 +11,7 @@
     kea = "10.1.20.30";
   };
 
-  # The machines DHCP moves to (docs/servers/dns-redesign-plan.md, step 2), not installed yet. Each takes over one of
+  # Two machines that do not come: step 4, task 5 of docs/servers/dns-redesign-plan.md takes them out. Each was to take over one of
   # Kea's two addresses, so `kea` is the same as above; only one machine at a time has it.
   dhcp-01 = {
     address = "10.1.20.27";
@@ -22,7 +22,7 @@
     kea = "10.1.20.30";
   };
 
-  # The third DNS node and the utility node of the same plan, not installed yet.
+  # These two do not come either: step 2, task 2 gives their addresses to ns-01 and ns-02.
   dns-03.address = "10.1.20.34";
   util-01.address = "10.1.20.35";
 
