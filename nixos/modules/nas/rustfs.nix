@@ -7,7 +7,7 @@
 }:
 let
   cfg = config.mySystem.rustfs;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   consoleUrl = "https://rustfs.greyrock.io";
   issuer = "https://auth.greyrock.io";
   mountPoint = n: "/mnt/rustfs/${toString n}";
@@ -121,12 +121,21 @@ in
     };
 
     # The root key, for setup and for when Pocket ID is down, and the OIDC client in Pocket ID.
-    mySystem.openbaoAgent.secrets.rustfs-env = {
-      template = ''
-        {{ with secret "kv/data/hosts/nas/rustfs" }}RUSTFS_ACCESS_KEY={{ .Data.data.access_key }}
-        RUSTFS_SECRET_KEY={{ .Data.data.secret_key }}{{ end }}
-        {{ with secret "kv/data/cluster-push/pocket-id-rustfs" }}RUSTFS_IDENTITY_OPENID_CLIENT_ID={{ .Data.data.client_id }}
-        RUSTFS_IDENTITY_OPENID_CLIENT_SECRET={{ .Data.data.client_secret }}{{ end }}
+    mySystem.secrets.rustfs-env = {
+      values =
+        lib.genAttrs [ "access_key" "secret_key" ] (key: {
+          path = "hosts/nas/rustfs";
+          inherit key;
+        })
+        // lib.genAttrs [ "client_id" "client_secret" ] (key: {
+          path = "cluster-push/pocket-id-rustfs";
+          inherit key;
+        });
+      content = v: ''
+        RUSTFS_ACCESS_KEY=${v.access_key}
+        RUSTFS_SECRET_KEY=${v.secret_key}
+        RUSTFS_IDENTITY_OPENID_CLIENT_ID=${v.client_id}
+        RUSTFS_IDENTITY_OPENID_CLIENT_SECRET=${v.client_secret}
       '';
       units = [ "rustfs.service" ];
     };

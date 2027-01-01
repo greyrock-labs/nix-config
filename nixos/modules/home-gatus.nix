@@ -27,16 +27,9 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = config.mySystem.traits.openbaoAgent;
-        message = "mySystem.homeGatus reads its credentials from OpenBao: set mySystem.traits.openbaoAgent.";
-      }
-    ];
-
     services.gatus = {
       enable = true;
-      environmentFile = config.mySystem.openbaoAgent.secrets.gatus-env.path;
+      environmentFile = config.mySystem.secrets.gatus-env.path;
       settings = {
         web.address = "127.0.0.1";
         storage = {
@@ -83,11 +76,25 @@ in
     # Read by systemd (EnvironmentFile), so root-only. Pushover's application token is the Gatus app's, which every Gatus
     # uses. The three paths are the cluster's: a host's policy allows them through its entry in home-ops
     # scripts/openbao/nixos_hosts.yaml.
-    mySystem.openbaoAgent.secrets.gatus-env = {
-      template = ''
-        HEARTBEAT_TOKEN={{ with secret "kv/data/cluster/gatus" }}{{ index .Data.data "${key}_home_heartbeat_token" }}{{ end }}
-        PUSHOVER_TOKEN={{ with secret "kv/data/cluster/pushover-gatus" }}{{ .Data.data.password }}{{ end }}
-        PUSHOVER_USER_KEY={{ with secret "kv/data/cluster/pushover" }}{{ .Data.data.userkey_todd }}{{ end }}
+    mySystem.secrets.gatus-env = {
+      values = {
+        heartbeat = {
+          path = "cluster/gatus";
+          key = "${key}_home_heartbeat_token";
+        };
+        pushover = {
+          path = "cluster/pushover-gatus";
+          key = "password";
+        };
+        user = {
+          path = "cluster/pushover";
+          key = "userkey_todd";
+        };
+      };
+      content = v: ''
+        HEARTBEAT_TOKEN=${v.heartbeat}
+        PUSHOVER_TOKEN=${v.pushover}
+        PUSHOVER_USER_KEY=${v.user}
       '';
       units = [ "gatus.service" ];
     };

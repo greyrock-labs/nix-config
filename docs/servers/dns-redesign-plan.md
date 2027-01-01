@@ -33,7 +33,7 @@ On 2027-01-01.
 
 ### What is built already, and what has to change on it
 
-All of it was built on 2026-12-31 for an earlier plan. It stays, and is adapted. How it was built and proven: [the record](dns-redesign-plan/built.md).
+All of it but sops (2027-01-01, step 1) was built on 2026-12-31 for an earlier plan. It stays, and is adapted. How it was built and proven: [the record](dns-redesign-plan/built.md).
 
 | Built | State | Still to change | Where |
 |---|---|---|---|
@@ -43,6 +43,7 @@ All of it was built on 2026-12-31 for an earlier plan. It stays, and is adapted.
 | The cluster's BIND, and two external-dns that write to it | Running; nobody asks it. Two addresses, `10.1.25.45` and `.46`, both by way of k8s-01 | One address, `10.1.25.45`, over all three pods and from all three cluster nodes; no copy for a DNS node | Step 2, task 2; step 3, task 4 |
 | The module for a DNS node, with its VM test | Merged; no host uses it | The names ns-01 to ns-03; ask the cluster instead of keeping a copy; the rules for guests and Private Relay; zariel's health check; longer waiting for Blocky | Step 2, tasks 2 and 3 |
 | The modules for DHCP with names and for BIND, with their VM test | Merged; no host uses them | One server instead of two; reservations from the encrypted file; Matchbox | Step 2, task 1 |
+| sops for a host, beside OpenBao, with its VM test | Merged; no host uses it | Each host's key and files | Steps 2 to 5; step 12 |
 | The static list | Merged; no host uses it | Other names in it | Step 2, tasks 1 and 2; step 11 |
 | Access to OpenBao for dhcp-01, dhcp-02 and dns-03, and one stored key for dns-03 | In home-ops; no host uses it. The cluster's secondaries read the key | Removed, the key from the secondaries first: these machines do not come | Step 2, tasks 1 and 2 |
 | `10.1.25.22`, AS 64517 and the nodes' addresses in NetBox | Reserved | Two names | Step 2, task 2 |
@@ -151,7 +152,7 @@ Nothing is imported into the new BINDs: their zones start empty and are filled b
 | Check names | `blocky-check`, `knot-check` and `upstream-check`, each under `internal.greyrock.io`; held by Blocky, the node's Knot and the VPSs' Knot, in no zone; `bind-check`, a zone of its own on each node. And one real name from the Pro++ list, which Knot holds too, so that Blocky has something to block |
 | TSIG key names | `kea-<host>`, `transfer-<host>`, `external-dns`, `external-dns-crd`, `cluster-transfer`; all `hmac-sha256` |
 | Field of a TSIG key | `secret` (base64), the only one in its file in sops or its path in OpenBao |
-| VM tests | `.#checks.x86_64-linux.dhcp`, `.dns` and `.nas` exist; `.sops` comes in step 1, `.gateway` in step 3. CI boots only those that `scripts/flake-vm-tests.sh` names |
+| VM tests | `.#checks.x86_64-linux.dhcp`, `.dns`, `.nas` and `.sops` exist; `.gateway` comes in step 3. CI boots only those that `scripts/flake-vm-tests.sh` names |
 
 ## Making a TSIG key
 

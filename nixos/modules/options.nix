@@ -29,6 +29,7 @@
       onePassword = lib.mkEnableOption "the 1Password desktop app and its SSH agent";
       comin = lib.mkEnableOption "comin: pulling main of the repository and switching to it (never reboots)";
       openbaoAgent = lib.mkEnableOption "the OpenBao agent: rendering this host's secrets with its own AppRole";
+      sops = lib.mkEnableOption "reading this host's secrets from the sops files of this repository, with its own age key";
       sshServer = lib.mkEnableOption "key-only SSH logins for the administrator";
       wakeOnLan = lib.mkEnableOption "waking from a magic packet on the wired network";
       homeBackup = lib.mkEnableOption "a daily restic backup of /home to this machine's own bucket on the NAS";

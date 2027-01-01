@@ -10,7 +10,7 @@ pkgs.runCommand "lint"
       git
       jq
       nixfmt
-      python3
+      (python3.withPackages (p: [ p.pyyaml ]))
       shellcheck
     ];
   }
@@ -38,6 +38,10 @@ pkgs.runCommand "lint"
     python3 scripts/test-netbox-sync.py
     python3 scripts/test-dns-static.py
     python3 scripts/test-compare-kea-leases.py
+    python3 scripts/test-check-sops.py
+
+    echo "sops files"
+    python3 scripts/check-sops.py
 
     touch $out
   ''

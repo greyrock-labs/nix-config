@@ -7,7 +7,7 @@
 let
   cfg = config.mySystem.internalCaddy;
   host = config.networking.hostName;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   domain = "greyrock.io";
 
   site =
@@ -74,13 +74,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = config.mySystem.traits.openbaoAgent;
-        message = "mySystem.internalCaddy reads its credentials from OpenBao: set mySystem.traits.openbaoAgent.";
-      }
-    ];
-
     mySystem.dnsRecords = lib.mapAttrs (_: _: { inherit (cfg) address; }) (
       lib.filterAttrs (_: s: s.dns) cfg.sites
     );
@@ -132,11 +125,21 @@ in
     # a Google Trust Services EAB key that no other ACME account has used, both under kv/hosts/<host>/, which the host's
     # policy host-<host> allows. A change of the variables needs a new secret name: Caddy waits only until the file
     # exists, so under the old name it starts before the agent has written the new variables, and fails.
-    mySystem.openbaoAgent.secrets.caddy-desec-env = {
-      template = ''
-        DESEC_TOKEN={{ with secret "kv/data/hosts/${host}/desec-caddy" }}{{ .Data.data.token }}{{ end }}
-        {{ with secret "kv/data/hosts/${host}/google-trust-services-eab-caddy" }}GTS_EAB_KID={{ .Data.data.kid }}
-        GTS_EAB_HMAC={{ .Data.data.hmac }}{{ end }}
+    mySystem.secrets.caddy-desec-env = {
+      values = {
+        token = {
+          path = "hosts/${host}/desec-caddy";
+          key = "token";
+        };
+      }
+      // lib.genAttrs [ "kid" "hmac" ] (key: {
+        path = "hosts/${host}/google-trust-services-eab-caddy";
+        inherit key;
+      });
+      content = v: ''
+        DESEC_TOKEN=${v.token}
+        GTS_EAB_KID=${v.kid}
+        GTS_EAB_HMAC=${v.hmac}
       '';
       units = [ "caddy.service" ];
     };

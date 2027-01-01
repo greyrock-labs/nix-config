@@ -35,13 +35,6 @@ in
   };
 
   config = lib.mkIf config.mySystem.traits.dns {
-    assertions = [
-      {
-        assertion = config.mySystem.traits.openbaoAgent;
-        message = "mySystem.traits.dns needs mySystem.traits.openbaoAgent (Caddy's secrets).";
-      }
-    ];
-
     # DNS to everyone, Caddy's 80 and 443 to everyone (Docker published Traefik's on Fedora), and Technitium's cluster
     # API only to the other node. Technitium's console (5380) stays closed: Caddy on this host reaches it.
     # As home-ops ansible/dns/playbook.yaml set firewalld (tag `firewall`).

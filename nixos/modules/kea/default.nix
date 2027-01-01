@@ -8,7 +8,7 @@ let
   addresses = import ../../addresses.nix;
   cfg = config.mySystem.kea;
   host = config.networking.hostName;
-  secrets = config.mySystem.openbaoAgent.secrets;
+  secrets = config.mySystem.secrets;
   # kea-sync writes Kea's whole configuration here; Kea reads it through /etc/kea/dhcp4-server.conf. Both run as Kea's
   # user and share its state directory (/var/lib/private/kea, DynamicUser), where the leases are too.
   keaConfig = "/var/lib/kea/kea-dhcp4.conf";
@@ -126,10 +126,6 @@ in
             message = "mySystem.kea.keaAddress is not the address that kea-base.json gives ${cfg.serverName} (mySystem.kea.serverName).";
           }
           {
-            assertion = config.mySystem.traits.openbaoAgent;
-            message = "mySystem.traits.kea needs mySystem.traits.openbaoAgent (kea-sync's secrets).";
-          }
-          {
             assertion = cfg.syncListen != cfg.keaAddress;
             message = "mySystem.kea.syncListen must not be the Kea address: it is absent while mySystem.kea.active is false.";
           }
@@ -182,17 +178,19 @@ in
 
         # kea-sync's read-only NetBox token (`kea-sync <host>` in NetBox) and the secret NetBox signs its webhook with. The
         # host's policy host-<host> allows kv/hosts/<host>/*.
-        mySystem.openbaoAgent = {
-          # OpenBao is on the NAS, which can come up long after this host: kea-sync waits for its secrets without a limit.
-          waitForServer = true;
-          secrets.kea-sync-env = {
-            template = ''
-              {{ with secret "kv/data/hosts/${host}/kea-sync" }}NETBOX_TOKEN={{ .Data.data.netbox_token }}
-              WEBHOOK_SECRET={{ .Data.data.webhook_secret }}{{ end }}
-            '';
-            units = [ "kea-sync.service" ];
-          };
+        mySystem.secrets.kea-sync-env = {
+          values = lib.genAttrs [ "netbox_token" "webhook_secret" ] (key: {
+            path = "hosts/${host}/kea-sync";
+            inherit key;
+          });
+          content = v: ''
+            NETBOX_TOKEN=${v.netbox_token}
+            WEBHOOK_SECRET=${v.webhook_secret}
+          '';
+          units = [ "kea-sync.service" ];
         };
+        # OpenBao is on the NAS, which can come up long after this host: kea-sync waits for its secrets without a limit.
+        mySystem.openbaoAgent.waitForServer = true;
         # This name is in a zone the house's own DNS serves, which may not be up when the agent logs in.
         networking.hosts.${addresses.nasServices} = [ "bao.greyrock.io" ];
       }
@@ -284,9 +282,13 @@ in
           };
         };
         # On the disk, as BIND's keys are, so names are written after a power cut without OpenBao.
-        mySystem.openbaoAgent.secrets.kea-ddns-tsig = lib.mkIf cfg.ddns {
-          path = "/var/lib/dns-keys/kea-ddns";
-          template = ''{{ with secret "kv/data/hosts/${host}/kea-ddns-tsig" }}{{ .Data.data.secret }}{{ end }}'';
+        mySystem.secrets.kea-ddns-tsig = lib.mkIf cfg.ddns {
+          onDisk = "/var/lib/dns-keys/kea-ddns";
+          values.secret = {
+            path = "hosts/${host}/kea-ddns-tsig";
+            key = "secret";
+          };
+          content = v: v.secret;
           units = [ "kea-dhcp-ddns-server.service" ];
         };
 
