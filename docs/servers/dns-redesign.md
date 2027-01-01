@@ -211,7 +211,7 @@ Follows zariel's `bind/primary`, `bind/secondary` and `external-dns/bind`, in ho
 
 - **Primary:** one pod with a volume that kopiur backs up hourly and restores by itself, `greyrock.io` as a zone that takes updates from the two external-dns keys only. Reached only inside the cluster.
 - **Secondaries:** a StatefulSet of two, with a disruption budget and spread over nodes, notified by the primary with a key. Each has its own load-balancer address
-  from Cilium's pool.
+  from Cilium's pool. Both addresses are announced by k8s-01, the only cluster node that speaks BGP.
 - Each has a bind-exporter and a network policy.
 
 Two things differ from zariel's, because the nodes keep a copy: the secondaries allow transfers to the three nodes, with a key per node, and notify them. The
@@ -311,11 +311,11 @@ records by zone transfer, `policy: sync`:
 
 | Instance | Sources | Owner id |
 |---|---|---|
-| `external-dns-bind` | `gateway-httproute`, `service` | `main` |
-| `external-dns-bind-crd` | `crd` (DNSEndpoints) | `main-crd` |
+| `externaldns-bind` | `gateway-httproute`, `service` | `main` |
+| `externaldns-bind-crd` | `crd` (DNSEndpoints) | `main-crd` |
 
-Different owner ids keep one from deleting the other's records. Both keep the label filter `dns-scope!=external`. The second one's `--managed-record-types` needs A and AAAA
-beside zariel's CNAME, HTTPS and TXT. `mySystem.dnsRecords` and that file stay as they
+Different owner ids keep one from deleting the other's records. Both keep the label filter `dns-scope!=external`. The second one manages A, AAAA,
+CNAME and TXT; external-dns 0.24 has no HTTPS. `mySystem.dnsRecords` and that file stay as they
 are. `externaldns-desec` is not touched.
 
 ## VPS resolvers
@@ -353,8 +353,8 @@ Each is new, has one consumer and is recorded in the pull request that uses it.
 | TSIG key, Kea | `kv/hosts/<host>/kea-ddns-tsig`, one per host | Kea on dhcp-01 and dhcp-02 |
 | NetBox token and webhook secret | `kv/hosts/<host>/kea-sync`, one per host | `kea-sync` on dhcp-01 and dhcp-02 |
 | TSIG key, transfer | `kv/hosts/<host>/bind-transfer-tsig`, one per host | BIND on dhcp-02 and on each DNS node, from dhcp-01 and dhcp-02 |
-| TSIG key, external-dns | `kv/cluster/bind-external-dns` | `external-dns-bind`, to the cluster's primary |
-| TSIG key, external-dns for DNSEndpoints | `kv/cluster/bind-external-dns-crd` | `external-dns-bind-crd`, to the cluster's primary |
+| TSIG key, external-dns | `kv/cluster/bind-external-dns` | `externaldns-bind`, to the cluster's primary |
+| TSIG key, external-dns for DNSEndpoints | `kv/cluster/bind-external-dns-crd` | `externaldns-bind-crd`, to the cluster's primary |
 | TSIG key, cluster transfer and notify | `kv/cluster/bind-transfer` | the cluster's primary and secondaries |
 | TSIG key, `greyrock.io` transfer | `kv/hosts/<host>/bind-cluster-tsig`, one per host | BIND on each DNS node, from the cluster's secondaries |
 

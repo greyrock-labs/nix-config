@@ -68,7 +68,7 @@ Nothing else overlaps.
 | dns-03, dhcp-01, dhcp-02, util-01 | `addresses.<host>.address`, all four chosen in step 2, task 1 |
 | Kea's addresses | `10.1.20.29` on dhcp-01, `10.1.20.30` on dhcp-02 (`addresses.<host>.kea`); until step 2, task 6 on dns-01 and dns-02 |
 | Kea's names for the pair | `dns-01` for the primary at `.29`, `dns-02` for the standby at `.30`, whichever machine has the address; they never change |
-| Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, checked in step 3 |
+| Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, live |
 | Traits | `dnsNode` (the new stack), `dhcpNode` (Kea with names, and BIND), `kea` (Kea and `kea-sync` alone; `dhcpNode` sets it), `netboot` and `openbaoUnseal` (util-01), `dns` (Technitium until step 8) |
 | Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback,peers}`; `mySystem.kea.{interface,address,syncListen,keaAddress,serverName,active,haSources,ddns,hostnames}`; `mySystem.bind.{enable,address,recursion,internal.{role,newZones,primaries,updaters,secondaries}}`; `mySystem.dhcpNode.partner`; `mySystem.netboot.address`; `mySystem.openbaoUnseal.{address,staticKey,previous}` |
 | Ports on a DHCP node | DHCP 67; Kea's failover 8005, `kea-sync` 8090 on the own address, for the cluster nodes only, `kea-dhcp-ddns` `127.0.0.1:53001`; BIND 5301 on loopback and the node's own address |

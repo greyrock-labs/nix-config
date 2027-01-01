@@ -13,7 +13,7 @@ is live.
 ## Task 1: the other ends of dns-01's keys
 
 - [ ] Make `kv/hosts/dns-01/bind-cluster-tsig` and `kv/hosts/dns-01/bind-transfer-tsig`.
-- [ ] home-ops A: `cluster-dns-01` on the secondaries, transfer and notify for `10.1.20.23` port 5301; the primary's init container gets the same key and dns-01 in `/config/copies`. **In the same pull request** the annotation
+- [ ] home-ops A: `cluster-dns-01` on the secondaries, transfer and notify for `10.1.20.23` port 5301; the primary gets the same key as a file of its own, `10.1.20.23 5301 /keys/cluster-dns-01.conf` in `bind/primary/resources/copies`, and egress to port 5301 of dns-01. **In the same pull request** the annotation
   `kustomize.toolkit.fluxcd.io/prune: disabled` on every object of `nix-config-source.yaml` and `nix-config-webhook.yaml`, for task 4. Merge; check that the live
   objects carry it.
 - [ ] nix-config A: dns-01 joins `bind.internal.secondaries` on dhcp-01 and dhcp-02. Merge. It has to be live on both (dhcp-01 30 minutes after the merge) before task 3,
@@ -45,7 +45,7 @@ it up to date. Point DHCP and the redirect at it only after that. If the disk's 
 
 One pull request, home-ops B, the same day. Until then it logs errors, since its server is gone.
 
-`nix-config-dns` applies the DNSEndpoint with all the NixOS hosts' names, `bao.greyrock.io` too. If Flux prunes it, `external-dns-bind-crd` deletes those records
+`nix-config-dns` applies the DNSEndpoint with all the NixOS hosts' names, `bao.greyrock.io` too. If Flux prunes it, `externaldns-bind-crd` deletes those records
 everywhere. Therefore the annotation of task 1, and:
 
 - [ ] Move `nix-config-source.yaml` and `nix-config-webhook.yaml` to `external-dns/bind-crd/` with their annotations, and add them to its `kustomization.yaml`.

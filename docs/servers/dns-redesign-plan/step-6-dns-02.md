@@ -12,7 +12,7 @@ resolver; and later a test in which the owner pulls dns-03's and dns-02's power.
 ## Task 1: the other ends of dns-02's keys
 
 - [ ] Make `kv/hosts/dns-02/bind-cluster-tsig` and `kv/hosts/dns-02/bind-transfer-tsig` ([how](../dns-redesign-plan.md#making-a-tsig-key)).
-- [ ] home-ops: the cluster's secondaries get the key `cluster-dns-02`, a transfer permission and a notify for `10.1.20.25` port 5301; the primary's init container gets the same key and dns-02 in `/config/copies`. Merge. One secondary restarts
+- [ ] home-ops: the cluster's secondaries get the key `cluster-dns-02`, a transfer permission and a notify for `10.1.20.25` port 5301; the primary gets the same key as a file of its own, `10.1.20.25 5301 /keys/cluster-dns-02.conf` in `bind/primary/resources/copies`, and egress to port 5301 of dns-02. Merge. One secondary restarts
   at a time, and both have the zone.
 - [ ] nix-config A: on dhcp-01 and dhcp-02 dns-02 joins `bind.internal.secondaries`. Both read its transfer key; their policies allow it since step 2. Merge.
   dhcp-02 takes it at once and dhcp-01 after 30 minutes; wait for both (`comin_deployment_info`). The serials are unchanged, dns-03 still transfers, and Kea did not
