@@ -3,9 +3,9 @@ let
   cfg = config.mySystem.bgp;
 in
 {
-  # FRR announcing this host's service address over BGP (trait `bgp`), the way the cluster announces its load balancers.
-  # The settings are those of the FRR container the NAS had under TrueNAS; the router's side is home-ops
-  # docs/network/router-baseline.md.
+  # FRR announcing this host's service address over BGP (trait `bgp`), the way the cluster announces its load balancers: the
+  # NAS's, and the one the DNS nodes share (nixos/modules/dns-node/announce.nix). The settings are those of the FRR container
+  # the NAS had under TrueNAS; the router's side is home-ops docs/network/router-baseline.md.
   options.mySystem.traits.bgp = lib.mkEnableOption "FRR announcing the host's service addresses over BGP";
 
   options.mySystem.bgp = {
@@ -20,6 +20,29 @@ in
     networks = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       description = "The prefixes to announce.";
+    };
+    importCheck = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Whether a prefix is announced only while this host has it, so that removing the address withdraws it.";
+    };
+    timers = lib.mkOption {
+      type = lib.types.nullOr (
+        lib.types.submodule {
+          options = {
+            keepalive = lib.mkOption {
+              type = lib.types.ints.between 1 65535;
+              description = "Seconds between two signs of life.";
+            };
+            hold = lib.mkOption {
+              type = lib.types.ints.between 3 65535;
+              description = "Seconds without one after which a neighbor drops this host's routes.";
+            };
+          };
+        }
+      );
+      default = null;
+      description = "The session's timers; null keeps FRR's. Each side offers its own, and the shorter hold time counts.";
     };
     neighbors = lib.mkOption {
       type = lib.types.attrsOf (
@@ -49,8 +72,12 @@ in
         router bgp ${toString cfg.asn}
          bgp router-id ${cfg.routerId}
          no bgp ebgp-requires-policy
-         no bgp network import-check
+         ${lib.optionalString (!cfg.importCheck) "no "}bgp network import-check
         ${
+          lib.optionalString (
+            cfg.timers != null
+          ) " timers bgp ${toString cfg.timers.keepalive} ${toString cfg.timers.hold}\n"
+        }${
           lib.concatStrings (
             lib.mapAttrsToList (
               address: n:

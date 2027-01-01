@@ -310,6 +310,29 @@ dhcp-02 are installed in [step 2, task 4](dns-redesign-plan/step-2-dhcp-nodes.md
 `nixos/tests/dhcp.nix` boots both nodes beside today's pair in two parts: `dhcp` (names, transfers, reinstall, failover, power cut) and `dhcp-move` (Kea's move and its ways
 back).
 
+### DNS nodes
+
+`nixos/modules/dns-node/`, trait `dnsNode`: dnsdist, Blocky, Knot Resolver and BIND. **No host has it yet**; dns-03 is installed in
+[step 3, task 5](dns-redesign-plan/step-3-new-stack.md#task-5-dns-03). A host sets `mySystem.dnsNode.address`, and `announce` and `peers` when it is their turn.
+
+- **dnsdist** (port 53) chooses: `internal.greyrock.io` and the private reverse zones to BIND; names below `greyrock.io` to BIND, and to recursion when BIND has no such name; the
+  servers', containers' and management networks to recursion; everyone else to Blocky, which asks recursion through `127.0.0.1:5304`.
+- **Recursion** is Knot, which asks the two VPSs, and after it Quad9 and Cloudflare over TLS: on a SERVFAIL, and while the VPSs do not answer. Without internet, once the health checks
+  have seen that (within 15 s), answers up to a day old come at once from a second port of Knot, made for that with Lua (`knot.nix`). BIND asks recursion too, for an alias to a public name.
+- **Blocky** blocks with the lists on its disk and fetches them every four hours. `dga7`, `Typo` and the fake news list block only the names in them and nothing below. A node whose disk has no lists yet answers without blocking
+  until they are there; if the download fails then, it is tried again after four hours or at a restart, so look at the lists after an install.
+- **BIND** is the module of the DHCP nodes, here a secondary: the internal zones from both DHCP nodes, `greyrock.io` from the cluster. Both kinds of zone can be taken back from here.
+- **The shared address** `10.1.25.22` (`announce`): `dns-shared-address.service` gives it to the host while BIND, Blocky and Knot answer, and FRR announces it while the host has it.
+  Nothing in that check needs the internet. To begin, the node must have `greyrock.io` too. Metrics: `dns_shared_address_announced`, `dns_shared_address_check`, from the node exporter.
+- **Query log:** Blocky writes to the journal; Vector sends each query to VictoriaLogs with `node`, `app`, `client_ip`, `question_name`, `question_type`, `answer`, `response_code`,
+  `response_type`, `response_reason` and `duration_ms`, and keeps up to 1 GiB on the disk while that is away; when that is full, new entries are dropped.
+- **Metrics** of all parts on port 9153 of the own address, from Vector, with the label `part`. The parts' own ports can also change settings and stay on loopback.
+- The TSIG keys are in `/var/lib/dns-keys/`, as on the DHCP nodes: `transfer-<host>` (OpenBao `kv/hosts/<host>/bind-transfer-tsig`) and `cluster-<host>` (`kv/hosts/<host>/bind-cluster-tsig`).
+  They are made at the install, and recorded here then.
+
+Measured in the VM test `dns` (`nixos/tests/dns.nix`): a part that stops takes the node out after 5 to 7 seconds, lost power after 9. One VPS away costs a question now and then two seconds;
+both away, the fallback answers after 2 to 7.
+
 ### Installing
 
 - Every host: nixos-anywhere from the owner's desktop against the running Fedora host (`todd`, passwordless sudo). It

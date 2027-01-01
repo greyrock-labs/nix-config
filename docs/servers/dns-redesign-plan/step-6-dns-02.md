@@ -12,7 +12,7 @@ resolver; and later a test in which the owner pulls dns-03's and dns-02's power.
 ## Task 1: the other ends of dns-02's keys
 
 - [ ] Make `kv/hosts/dns-02/bind-cluster-tsig` and `kv/hosts/dns-02/bind-transfer-tsig` ([how](../dns-redesign-plan.md#making-a-tsig-key)).
-- [ ] home-ops: the cluster's secondaries get the key `cluster-dns-02`, a transfer permission and a notify for `10.1.20.25` port 5301; the primary's init container gets the same key and dns-02 in `/config/copies`. Merge. One secondary restarts
+- [ ] home-ops: the cluster's secondaries get the key `cluster-dns-02`, a transfer permission and a notify for `10.1.20.25` port 5301; the primary gets the same key as a file of its own, `10.1.20.25 5301 /keys/cluster-dns-02.conf` in `bind/primary/resources/copies`, and egress to port 5301 of dns-02. Merge. One secondary restarts
   at a time, and both have the zone.
 - [ ] nix-config A: on dhcp-01 and dhcp-02 dns-02 joins `bind.internal.secondaries`. Both read its transfer key; their policies allow it since step 2. Merge.
   dhcp-02 takes it at once and dhcp-01 after 30 minutes; wait for both (`comin_deployment_info`). The serials are unchanged, dns-03 still transfers, and Kea did not
@@ -23,8 +23,8 @@ Both are harmless while dns-02 does not listen on 5301.
 ## Task 2: dns-02 switches
 
 - [ ] Before: dns-01's Technitium is good (blackbox), dns-01's nightly Technitium backup is there. Nothing else waits to be merged.
-- [ ] nix-config B, dns-02's host only: trait `dns` off, `dnsNode` on, `dnsNode = { address; announce = true; }`; `network.static.dns` = `127.0.0.1`, then dns-03
-  and dns-01. In dns-03's host: dns-02 in the reboot check. `dns-02.greyrock.io` (the console) leaves the DNSEndpoint; nothing else does.
+- [ ] nix-config B, dns-02's host only: trait `dns` off, `dnsNode` on, `dnsNode = { address; announce = true; peers = [ "dns-03" ]; }`; the host's own
+  `network.static.dns` goes, because the trait sets it. In dns-03's host: `peers = [ "dns-02" ]`, its reboot check. `dns-02.greyrock.io` (the console) leaves the DNSEndpoint; nothing else does.
 - [ ] The technitium external-dns names `dns-02.greyrock.io` as its failover URL. It stays there unused; only an outage of dns-01 would show it. Say so in the pull request.
 - [ ] Docs: `docs/servers/README.md`.
 - [ ] The owner's go. Merge outside the evening. dns-02's DNS is away while it switches; clients have dns-01, or `10.1.25.22` from dns-03. Watch `comin_deployment_info`, not SSH.

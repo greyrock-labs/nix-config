@@ -43,6 +43,8 @@ something depends on disappears unnoticed.
 | Owner, 2026-12-31 | The router and all switches keep hard-coded addresses. The static list below is complete |
 | Owner, 2026-12-31 | BIND runs in the cluster as zariel has it: a primary that external-dns writes to, and two secondaries |
 | Owner, 2026-12-31 | Two external-dns for BIND, as zariel has: one for routes and services, one for DNSEndpoints |
+| Owner, 2026-12-31 | Names are published only with a `dns-scope` label: `internal`, `external` or `shared` |
+| Owner, 2026-12-31 | Nothing at home goes out to the internet and back in. `ingress-ext.greyrock.io` is envoy-external's own `10.1.25.41` at home, and the VPS only in public DNS. `cadshosting.com` is served at home too, after the move ([step 9, task 5](dns-redesign-plan/step-9-clean-up.md#task-5-cadshostingcom-at-home)) |
 | Owner, 2026-12-31 | Query logs go to the central log store, as zariel's do |
 | Agent | dhcp-01's BIND is the primary of the internal zones, dhcp-02's a secondary. The static list goes into the same zone, so there too |
 | Agent, approved with the design | The other choices marked "my call" below |
@@ -177,7 +179,8 @@ way in, limited to their three addresses; the read side stays closed to them.
 ### Knot Resolver
 
 Forwards everything to `10.254.53.2` and `10.254.53.6`, validates DNSSEC and serves stale answers. Knot picks the faster upstream; Technitium
-asked both at once. Its stale limit is one day by default, and today's is three.
+asked both at once. Its stale limit is one day by default, and today's is three. Knot tries the VPSs for two to four seconds before it gives an old answer, longer than
+Blocky waits, so dnsdist's last choice is a second port of Knot that gives it at once.
 
 ### BIND
 
@@ -197,7 +200,7 @@ On dhcp-01, each writer has its own TSIG key and an `update-policy` that limits 
 | the static list | `internal.greyrock.io` and the reverse zones, through BIND's local session key |
 | dhcp-02 and the three DNS nodes | nothing; transfers only |
 
-On the DNS nodes BIND allows recursion only to dnsdist on the same node and forwards it to the local Knot, so that an alias to a public name gets a full answer.
+On the DNS nodes BIND allows recursion only to dnsdist on the same node and forwards it to dnsdist's recursion port, so that an alias to a public name gets a full answer, also from the fallback.
 
 The secondaries are the backup of dhcp-01's zones, and `TechnitiumBackup` with its B2 bucket goes. **A reinstalled dhcp-01 must not start empty**: the secondaries
 would either ignore it or copy the empty zones, and the names would be gone everywhere. If its zone files are missing, it first fetches the zones, with their
@@ -210,7 +213,7 @@ Follows zariel's `bind/primary`, `bind/secondary` and `external-dns/bind`, in ho
 
 - **Primary:** one pod with a volume that kopiur backs up hourly and restores by itself, `greyrock.io` as a zone that takes updates from the two external-dns keys only. Reached only inside the cluster.
 - **Secondaries:** a StatefulSet of two, with a disruption budget and spread over nodes, notified by the primary with a key. Each has its own load-balancer address
-  from Cilium's pool.
+  from Cilium's pool. Both addresses are announced by k8s-01, the only cluster node that speaks BGP.
 - Each has a bind-exporter and a network policy.
 
 Two things differ from zariel's, because the nodes keep a copy: the secondaries allow transfers to the three nodes, with a key per node, and notify them. The
@@ -226,7 +229,7 @@ if one has a newer serial, because a snapshot can be an hour old. It does not st
 FRR announces it while a check on the node passes: BIND answers the SOA of `internal.greyrock.io`, and Blocky and Knot answer a name they hold
 themselves. To begin announcing, the node must also have `greyrock.io`; losing that zone later does not withdraw it. **The check never depends on the internet or a VPS**: otherwise an outage there would withdraw all three nodes and take internal names with it.
 Three failures withdraw, and three successes announce again. BGP timers are 3 and 9 seconds, so a node that loses power is gone in under 10 seconds.
-`nixos/modules/nas/bgp.nix` sets `no bgp network import-check`, so it needs an option to follow the address instead.
+FRR follows the address (`importCheck` in `nixos/modules/bgp.nix`; the NAS announces its own without that).
 
 DHCP hands out the shared address first and dns-03's own address second, so clients still have DNS if BGP breaks.
 
@@ -310,11 +313,12 @@ records by zone transfer, `policy: sync`:
 
 | Instance | Sources | Owner id |
 |---|---|---|
-| `external-dns-bind` | `gateway-httproute`, `service` | `main` |
-| `external-dns-bind-crd` | `crd` (DNSEndpoints) | `main-crd` |
+| `externaldns-bind` | `gateway-httproute`, `service` | `main` |
+| `externaldns-bind-crd` | `crd` (DNSEndpoints) | `main-crd` |
 
-Different owner ids keep one from deleting the other's records. Both keep the label filter `dns-scope!=external`. The second one's `--managed-record-types` needs A and AAAA
-beside zariel's CNAME, HTTPS and TXT. `mySystem.dnsRecords` and that file stay as they
+Different owner ids keep one from deleting the other's records. Both take only what is labelled `dns-scope in (internal,shared)`, and the
+deSEC one `dns-scope in (external,shared)`: `internal` is home only, `external` public only, `shared` both, and a name without the label is published nowhere (owner, 2026-12-31). The second one manages A, AAAA,
+CNAME and TXT; external-dns 0.24 has no HTTPS. `mySystem.dnsRecords` and that file stay as they
 are. `externaldns-desec` is not touched.
 
 ## VPS resolvers
@@ -352,8 +356,8 @@ Each is new, has one consumer and is recorded in the pull request that uses it.
 | TSIG key, Kea | `kv/hosts/<host>/kea-ddns-tsig`, one per host | Kea on dhcp-01 and dhcp-02 |
 | NetBox token and webhook secret | `kv/hosts/<host>/kea-sync`, one per host | `kea-sync` on dhcp-01 and dhcp-02 |
 | TSIG key, transfer | `kv/hosts/<host>/bind-transfer-tsig`, one per host | BIND on dhcp-02 and on each DNS node, from dhcp-01 and dhcp-02 |
-| TSIG key, external-dns | `kv/cluster/bind-external-dns` | `external-dns-bind`, to the cluster's primary |
-| TSIG key, external-dns for DNSEndpoints | `kv/cluster/bind-external-dns-crd` | `external-dns-bind-crd`, to the cluster's primary |
+| TSIG key, external-dns | `kv/cluster/bind-external-dns` | `externaldns-bind`, to the cluster's primary |
+| TSIG key, external-dns for DNSEndpoints | `kv/cluster/bind-external-dns-crd` | `externaldns-bind-crd`, to the cluster's primary |
 | TSIG key, cluster transfer and notify | `kv/cluster/bind-transfer` | the cluster's primary and secondaries |
 | TSIG key, `greyrock.io` transfer | `kv/hosts/<host>/bind-cluster-tsig`, one per host | BIND on each DNS node, from the cluster's secondaries |
 
@@ -384,7 +388,7 @@ Each step is live before the next starts, except that 1 and 2 can run side by si
 7. **Everyone**: DHCP on all networks, the redirect and the Talos nodes go to the shared address, and so do the NixOS hosts
    with fixed resolvers. Wait a day, until nothing asks dns-01's Technitium any more.
 8. **dns-01**: Technitium out, the new stack in. `dns-sync`, the Technitium external-dns and the backup stop.
-9. **Clean-up**: secrets, the B2 bucket, Technitium's state, alerts and documentation.
+9. **Clean-up**: secrets, the B2 bucket, Technitium's state, alerts and documentation. And `cadshosting.com` at home, a second zone beside `greyrock.io`.
 
 **The utility node** is a side step, U: at any time before step 8, but never while the NAS's change to DHCP (step 3) or a change to dns-01 is under way. The owner's go is needed
 before the NAS uses it.

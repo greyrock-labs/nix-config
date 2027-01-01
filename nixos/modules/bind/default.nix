@@ -25,8 +25,8 @@ let
       inherit default description;
     };
 
-  # Every TSIG key this server checks or presents: its name, and the OpenBao path that holds it.
-  keys =
+  inherit (cfg) keys;
+  internalKeys =
     lib.listToAttrs (
       map (h: lib.nameValuePair (transferKey h) "hosts/${h}/bind-transfer-tsig") (
         internal.secondaries ++ lib.optional (!primary) host
@@ -36,6 +36,13 @@ let
       map (h: lib.nameValuePair "kea-${h}" "hosts/${h}/kea-ddns-tsig") internal.updaters
     );
   keyFile = name: "${keyDir}/${name}.conf";
+
+  # BIND has empty zones for private addresses built in, but not with a global `forward only`.
+  empty = pkgs.writeText "empty.zone" ''
+    $TTL 300
+    @ IN SOA localhost. hostmaster.greyrock.io. 1 900 60 2419200 60
+    @ IN NS localhost.
+  '';
 
   # An empty zone, for the very first install and for the check of the configuration.
   seed =
@@ -118,7 +125,17 @@ in
     recursion = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Whether BIND also resolves other names.";
+      description = ''
+        Whether BIND also resolves other names, for this host only, through dnsdist's port for recursion (5304,
+        ../dns-node/dnsdist.nix). An alias to a public name then gets a full answer, also from the fallback. BIND answers for
+        every private address itself.
+      '';
+    };
+    keys = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      internal = true;
+      description = "Every TSIG key this server checks or presents: its name, and the OpenBao path that holds it.";
     };
     internal = {
       role = lib.mkOption {
@@ -155,6 +172,8 @@ in
       }
     ];
 
+    mySystem.bind.keys = internalKeys;
+
     services.bind = {
       enable = true;
       directory = "/var/lib/named";
@@ -165,9 +184,11 @@ in
       ];
       listenOnPort = port;
       listenOnIpv6 = [ "none" ];
-      forwarders = [ ];
+      forwarders = lib.optional cfg.recursion "127.0.0.1 port 5304";
+      forward = lib.mkIf cfg.recursion "only";
       extraOptions = ''
         recursion ${lib.boolToYesNo cfg.recursion};
+        ${lib.optionalString cfg.recursion "allow-recursion { 127.0.0.1; };"}
         allow-query { any; };
         dnssec-validation no;
         allow-transfer { none; };
@@ -180,7 +201,14 @@ in
         '') (lib.attrNames keys)}
         statistics-channels { inet 127.0.0.1 port 8053 allow { 127.0.0.1; }; };
       '';
-      zones = lib.genAttrs allZones zone;
+      zones =
+        lib.genAttrs allZones zone
+        // lib.optionalAttrs cfg.recursion (
+          lib.genAttrs zones.privateReverse (_: {
+            master = true;
+            file = empty;
+          })
+        );
       # The build checks the configuration without the keys and the zones, which are on the machine only.
       preCheckConfig =
         lib.concatMapStrings (name: ''

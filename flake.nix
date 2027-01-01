@@ -200,6 +200,14 @@
           specialArgs = { inherit inputs; };
           part = "move";
         };
+        # The DNS nodes (scripts/flake-vm-tests.sh).
+        dns = import ./nixos/tests/dns.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          inherit (nixpkgs-stable) lib;
+          modules = baseModules;
+          specialArgs = { inherit inputs; };
+          resolver = inputs.self.nixosConfigurations.resolver-02;
+        };
         disk-bios-disko = diskBiosCheck.config.system.build.diskoScript;
         # Limine's menu and boot in a VM (scripts/flake-vm-tests.sh).
         limine = import ./nixos/tests/limine.nix {

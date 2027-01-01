@@ -321,7 +321,7 @@ NAS that day by one read-only script, run at the owner's word (`truenas_admin`, 
 | Network | `default.nix` | `enp36s0f0` by its MAC address `9c:6b:00:d2:9d:7d`, `10.1.20.12/24` and `10.1.25.21/32`, MTU 9000. Open: 22, 80 and 443; 2049, the exporters, OpenBao's metrics (9201) and comin from the cluster nodes; 179 from the two BGP peers |
 | Pools | `zfs.nix` | each dataset is mounted by name at `/mnt/<dataset>` and no pool property changes. `zfs mount -a` is off, a dataset that is not listed is not mounted. A missing pool does not stop the boot; what needs it stays down. Scrub monthly, SMART self-tests weekly (short) and on the 15th (long) |
 | NFS | `nfs.nix` | NFSv4 only: Prometheus counted no NFSv3 request in a week (137 million NFSv4) and the cluster mounts with 4.2 |
-| BGP | `bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
+| BGP | `../bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
 | OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
 | zot | `zot.nix` | as its section above says |
 | RustFS (trait `rustfs`) | `rustfs.nix` | on four XFS SSDs, once the pool `drone`: [RustFS](#rustfs) |

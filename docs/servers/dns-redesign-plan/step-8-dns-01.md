@@ -13,7 +13,7 @@ is live.
 ## Task 1: the other ends of dns-01's keys
 
 - [ ] Make `kv/hosts/dns-01/bind-cluster-tsig` and `kv/hosts/dns-01/bind-transfer-tsig`.
-- [ ] home-ops A: `cluster-dns-01` on the secondaries, transfer and notify for `10.1.20.23` port 5301; the primary's init container gets the same key and dns-01 in `/config/copies`. **In the same pull request** the annotation
+- [ ] home-ops A: `cluster-dns-01` on the secondaries, transfer and notify for `10.1.20.23` port 5301; the primary gets the same key as a file of its own, `10.1.20.23 5301 /keys/cluster-dns-01.conf` in `bind/primary/resources/copies`, and egress to port 5301 of dns-01. **In the same pull request** the annotation
   `kustomize.toolkit.fluxcd.io/prune: disabled` on every object of `nix-config-source.yaml` and `nix-config-webhook.yaml`, for task 4. Merge; check that the live
   objects carry it.
 - [ ] nix-config A: dns-01 joins `bind.internal.secondaries` on dhcp-01 and dhcp-02. Merge. It has to be live on both (dhcp-01 30 minutes after the merge) before task 3,
@@ -29,8 +29,8 @@ is live.
 
 ## Task 3: dns-01 switches
 
-- [ ] nix-config B: traits `dns`, `dnsSync` and `technitiumBackup` off, `dnsNode` on with `announce = true`; `network.static.dns` as dns-02's; dns-01 joins the
-  reboot checks of the other two. The Technitium modules stay in the repository until step 9, so that a revert is enough. dns-01's host then sets what dns-02's
+- [ ] nix-config B: traits `dns`, `dnsSync` and `technitiumBackup` off, `dnsNode` on with `announce = true`; the host's own `network.static.dns` goes; dns-01 joins the
+  reboot checks of the other two (`peers`), and has both of them in its own. dns-02 and dns-03 have each other since step 6. The Technitium modules stay in the repository until step 9, so that a revert is enough. dns-01's host then sets what dns-02's
   sets: compare the two files, only name, address, MAC, disk, `comin.deployDelay` and the reboot night differ.
 - [ ] Gone from the DNSEndpoint: `dns-01` and `dns-01-dns-sync`. Nothing else goes.
 - [ ] Docs: `docs/servers/README.md`, `docs/dns-records.md`.
@@ -45,7 +45,7 @@ it up to date. Point DHCP and the redirect at it only after that. If the disk's 
 
 One pull request, home-ops B, the same day. Until then it logs errors, since its server is gone.
 
-`nix-config-dns` applies the DNSEndpoint with all the NixOS hosts' names, `bao.greyrock.io` too. If Flux prunes it, `external-dns-bind-crd` deletes those records
+`nix-config-dns` applies the DNSEndpoint with all the NixOS hosts' names, `bao.greyrock.io` too. If Flux prunes it, `externaldns-bind-crd` deletes those records
 everywhere. Therefore the annotation of task 1, and:
 
 - [ ] Move `nix-config-source.yaml` and `nix-config-webhook.yaml` to `external-dns/bind-crd/` with their annotations, and add them to its `kustomization.yaml`.

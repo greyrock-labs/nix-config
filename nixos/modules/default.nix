@@ -36,13 +36,14 @@
     ./kea
     ./bind
     ./dhcp-node
+    ./dns-node
     ./dns/dns-sync.nix
     ./dns/netboot.nix
     ./dns/technitium-backup.nix
     ./dns/openbao-unseal.nix
     ./nas/zfs.nix
     ./nas/nfs.nix
-    ./nas/bgp.nix
+    ./bgp.nix
     ./nas/fans.nix
     ./nas/openbao.nix
     ./nas/rustfs.nix

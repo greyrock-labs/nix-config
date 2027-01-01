@@ -25,7 +25,7 @@ dhcp-01, dhcp-02 and util-01.
 | 6 | [dns-02](dns-redesign-plan/step-6-dns-02.md) | nix-config 2, home-ops 1 | **yes** | step 5 live for a day; step 2's task 8 done | Two nodes, ECMP tested |
 | 7 | [Everyone](dns-redesign-plan/step-7-everyone.md) | nix-config 1, home-ops 1; router, switches, Talos | **yes** | step 6 live for a day | Nothing asks dns-01's Technitium |
 | 8 | [dns-01](dns-redesign-plan/step-8-dns-01.md) | nix-config 2, home-ops 2 | **yes** | a day without queries to dns-01's Technitium; step U live | Three equal nodes, no Technitium |
-| 9 | [Clean-up](dns-redesign-plan/step-9-clean-up.md) | nix-config 1, home-ops 1; Technitium's modules and the last secrets 30 days after step 8 | **yes** | step 8 live | No leftovers |
+| 9 | [Clean-up, and cadshosting.com at home](dns-redesign-plan/step-9-clean-up.md) | nix-config 3, home-ops 3; Technitium's modules and the last secrets 30 days after step 8 | **yes** | step 8 live | No leftovers |
 | U | [util-01](dns-redesign-plan/step-u-utility-node.md): netboot, then the OpenBao unlocker | nix-config 9, home-ops 3 | **yes**, before the NAS uses it; the owner installs it and handles all keys | step 2's tasks 1 and 2 live | dns-01 without netboot and unlocker |
 
 A step is live when its last box is ticked. Then, and not before, the next one starts. The one exception is step 2's task 8, the removal of Kea from dns-01 and
@@ -68,13 +68,13 @@ Nothing else overlaps.
 | dns-03, dhcp-01, dhcp-02, util-01 | `addresses.<host>.address`, all four chosen in step 2, task 1 |
 | Kea's addresses | `10.1.20.29` on dhcp-01, `10.1.20.30` on dhcp-02 (`addresses.<host>.kea`); until step 2, task 6 on dns-01 and dns-02 |
 | Kea's names for the pair | `dns-01` for the primary at `.29`, `dns-02` for the standby at `.30`, whichever machine has the address; they never change |
-| Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, checked in step 3 |
+| Cluster secondaries | `addresses.clusterDns` = `[ "10.1.25.45" "10.1.25.46" ]`, live |
 | Traits | `dnsNode` (the new stack), `dhcpNode` (Kea with names, and BIND), `kea` (Kea and `kea-sync` alone; `dhcpNode` sets it), `netboot` and `openbaoUnseal` (util-01), `dns` (Technitium until step 8) |
-| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback}`; `mySystem.kea.{interface,address,syncListen,keaAddress,serverName,active,haSources,ddns,hostnames}`; `mySystem.bind.{enable,address,recursion,internal.{role,newZones,primaries,updaters,secondaries}}`; `mySystem.dhcpNode.partner`; `mySystem.netboot.address`; `mySystem.openbaoUnseal.{address,staticKey,previous}` |
+| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback,peers}`; `mySystem.kea.{interface,address,syncListen,keaAddress,serverName,active,haSources,ddns,hostnames}`; `mySystem.bind.{enable,address,recursion,internal.{role,newZones,primaries,updaters,secondaries}}`; `mySystem.dhcpNode.partner`; `mySystem.netboot.address`; `mySystem.openbaoUnseal.{address,staticKey,previous}` |
 | Ports on a DHCP node | DHCP 67; Kea's failover 8005, `kea-sync` 8090 on the own address, for the cluster nodes only, `kea-dhcp-ddns` `127.0.0.1:53001`; BIND 5301 on loopback and the node's own address |
 | Ports on util-01 | TFTP 69; the unlocker 8200, for the NAS only, and 9201 for its metrics |
-| Ports on a DNS node | dnsdist 53, and `127.0.0.1:5304` (always recursion); BIND 5301 on loopback and the node's address; Knot `127.0.0.1:5302`; Blocky `127.0.0.1:5303` |
-| Metrics | DNS node: `http://<host>:9153/metrics`, all parts, from Vector. DHCP node: the exporters of Kea (9547) and BIND (9119) on the own address. VPS: `http://<tunnel address>:9153/knot/metrics`, from its Caddy |
+| Ports on a DNS node | dnsdist 53, and `127.0.0.1:5304` (always recursion, for Blocky and BIND); BIND 5301 on loopback and the node's address; Knot `127.0.0.1:5302`, and `127.0.0.1:5305` (old answers at once); Blocky `127.0.0.1:5303` |
+| Metrics | DNS node: `http://<host>:9153/metrics`, all parts, from Vector, each with the label `part`. DHCP node: the exporters of Kea (9547) and BIND (9119) on the own address. VPS: `http://<tunnel address>:9153/knot/metrics`, from its Caddy |
 | Check names | `blocky-check`, `knot-check` and `upstream-check`, each under `internal.greyrock.io`; held by Blocky, the node's Knot and the VPSs' Knot, in no zone |
 | TSIG key names | `kea-<host>`, `transfer-<host>`, `cluster-<host>`, `external-dns`, `external-dns-crd`, `cluster-transfer`; all `hmac-sha256` |
 | Field in OpenBao | `secret` (base64), the only one in each path of the design's "Secrets" |

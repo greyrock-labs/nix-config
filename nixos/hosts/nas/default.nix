@@ -68,13 +68,7 @@ in
       asn = 64515;
       routerId = addresses.nas;
       networks = [ "${addresses.nasServices}/32" ];
-      neighbors = {
-        "10.1.20.1".asn = 64516;
-        "10.255.0.1" = {
-          asn = 64513;
-          multihop = 2;
-        };
-      };
+      neighbors = addresses.bgpNeighbors;
     };
 
     # The other services add their own sites. CoolerControl has its own login.
