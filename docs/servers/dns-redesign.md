@@ -43,6 +43,8 @@ something depends on disappears unnoticed.
 | Owner, 2026-12-31 | The router and all switches keep hard-coded addresses. The static list below is complete |
 | Owner, 2026-12-31 | BIND runs in the cluster as zariel has it: a primary that external-dns writes to, and two secondaries |
 | Owner, 2026-12-31 | Two external-dns for BIND, as zariel has: one for routes and services, one for DNSEndpoints |
+| Owner, 2026-12-31 | Names are published only with a `dns-scope` label: `internal`, `external` or `shared` |
+| Owner, 2026-12-31 | Nothing at home goes out to the internet and back in. `ingress-ext.greyrock.io` is envoy-external's own `10.1.25.41` at home, and the VPS only in public DNS. `cadshosting.com` is served at home too, after the move ([step 9, task 5](dns-redesign-plan/step-9-clean-up.md#task-5-cadshostingcom-at-home)) |
 | Owner, 2026-12-31 | Query logs go to the central log store, as zariel's do |
 | Agent | dhcp-01's BIND is the primary of the internal zones, dhcp-02's a secondary. The static list goes into the same zone, so there too |
 | Agent, approved with the design | The other choices marked "my call" below |
@@ -314,7 +316,8 @@ records by zone transfer, `policy: sync`:
 | `externaldns-bind` | `gateway-httproute`, `service` | `main` |
 | `externaldns-bind-crd` | `crd` (DNSEndpoints) | `main-crd` |
 
-Different owner ids keep one from deleting the other's records. Both keep the label filter `dns-scope!=external`. The second one manages A, AAAA,
+Different owner ids keep one from deleting the other's records. Both take only what is labelled `dns-scope in (internal,shared)`, and the
+deSEC one `dns-scope in (external,shared)`: `internal` is home only, `external` public only, `shared` both, and a name without the label is published nowhere (owner, 2026-12-31). The second one manages A, AAAA,
 CNAME and TXT; external-dns 0.24 has no HTTPS. `mySystem.dnsRecords` and that file stay as they
 are. `externaldns-desec` is not touched.
 
@@ -385,7 +388,7 @@ Each step is live before the next starts, except that 1 and 2 can run side by si
 7. **Everyone**: DHCP on all networks, the redirect and the Talos nodes go to the shared address, and so do the NixOS hosts
    with fixed resolvers. Wait a day, until nothing asks dns-01's Technitium any more.
 8. **dns-01**: Technitium out, the new stack in. `dns-sync`, the Technitium external-dns and the backup stop.
-9. **Clean-up**: secrets, the B2 bucket, Technitium's state, alerts and documentation.
+9. **Clean-up**: secrets, the B2 bucket, Technitium's state, alerts and documentation. And `cadshosting.com` at home, a second zone beside `greyrock.io`.
 
 **The utility node** is a side step, U: at any time before step 8, but never while the NAS's change to DHCP (step 3) or a change to dns-01 is under way. The owner's go is needed
 before the NAS uses it.

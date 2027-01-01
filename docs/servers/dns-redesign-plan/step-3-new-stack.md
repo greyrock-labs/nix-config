@@ -189,8 +189,8 @@ Done on 2026-12-31: [home-ops#123](https://github.com/greyrock-labs/home-ops/pul
   no zone yet; it answers SERVFAIL until then.
 - [x] Network policies: dns-01 and dns-02 get answers over UDP and TCP, the workstation times out.
 - [x] The two external-dns (0.24). The flag is `--rfc2136-axfr`. `--min-ttl=300s`, or a record without a TTL gets 0; not `--rfc2136-min-ttl`, which writes a lower TTL again at every pass.
-  HTTPS is no managed type in 0.24 and no DNSEndpoint has one. `externaldns-bind` leaves out `ingress-ext.greyrock.io`, which the Service of envoy-external and the DNSEndpoint `public-edge`
-  both claim; so BIND says the same as Technitium.
+  HTTPS is no managed type in 0.24 and no DNSEndpoint has one. Both take `dns-scope in (internal,shared)`. `ingress-ext.greyrock.io` is claimed by the Service
+  of envoy-external (`10.1.25.41`) and by the DNSEndpoint `public-edge` (`104.168.59.58`): at home it is to be the first, in public DNS the second. Until home-ops has that, `externaldns-bind` leaves the name out.
 - [x] `nix-config-source.yaml` and `nix-config-webhook.yaml` are unchanged. Step 8 moves them.
 - [x] Serials: 4 on `10.1.25.45`, `10.1.25.46` and the primary. Names: a transfer compared as a set with the Technitium records of external-dns, 65 and 65, no difference; 46 of owner `main`, 19 of
   `main-crd`, none with two. A second pass of both changes nothing, and neither logs an error.
