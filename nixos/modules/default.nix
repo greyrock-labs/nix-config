@@ -22,6 +22,7 @@
     ./services.nix
     ./comin.nix
     ./monitoring.nix
+    ./firewall.nix
     ./tailscale-router.nix
     ./wg-home.nix
     ./home-gatus.nix
@@ -36,6 +37,7 @@
     ./kea
     ./bind
     ./dhcp-node
+    ./matchbox.nix
     ./dns-node
     ./dns/dns-sync.nix
     ./dns/netboot.nix

@@ -75,7 +75,7 @@ options) and the images in home-ops `docker/<host>/`.
 | Service | Hosts | NixOS | Notes |
 |---|---|---|---|
 | Technitium DNS | dns | `services.technitium-dns-server` | same version as deployed |
-| Knot Resolver | resolvers | `services.knot-resolver` through `mySystem.knot` (`nixos/modules/knot-resolver.nix`), set up in `nixos/modules/resolver.nix` | recursion from the root, no console; only its metrics leave the host, `http://<tunnel address>:9153/knot/metrics` through Caddy ([DNS redesign](dns-redesign.md)) |
+| Knot Resolver | resolvers | `services.knot-resolver` through `mySystem.knot` (`nixos/modules/knot-resolver.nix`), set up in `nixos/modules/resolver.nix` | recursion from the root, no console; it may open nothing to a private address (`publicOnly`, service `knot-egress`), so no name can send its questions into the house; only its metrics leave the host, `http://<tunnel address>:9153/knot/metrics` through Caddy ([DNS redesign](dns-redesign.md)) |
 | Kea DHCPv4 with `libdhcp_ha.so` (hot-standby) and `libdhcp_lease_cmds.so` | dns | `services.kea.dhcp4` (`nixos/modules/kea`, trait `kea`) | stable series (decision above); kea-sync writes its configuration, and Kea starts from the one on its disk |
 | Caddy with the deSEC DNS provider | nas, resolvers and dns (replacing Traefik, decisions above) | `mySystem.internalCaddy` (`nixos/modules/internal-caddy.nix`: `services.caddy`, its credentials and TLS settings, with each host's `sites` set in `nixos/modules/resolver.nix`, `nixos/modules/dns`, `nixos/modules/kea`, and for the NAS `nixos/hosts/nas/default.nix` and `nixos/modules/nas`), with `pkgs/caddy-desec` (`caddy.withPlugins`, `caddy-dns/desec` pinned to a release) | its `hash` also changes with nixpkgs' Caddy ([dependencies](../dependencies.md)) |
 | Caddy | fluxer | `services.caddy` (`nixos/modules/fluxer`, trait `fluxer`) | nixpkgs' Caddy; HTTP and TLS-ALPN challenges, so no DNS provider |
@@ -292,52 +292,57 @@ Replacing the static key takes two deployments. Store the new key in 1Password f
 2. Remove the two `previous_key` settings and the old key's credential, merge, and restart `openbao`. When it
    unseals with the new key alone, delete the old `.cred` file.
 
-### DHCP nodes
+### DHCP and names on the router
 
-`nixos/modules/dhcp-node/`, trait `dhcpNode`: one server of the Kea pair, and BIND with the internal zones. **No host has it, and none will as it is:** the owner
-replaced the pair by [the gateway](gateway.md) on 2027-01-01, and [step 2, task 1](dns-redesign-plan/step-02-adapt.md#task-1-one-kea-and-one-bind-on-the-gateway) turns this into one Kea and one BIND. What follows describes the code of today. A host sets
-`mySystem.dhcpNode.partner`, `mySystem.kea` and `mySystem.bind.internal`; the options' descriptions are in the modules.
+`nixos/modules/dhcp-node/`, trait `dhcpNode`: one Kea without a partner, and BIND with the internal zones. **No host has it yet**; the gateway gets it in
+[step 4](dns-redesign-plan/step-04-dhcp.md), once the old pair has stopped. The host needs the trait `sops`. It sets `mySystem.dhcpNode` (`interfaces`, `relayInterface`, `ddns`, `hostnames`) and
+`mySystem.bind.internal`; the options' descriptions are in the modules. The old pair on dns-01 and dns-02 is the module `nixos/modules/kea/`, trait `kea`, until step 4, task 5.
 
-- Kea (`nixos/modules/kea/`) is the module dns-01 and dns-02 run. `mySystem.kea.active = false` gives a node without Kea and without the Kea address, which is
-  how Kea moves from one machine to another. On a DHCP node systemd-networkd probes the Kea address before it uses it (`probeExtraAddresses`); while
-  another machine has it, Kea waits.
-- `mySystem.kea.ddns` makes Kea register names in BIND on dhcp-01 (`ddns.nix`, `kea-dhcp-ddns`). It is off by default, and `kea-base.json` is unchanged by it.
-- BIND (`nixos/modules/bind/`) listens on port 5301, on loopback and the node's own address. dhcp-01 is the primary; dhcp-02 copies each change at once. The zone
-  files in `/var/lib/named` are the only place with the names Kea wrote. A primary without them fetches them from dhcp-02, and does not start when it cannot;
-  `newZones`
-  names the zones that may start empty: all at the very first install, a zone that is added, otherwise none.
-- The hosts' fixed names are in `nixos/dns-static.nix`. `dns-static.service` writes them, with their PTR records, on dhcp-01, at
-  the start, on a change and every 15 minutes: a lease that ends can take a static PTR with it.
-- No Caddy: NetBox's signed webhook goes to `http://<host>:8090/hook`, open to the three cluster nodes only.
-- The TSIG keys are in `/var/lib/dns-keys/`, outside `/run`, so a node starts after a power cut without OpenBao. They are made at the install, and recorded here then.
-- Metrics on the own address: Kea 9547 (only while Kea is active), BIND 9119.
+- **Configuration:** the networks are `nixos/modules/kea/kea-base.json`, which the old pair reads too; `kea-config.nix` takes out what is for a pair and adds `ping_check`, `match-client-id` off and
+  a million retries, five seconds apart (58 days), for a socket that could not be opened. The build checks the result with `kea-dhcp4 -t`, without the interfaces, so it does not notice a wrong interface name.
+- **Reservations** are one encrypted file, `secrets/gateway/reservations`, changed only with `scripts/reservations.py`. `kea-config.service` joins it with the configuration, has `kea-dhcp4 -T` check it, which loads the hooks too, and then the
+  running Kea take it (`config-set`), and writes it to `/var/lib/kea/kea-dhcp4.conf` only when Kea has taken it. While Kea does not run, the checked one is written at once only if that file is missing or `kea-dhcp4 -T` refuses it. A refused one changes nothing on the disk, and the metric `kea_config_applied` is 0, as it is while the service does not run (alert `KeaConfigNotApplied`, home-ops).
+  When the running Kea refuses one, it may answer no client any more while it still names its old configuration; so it always gets the last one again. An answer that is lost counts as refused. It is not sent again until it changes, Kea's configuration changes or `kea-config.service` is restarted. Every 30 seconds it is tried again if Kea did not take its last one back either. One that `kea-dhcp4 -T` refuses never reaches Kea and is only checked again.
+  Kea itself starts from that file, without `kea-config.service`. It waits until the file and its interfaces are there, but not for their addresses.
+- On the disk nobody owns Kea's files (`nobody:nogroup` in `/var/lib/private/kea`): systemd maps them for a unit with a dynamic user. A file copied there needs that owner, or Kea does not start.
+- `ddns` makes Kea register names in BIND (`kea-dhcp-ddns`) and gives reserved devices a lease of 7 days; `hostnames` limits which reserved devices get their name.
+- **BIND** (`nixos/modules/bind/`) listens on port 5301, on loopback and the host's own address. The zone files in `/var/lib/named` are the only place with the names Kea wrote. A primary without them fetches them
+  from a DNS node, and does not start when it cannot; `newZones` names the zones that may start empty: all at the very first install, a zone that is added, otherwise none.
+- The hosts' fixed names are in `nixos/dns-static.nix`. `dns-static.service` writes them, with their PTR records, at the start, on a change and every 15 minutes: a lease that ends can take a static PTR with it.
+- **Network boot** is the trait `matchbox` (`nixos/modules/matchbox.nix`): iPXE over TFTP or HTTP, and Matchbox with one profile for every machine, the NixOS installer of this flake's nixpkgs with the owner's and the agent's SSH
+  keys. It installs and wipes nothing by itself. Kea sends only VLANs 10 and 20 there; without the trait they keep the old pair's netboot.xyz.
+- **Ports:** the modules list them in `mySystem.firewall` (`nixos/modules/firewall.nix`): `allow` is what may reach a service, `connect` what a service has to reach. On every host of today `allow` becomes iptables rules;
+  the router's own firewall reads both lists. 67 from the router's networks, the relay and VLANs 10 and 20; 5301 from and to the DNS nodes; 69 and 80 from VLANs 10 and 20. The exporters are in `mySystem.monitoring.ports`.
+- Metrics on the own address: Kea 9547, BIND 9119, `kea_config_applied` on the node exporter.
 
-`nixos/tests/dhcp.nix` boots both nodes beside today's pair in two parts: `dhcp` (names, transfers, reinstall, failover, power cut) and `dhcp-move` (Kea's move and its ways
-back).
+`nixos/tests/dhcp.nix` (check `dhcp`) moves the leases from the old pair to the router and goes on to a power cut, with a relay, a DNS node's BIND and a machine without a disk that boots the installer.
 
 ### DNS nodes
 
 `nixos/modules/dns-node/`, trait `dnsNode`: dnsdist, Blocky, Knot Resolver and BIND. **No host has it yet**; ns-01 is the first, in
-[step 5, task 2](dns-redesign-plan/step-05-ns-01.md#task-2-ns-01). A host sets `mySystem.dnsNode.address`, and `announce` and `peers` when it is their turn.
-What follows is the code of today; step 2 changes it before ns-01 is installed, and the [DNS design](dns-redesign.md#the-dns-nodes) says what runs then.
+[step 5, task 2](dns-redesign-plan/step-05-ns-01.md#task-2-ns-01). The host needs the trait `sops`. It sets `mySystem.dnsNode.address`, and `announce` and `peers` when it is their turn.
+Who gets which answer is the table in the [DNS design](dns-redesign.md#the-dns-nodes).
 
-- **dnsdist** (port 53) chooses: `internal.greyrock.io` and the private reverse zones to BIND; names below `greyrock.io` to BIND, and to recursion when BIND has no such name; the
-  servers', containers' and management networks to recursion; everyone else to Blocky, which asks recursion through `127.0.0.1:5304`.
-- **Recursion** is Knot, which asks the two VPSs, and after it Quad9 and Cloudflare over TLS: on a SERVFAIL, and while the VPSs do not answer. Without internet, once the health checks
-  have seen that (within 15 s), answers up to a day old come at once from a second port of Knot, made for that with Lua (`knot.nix`). BIND asks recursion too, for an alias to a public name.
-- **Blocky** blocks with the lists on its disk and fetches them every four hours. `dga7`, `Typo` and the fake news list block only the names in them and nothing below. A node whose disk has no lists yet answers without blocking
-  until they are there; if the download fails then, it is tried again after four hours or at a restart, so look at the lists after an install.
-- **BIND** is the module of the DHCP nodes, here a secondary: the internal zones from both DHCP nodes, `greyrock.io` from the cluster. Both kinds of zone can be taken back from here.
-- **The shared address** `10.1.25.22` (`announce`): `dns-shared-address.service` gives it to the host while BIND, Blocky and Knot answer, and FRR announces it while the host has it.
-  Nothing in that check needs the internet. To begin, the node must have `greyrock.io` too. Metrics: `dns_shared_address_announced`, `dns_shared_address_check`, from the node exporter.
-- **Query log:** Blocky writes to the journal; Vector sends each query to VictoriaLogs with `node`, `app`, `client_ip`, `question_name`, `question_type`, `answer`, `response_code`,
-  `response_type`, `response_reason` and `duration_ms`, and keeps up to 1 GiB on the disk while that is away; when that is full, new entries are dropped.
+- **dnsdist** (port 53) has those rules, except for `cadshosting.com`, which comes in step 11, task 5. For guests `greyrock.io` is as the internet has it, and only `voucher.greyrock.io` comes from the cluster. For everyone else `greyrock.io` is not copied: names below it are asked of the cluster's BIND (`addresses.clusterDns`), and of recursion when that answers NXDOMAIN with an empty answer section (not for an alias without a target, nor for NOERROR without data). While the cluster is away they fail, and
+  nothing else does. The name `greyrock.io` itself always goes to recursion, for its mail records. Blocky and BIND ask recursion through `127.0.0.1:5304`.
+- **Recursion:** dnsdist asks Knot, which asks the two VPSs. On a SERVFAIL, and while the VPSs do not answer, dnsdist itself asks Quad9 and Cloudflare over TLS. Without internet, once the health checks
+  have seen that (within 15 s), answers up to a day old come at once from a second port of Knot, made for that with Lua (`knot.nix`). BIND asks recursion too, for an alias from `internal.greyrock.io` to a public name.
+- **Blocky** blocks with the lists on its disk and fetches them every four hours. It has no cache, and waits six seconds for Knot, which needs `blocky-timeout.patch`; the build fails on another version of Blocky until
+  someone has looked at the patch. `dga7`, `Typo` and the fake news list block only the names in them and nothing below. A node whose disk has no lists yet does not announce until they are there; if the download fails
+  then, it is tried again after four hours or at a restart.
+- **BIND** is the module of the router, here a secondary of the internal zones, which the router can take back from here. Each node also has a zone of its own, `bind-check.internal.greyrock.io`.
+- **The shared address** `10.1.25.22`: `dns-shared-address.service` asks on every node whether BIND, Blocky and Knot answer, with two seconds between rounds. With `announce` it gives the host the address after three good rounds in a row and takes it away after three bad ones, and FRR
+  announces it to `office-crs309`. Nothing in the check needs the internet, the cluster or the router. For Blocky it asks for a made-up name below `*.doubleclick.net` of the Pro++ list, which has to be blocked; Knot has an address for it, so a
+  Blocky that lets everything through is seen. Metrics: `dns_shared_address_{wanted,announced,check}`, from the node exporter.
+- **Probes**, once a minute and for the metrics only (`probes.nix`): `dns_filter_probe_success` for a name that must be blocked and a public one, asked of Blocky as a filtered client; `dns_zone_expiry_timestamp_seconds` for each
+  copied zone; with `announce`, `dns_bgp_established` for each BGP neighbor.
+- **Log:** Vector sends the journal to VictoriaLogs with `node` and `app` (the unit), all but the queries of the probes, of the check above and of dnsdist's own check of Blocky. Blocky's queries also have `client_ip`, `question_name`, `question_type`, `answer`, `response_code`,
+  `response_type`, `response_reason` and `duration_ms`. Up to 1 GiB waits on the disk while that is away; when that is full, new entries are dropped.
 - **Metrics** of all parts on port 9153 of the own address, from Vector, with the label `part`. The parts' own ports can also change settings and stay on loopback.
-- The TSIG keys are in `/var/lib/dns-keys/`, as on the DHCP nodes: `transfer-<host>` (OpenBao `kv/hosts/<host>/bind-transfer-tsig`) and `cluster-<host>` (`kv/hosts/<host>/bind-cluster-tsig`).
-  They are made at the install, and recorded here then.
+- The TSIG key `transfer-<host>` is `secrets/<host>/bind-transfer-tsig.yaml`, made and recorded at the install.
 
-Measured in the VM test `dns` (`nixos/tests/dns.nix`): a part that stops takes the node out after 5 to 7 seconds, lost power after 9. One VPS away costs a question now and then two seconds;
-both away, the fallback answers after 2 to 7.
+Measured in the VM test `dns` (`nixos/tests/dns.nix`): a part that stops takes the node out after 6 to 7 seconds, lost power after 9. One VPS away costs a question now and then two to four seconds;
+both away, the fallback answers after about 5.
 
 ### Installing
 

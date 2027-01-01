@@ -1,93 +1,110 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ config, lib, ... }:
 let
   addresses = import ../../addresses.nix;
-  zones = import ../bind/internal-zones.nix;
   cfg = config.mySystem.dhcpNode;
-  inherit (config.mySystem) kea;
-  keaSocket = "/run/kea/kea4-ctrl-socket";
+  unknown = lib.subtractLists (map (s: toString s.id)
+    (lib.importJSON ../kea/kea-base.json).Dhcp4.subnet4
+  ) (lib.attrNames cfg.interfaces);
+  relayed = [
+    addresses.internalNetwork
+    "10.1.20.0/24"
+  ];
 in
 {
-  # A DHCP node (docs/servers/README.md, "DHCP nodes"): one server of the Kea pair, and BIND with the internal
-  # zones. It has to start with nothing else running, so nothing here waits for OpenBao, NetBox or DNS once it has run.
-  options.mySystem.traits.dhcpNode = lib.mkEnableOption "a DHCP node: Kea, kea-sync and BIND with the internal zones";
+  imports = [ ./kea.nix ];
 
-  options.mySystem.dhcpNode.partner = lib.mkOption {
-    type = lib.types.enum (lib.attrNames addresses);
-    example = "dhcp-02";
-    description = "The other DHCP node.";
+  # DHCP and the names of the house on the router (docs/servers/dns-redesign.md, "The gateway"): one Kea, and the BIND
+  # where internal.greyrock.io is changed. Both start with nothing else running. The host has the trait `sops`.
+  options.mySystem.traits.dhcpNode = lib.mkEnableOption "the house's DHCP server, Kea, and BIND with the internal zones";
+
+  options.mySystem.dhcpNode = {
+    address = lib.mkOption {
+      type = lib.types.str;
+      default = addresses.gateway.address;
+      defaultText = lib.literalMD "`gateway` in `nixos/addresses.nix`";
+      description = "The address where the relay reaches Kea and the DNS nodes reach BIND.";
+    };
+    interfaces = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      example = {
+        "1" = "vlan1";
+        "50" = "vlan50";
+      };
+      description = "The interface of each network that the router is in, by the network's `id` in `kea-base.json`.";
+    };
+    relayInterface = lib.mkOption {
+      type = lib.types.str;
+      example = "vlan4090";
+      description = "The interface with `address`, on which office-crs309 passes on requests from VLANs 10 and 20.";
+    };
+    ddns = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Whether Kea registers its clients' names in BIND. Reserved devices then keep their lease for 7 days.";
+    };
+    hostnames = lib.mkOption {
+      type = lib.types.either (lib.types.enum [ "all" ]) (
+        lib.types.nonEmptyListOf (lib.types.strMatching "[a-z0-9-]+")
+      );
+      default = "all";
+      example = [
+        "k8s-03"
+        "office-tv"
+      ];
+      description = "With `ddns`: which reserved devices get their name.";
+    };
+    keaBase = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      internal = true;
+      description = "Kea's configuration without the reservations.";
+    };
   };
 
   config = lib.mkIf config.mySystem.traits.dhcpNode {
-    mySystem = {
-      traits.kea = true;
-      # No Caddy here: NetBox's signed webhook goes straight to kea-sync.
-      kea.syncListen = kea.address;
-      bind = {
-        enable = true;
-        inherit (kea) address;
+    assertions = [
+      {
+        assertion = config.mySystem.traits.sops && !config.mySystem.traits.kea;
+        message = "mySystem.traits.dhcpNode needs mySystem.traits.sops, and not mySystem.traits.kea, which is for the old pair.";
+      }
+      {
+        # The build's check of the configuration leaves the interfaces out (kea.nix).
+        assertion = unknown == [ ];
+        message = "mySystem.dhcpNode.interfaces: kea-base.json has no network ${toString unknown}.";
+      }
+    ];
+
+    mySystem.bind = {
+      enable = true;
+      inherit (cfg) address;
+      internal = {
+        role = "primary";
+        updaters = lib.optional cfg.ddns config.networking.hostName;
       };
-      # The Kea address moves between machines; two of them must never have it at once.
-      network.static.probeExtraAddresses = true;
+    };
 
-      monitoring.ports = [
-        config.services.prometheus.exporters.bind.port
-      ]
-      ++ lib.optional kea.active config.services.prometheus.exporters.kea.port;
-
-      # The check of the DHCP pair is in ../kea. This one: the other node still answers for every internal zone.
-      autoReboot.checks.bind-peer = lib.getExe (
-        pkgs.writeShellApplication {
-          name = "reboot-check-bind-peer";
-          runtimeInputs = [ pkgs.dig ];
-          text = ''
-            for zone in ${toString ([ zones.internal ] ++ zones.reverse)}; do
-              answer=$(dig +short +norecurse +time=3 +tries=2 -p 5301 @${
-                addresses.${cfg.partner}.address
-              } "$zone" SOA)
-              [[ "$answer" == dhcp-01.* ]] || { echo "BIND on ${cfg.partner} does not answer for $zone"; exit 1; }
-            done
-          '';
+    mySystem.firewall.allow =
+      map (interface: {
+        protocols = [ "udp" ];
+        port = 67;
+        inherit interface;
+      }) (lib.attrValues cfg.interfaces)
+      ++ [
+        # The relay, and the clients behind it, which renew with their own address. The relay sends from its address in the
+        # client's network or from the one on the transit.
+        {
+          protocols = [ "udp" ];
+          port = 67;
+          interface = cfg.relayInterface;
+          addresses = relayed ++ [ addresses.officeCrs309 ];
         }
-      );
-    };
+      ];
 
-    # NetBox's requests leave from its cluster node's address.
-    networking.firewall.extraCommands = lib.concatMapStrings (node: ''
-      iptables -A nixos-fw -p tcp -s ${addresses.${node}} --dport 8090 -j nixos-fw-accept
-    '') (lib.filter (lib.hasPrefix "k8s-") (lib.attrNames addresses));
-
-    services.prometheus.exporters = {
-      bind.listenAddress = kea.address;
-      kea = lib.mkIf kea.active {
-        enable = true;
-        listenAddress = kea.address;
-        # kea-dhcp-ddns has a socket too, but the exporter (0.7.1) exits when it meets one that is neither DHCPv4 nor DHCPv6.
-        targets = [ keaSocket ];
-      };
-    };
-    systemd.services = {
-      prometheus-bind-exporter = {
-        wants = [ "network-online.target" ];
-        after = [ "network-online.target" ];
-      };
-      prometheus-kea-exporter = lib.mkIf kea.active {
-        wants = [ "network-online.target" ];
-        after = [ "network-online.target" ];
-        # It exits when Kea's socket is not there yet, so it waits, and tries again for as long as Kea does.
-        startLimitIntervalSec = 0;
-        serviceConfig = {
-          ExecStartPre = "${lib.getExe pkgs.bash} -c 'until [ -S ${keaSocket} ]; do ${lib.getExe' pkgs.coreutils "sleep"} 1; done'";
-          TimeoutStartSec = 90;
-          RestartSec = 5;
-          # It shares Kea's directory, and Kea refuses one that others may enter.
-          RuntimeDirectoryMode = "0750";
-        };
-      };
+    mySystem.monitoring.ports = [ config.services.prometheus.exporters.bind.port ];
+    services.prometheus.exporters.bind.listenAddress = cfg.address;
+    systemd.services.prometheus-bind-exporter = {
+      startLimitIntervalSec = 0;
+      serviceConfig.RestartSec = 5;
     };
   };
 }

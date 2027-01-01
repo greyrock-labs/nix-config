@@ -1,4 +1,4 @@
-# The zones of the house's own names. The primary is BIND on dhcp-01; Kea and static-records.py write into it.
+# The zones of the house's own names. The primary is BIND on the router; Kea and static-records.py write into it.
 let
   range = first: last: builtins.genList (n: toString (first + n)) (last - first + 1);
 in

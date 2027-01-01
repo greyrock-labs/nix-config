@@ -37,16 +37,15 @@ All of it but sops (2027-01-01, step 1) was built on 2026-12-31 for an earlier p
 
 | Built | State | Still to change | Where |
 |---|---|---|---|
-| Knot on both VPSs | **Live, in use** | Accept the three nodes as clients; send nothing to a private address | Step 2, task 3; steps 5 and 8 |
+| Knot on both VPSs | **Live, in use**; they open nothing to a private address | Accept the three nodes as clients | Steps 5 and 8 |
 | The label `dns-scope` on every published name; `ingress-ext.greyrock.io` with its home address at home | **Live, in use** | Nothing; `cadshosting.com` follows | Step 11, task 5 |
 | Kea on dns-01 and dns-02 starts from its own disk, without OpenBao or NetBox | **Live, in use** | Nothing; it goes when the router has taken over | Step 4, task 5 |
-| The cluster's BIND, and two external-dns that write to it | Running; nobody asks it. Two addresses, `10.1.25.45` and `.46`, both by way of k8s-01 | One address, `10.1.25.45`, over all three pods and from all three cluster nodes; no copy for a DNS node | Step 2, task 2; step 3, task 4 |
-| The module for a DNS node, with its VM test | Merged; no host uses it | The names ns-01 to ns-03; ask the cluster instead of keeping a copy; the rules for guests and Private Relay; zariel's health check; longer waiting for Blocky | Step 2, tasks 2 and 3 |
-| The modules for DHCP with names and for BIND, with their VM test | Merged; no host uses them | One server instead of two; reservations from the encrypted file; Matchbox | Step 2, task 1 |
-| sops for a host, beside OpenBao, with its VM test | Merged; no host uses it | Each host's key and files | Steps 2 to 5; step 12 |
-| The static list | Merged; no host uses it | Other names in it | Step 2, tasks 1 and 2; step 11 |
-| Access to OpenBao for dhcp-01, dhcp-02 and dns-03, and one stored key for dns-03 | In home-ops; no host uses it. The cluster's secondaries read the key | Removed, the key from the secondaries first: these machines do not come | Step 2, tasks 1 and 2 |
-| `10.1.25.22`, AS 64517 and the nodes' addresses in NetBox | Reserved | Two names | Step 2, task 2 |
+| The cluster's BIND, and two external-dns that write to it | Running; nobody asks it. Two addresses, `10.1.25.45` and `.46`, both by way of k8s-01 | One address, `10.1.25.45`, over all three pods and from all three cluster nodes | Step 3, task 4 |
+| The module for a DNS node, with its VM test | Merged; no host uses it | The hosts come; `cadshosting.com` in dnsdist's rules | Steps 5 and 8; step 11, task 5 |
+| The modules for the router's DHCP with names, BIND and network boot, with their VM test | Merged; no host uses them | The router itself, with its firewall | Step 3, task 2 |
+| sops for a host, beside OpenBao, with its VM test | Merged; no host uses it | Each host's key and files; the gateway has its age key and its Kea key | Steps 4, 5 and 8; step 12 |
+| The static list | Merged; no host uses it | The five services outside the cluster; without dns-01 and dns-02 | Steps 11 and 12 |
+| `10.1.25.22`, AS 64517 and the nodes' addresses in NetBox | Reserved | Nothing | |
 
 ### Machines
 
@@ -144,12 +143,12 @@ Nothing is imported into the new BINDs: their zones start empty and are filled b
 | Reservations | `secrets/gateway/reservations`, encrypted as a whole; changed only with `scripts/reservations.py` |
 | Kea's addresses | `10.1.20.29` on dns-01 and `10.1.20.30` on dns-02 until step 4, task 1; then none, and the gateway answers on its own addresses |
 | The cluster's BIND | `addresses.clusterDns` = `[ "10.1.25.45" ]` from step 2, task 2; `10.1.25.46` is free after step 3, task 4 |
-| Traits | `dnsNode` (the new stack), `dhcpNode` (Kea with names, and BIND), `kea` (Kea and, on dns-01 and dns-02, `kea-sync`; `dhcpNode` sets it), `netboot` (netboot.xyz on dns-01, until step 4, task 5), `matchbox` (the gateway), `openbaoUnseal` (dns-01, until OpenBao is off), `dns` (Technitium until step 10) |
-| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback,peers}`; `mySystem.kea.{interface,address,syncListen,keaAddress,serverName,active,haSources,ddns,hostnames}`; `mySystem.bind.{enable,address,recursion,internal.{role,newZones,primaries,updaters,secondaries}}`; `mySystem.dhcpNode.partner` (until step 2, task 1) |
+| Traits | `dnsNode` (the new stack), `dhcpNode` (Kea with names, and BIND), `kea` (Kea and `kea-sync` on dns-01 and dns-02, until step 4, task 5), `netboot` (netboot.xyz on dns-01, until step 4, task 5), `matchbox` (the gateway), `openbaoUnseal` (dns-01, until OpenBao is off), `dns` (Technitium until step 10) |
+| Options | `mySystem.dnsNode.{address,announce,clusterServers,fallback,peers}`; `mySystem.kea.{interface,address,syncListen,keaAddress,serverName,active,haSources}`; `mySystem.bind.{enable,address,recursion,internal.{role,newZones,primaries,updaters,secondaries}}`; `mySystem.dhcpNode.{address,interfaces,relayInterface,ddns,hostnames}`; `mySystem.matchbox.address`; `mySystem.firewall.{allow,connect}` |
 | Ports on the gateway | DHCP 67; TFTP 69 and Matchbox 80, both for VLANs 10 and 20 only; `kea-dhcp-ddns` `127.0.0.1:53001`; BIND 5301 on loopback and the node's own address |
 | Ports on a DNS node | dnsdist 53, and `127.0.0.1:5304` (always recursion, for Blocky and BIND); BIND 5301 on loopback and the node's address; Knot `127.0.0.1:5302`, and `127.0.0.1:5305` (old answers at once); Blocky `127.0.0.1:5303` |
-| Metrics | DNS node: `http://<host>:9153/metrics`, all parts, from Vector, each with the label `part`. Gateway: the exporters of Kea (9547) and BIND (9119), scraped at `10.255.0.1` and not by name, which is `10.1.99.1`. VPS: `http://<tunnel address>:9153/knot/metrics`, from its Caddy |
-| Check names | `blocky-check`, `knot-check` and `upstream-check`, each under `internal.greyrock.io`; held by Blocky, the node's Knot and the VPSs' Knot, in no zone; `bind-check`, a zone of its own on each node. And one real name from the Pro++ list, which Knot holds too, so that Blocky has something to block |
+| Metrics | DNS node: `http://<host>:9153/metrics`, all parts, from Vector, each with the label `part`. Gateway: the exporters of Kea (9547) and BIND (9119), scraped at `10.255.0.1` and not by name, which is `10.1.99.1`. Both: the results of their own checks (`dns_*`, `kea_config_applied`) on the node exporter, 9100. VPS: `http://<tunnel address>:9153/knot/metrics`, from its Caddy |
+| Check names | `blocky-check`, `knot-check` and `upstream-check`, each under `internal.greyrock.io`; held by Blocky, the node's Knot and the VPSs' Knot, in no zone; `bind-check`, a zone of its own on each node. And `dns-check.doubleclick.net`, which the Pro++ list blocks and Knot holds too |
 | TSIG key names | `kea-<host>`, `transfer-<host>`, `external-dns`, `external-dns-crd`, `cluster-transfer`; all `hmac-sha256` |
 | Field of a TSIG key | `secret` (base64), the only one in its file in sops or its path in OpenBao |
 | VM tests | `.#checks.x86_64-linux.dhcp`, `.dns`, `.nas` and `.sops` exist; `.gateway` comes in step 3. CI boots only those that `scripts/flake-vm-tests.sh` names |
@@ -179,7 +178,7 @@ it is open.** What the table gives to a later step, such as Technitium's state i
 | The Technitium external-dns | `kv/cluster/technitium-external-dns` | nothing, its server is gone | the ExternalSecret and its Secret, by Flux | 10 |
 | Technitium's own logins | `kv/hosts/dns-01/technitium-backup`, `kv/shared/technitium` | nothing, its server is gone | | 10 |
 | Technitium's backups | `kv/hosts/dns-01/technitium-backups-age`, `backblaze-b2-technitium-backups` | Backblaze: the key and the bucket | the age key in 1Password; Technitium's state on dns-01 | 11, task 4 |
-| The copy of `greyrock.io` that no node will have | `kv/hosts/dns-03/bind-cluster-tsig` | nothing; the cluster's secondaries forget it | | 2, task 2 |
+| The copy of `greyrock.io` that no node will have | `kv/hosts/dns-03/bind-cluster-tsig` | nothing; the cluster's secondaries forget it | | done 2027-01-01 |
 | The RB5009's users | `kv/cluster/mikrotik-cert-updater`, `kv/cluster/mikrotik-netbox-inbound`, as far as no switch uses them | the router is reset | | 4, task 3 |
 | NetBox | its own, and those of its readers and writers | NetBox goes; the router, switch and Unleashed logins that only it used | its database backup, after 30 days | 11, task 7 |
 | dns-01's AppRole | `kv/admin/approle/dns-01` | its `secret_id` | the unlocker's data and keys on the host | 12, task 4 |

@@ -119,6 +119,7 @@ in
 
     mySystem.knot = {
       enable = true;
+      publicOnly = true;
       settings = {
         # Both VPSs have 2 vCPUs.
         workers = 2;

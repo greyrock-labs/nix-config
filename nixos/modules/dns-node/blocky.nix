@@ -1,9 +1,18 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
+  # `upstreams.timeout` is the whole time for an answer, but over plain DNS the library below gives up after two seconds.
+  # Look at the patch again with each new version: does Blocky still need it (createUpstreamClient)?
+  blocky =
+    assert lib.assertMsg (pkgs.blocky.version == "0.38.0")
+      "Blocky is ${pkgs.blocky.version}: check blocky-timeout.patch (nixos/modules/dns-node/blocky.nix).";
+    pkgs.blocky.overrideAttrs (old: {
+      patches = old.patches or [ ] ++ [ ./blocky-timeout.patch ];
+    });
   hagezi = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard";
   recursion = "tcp+udp:127.0.0.1:5304";
 in
@@ -12,6 +21,7 @@ in
   config = lib.mkIf config.mySystem.traits.dnsNode {
     services.blocky = {
       enable = true;
+      package = blocky;
       settings = {
         # The HTTP port can also switch blocking off, so it stays on loopback.
         ports = {
@@ -20,15 +30,19 @@ in
         };
         upstreams = {
           init.strategy = "fast";
+          # Knot needs up to four seconds when a VPS is away.
+          timeout = "6s";
           groups.default = [ recursion ];
         };
         bootstrapDns = [ { upstream = recursion; } ];
+        # Knot has the cache.
+        caching.maxTime = "-1s";
         # dnsdist names the client in the subnet option.
         ecs = {
           useAsClient = true;
           forward = false;
         };
-        # What dnsdist and announce.nix ask to see whether Blocky answers.
+        # What dnsdist and another node's reboot check (default.nix) ask to see whether Blocky answers.
         customDNS.mapping."blocky-check.internal.greyrock.io" = "192.0.2.55";
         blocking = {
           blockType = "nxDomain";
@@ -101,7 +115,10 @@ in
         # To the journal; query-log.nix takes it from there.
         queryLog = {
           type = "console";
-          ignore.domains = [ "blocky-check.internal.greyrock.io" ];
+          ignore.domains = [
+            "blocky-check.internal.greyrock.io"
+            config.mySystem.dnsNode.blockedName
+          ];
         };
       };
     };

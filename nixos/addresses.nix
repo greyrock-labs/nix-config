@@ -11,20 +11,16 @@
     kea = "10.1.20.30";
   };
 
-  # Two machines that do not come: step 4, task 5 of docs/servers/dns-redesign-plan.md takes them out. Each was to take over one of
-  # Kea's two addresses, so `kea` is the same as above; only one machine at a time has it.
-  dhcp-01 = {
-    address = "10.1.20.27";
-    kea = "10.1.20.29";
-  };
-  dhcp-02 = {
-    address = "10.1.20.28";
-    kea = "10.1.20.30";
-  };
+  # The router (docs/servers/gateway.md), at its address on the transit to office-crs309: for BIND, the DHCP relay and network
+  # boot. Its name is the management address (dns-static.nix). Until step 3 of docs/servers/dns-redesign-plan.md the RB5009
+  # has both. And office-crs309's own address there.
+  gateway.address = "10.255.0.1";
+  officeCrs309 = "10.255.0.2";
 
-  # These two do not come either: step 2, task 2 gives their addresses to ns-01 and ns-02.
-  dns-03.address = "10.1.20.34";
-  util-01.address = "10.1.20.35";
+  # The DNS nodes (docs/servers/dns-redesign.md, "The DNS nodes").
+  ns-01.address = "10.1.20.34";
+  ns-02.address = "10.1.20.35";
+  ns-03.address = "10.1.20.36";
 
   # The upstream resolvers' public addresses.
   resolver-01 = "192.210.150.84";
@@ -40,18 +36,16 @@
   nas = "10.1.20.12";
   nasServices = "10.1.25.21";
 
-  # The address all DNS nodes share (docs/servers/dns-redesign.md, "The shared address"), and the two name servers of the
-  # cluster they copy greyrock.io from.
+  # The address all DNS nodes share (docs/servers/dns-redesign.md, "The shared address"), and the cluster's BIND, which they ask
+  # for the names of its apps.
   dnsShared = "10.1.25.22";
-  clusterDns = [
-    "10.1.25.45"
-    "10.1.25.46"
-  ];
+  clusterDns = [ "10.1.25.45" ];
 
-  # Whom the NAS and the DNS nodes announce their addresses to: office-gw, and office-crs309 behind it.
+  # BGP: the switch office-crs309, which the DNS nodes announce the shared address to, and the router behind it, which the NAS
+  # has a session with too.
   bgpNeighbors = {
-    "10.1.20.1".asn = 64516;
-    "10.255.0.1" = {
+    office-crs309."10.1.20.1".asn = 64516;
+    gateway."10.255.0.1" = {
       asn = 64513;
       multihop = 2;
     };

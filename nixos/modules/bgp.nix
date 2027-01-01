@@ -5,7 +5,8 @@ in
 {
   # FRR announcing this host's service address over BGP (trait `bgp`), the way the cluster announces its load balancers: the
   # NAS's, and the one the DNS nodes share (nixos/modules/dns-node/announce.nix). The settings are those of the FRR container
-  # the NAS had under TrueNAS; the router's side is home-ops docs/network/router-baseline.md.
+  # the NAS had under TrueNAS; the router's side is home-ops docs/network/router-baseline.md. The host takes no route from a
+  # neighbor: it has its default gateway.
   options.mySystem.traits.bgp = lib.mkEnableOption "FRR announcing the host's service addresses over BGP";
 
   options.mySystem.bgp = {
@@ -88,7 +89,13 @@ in
             ) cfg.neighbors
           )
         } address-family ipv4 unicast
-        ${lib.concatMapStrings (n: "  network ${n}\n") cfg.networks} exit-address-family
+        ${lib.concatMapStrings (n: "  network ${n}\n") cfg.networks}${
+          lib.concatMapStrings (address: "  neighbor ${address} route-map no-routes in\n") (
+            lib.attrNames cfg.neighbors
+          )
+        } exit-address-family
+        exit
+        route-map no-routes deny 10
         exit
       '';
     };

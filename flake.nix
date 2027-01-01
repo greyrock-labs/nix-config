@@ -192,20 +192,12 @@
           pkgs = nixpkgs-stable.legacyPackages.${system};
           resolver = inputs.self.nixosConfigurations.resolver-02;
         };
-        # The DHCP pair (scripts/flake-vm-tests.sh).
+        # The router's DHCP, names and network boot (scripts/flake-vm-tests.sh).
         dhcp = import ./nixos/tests/dhcp.nix {
           pkgs = nixpkgs-stable.legacyPackages.${system};
           inherit (nixpkgs-stable) lib;
           modules = baseModules;
           specialArgs = { inherit inputs; };
-          part = "names";
-        };
-        dhcp-move = import ./nixos/tests/dhcp.nix {
-          pkgs = nixpkgs-stable.legacyPackages.${system};
-          inherit (nixpkgs-stable) lib;
-          modules = baseModules;
-          specialArgs = { inherit inputs; };
-          part = "move";
         };
         # The DNS nodes (scripts/flake-vm-tests.sh).
         dns = import ./nixos/tests/dns.nix {

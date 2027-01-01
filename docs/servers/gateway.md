@@ -56,7 +56,7 @@ Supermicro A2SDV-16C-TLN5F, Atom C3958, 16 slow cores.
 - Clients with a DNS server of their own are redirected to the shared address, but for the four the [DNS design](dns-redesign.md#router-and-cluster) names. Guests keep their source address in it, so that the DNS nodes still know them as guests.
 - **A guard stands in for the real rules** before they load and when they fail to. It lets through only what is needed to repair the router: SSH from inside, BGP, DHCP. The internet port never comes up without one of the two.
 - Rules and Kea's configuration are checked before a new system is switched to.
-- A packet from the internet with a source address that does not belong there is dropped; TCP's segment size follows the path's; TFTP has its helper; the gateway may ping into its networks, which Kea needs.
+- A packet from the internet with a source address that does not belong there is dropped; TCP's segment size follows the path's; TFTP needs no helper, because the server answers from port 69; the gateway may ping into its networks, which Kea needs.
 - The modules of this repository say "this port, from these addresses" in one way, which works here with nftables and on the other hosts with iptables.
 
 ### BGP
@@ -73,7 +73,7 @@ Every peer has a filter for what is taken and what is sent.
 - The default route is taken back when the provider's gateway stops answering, and comes back with it.
 - An unknown address in `10.0.0.0/8` is rejected here and never leaves for the internet.
 - FRR needs `LogsDirectory=frr`, or no reload takes effect (zariel's `hardening.nix`).
-- `nixos/modules/bgp.nix` is for a host that only announces an address: it turns IPv6 forwarding off and takes every route. The gateway has a configuration of its own.
+- `nixos/modules/bgp.nix` is for a host that only announces an address: it turns IPv6 forwarding off and takes no route from a neighbor. The gateway has a configuration of its own.
 
 ### IPv6
 

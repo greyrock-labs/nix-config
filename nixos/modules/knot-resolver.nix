@@ -1,5 +1,18 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  private = [
+    "10.0.0.0/8"
+    "100.64.0.0/10"
+    "169.254.0.0/16"
+    "172.16.0.0/12"
+    "192.168.0.0/16"
+  ];
+  iptables = "${lib.getExe' pkgs.iptables "iptables"} -w";
   cfg = config.mySystem.knot;
 in
 {
@@ -13,9 +26,24 @@ in
       default = { };
       description = "Knot Resolver's settings, over the ones every host has (services.knot-resolver.settings).";
     };
+    publicOnly = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Whether Knot may open nothing to a private address, only answer from there. A name on the internet can then not send
+        its questions into the house by naming one as its server. For IPv4 only, so Knot must not use IPv6.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = cfg.publicOnly -> !(cfg.settings.network.do-ipv6 or true);
+        message = "mySystem.knot.publicOnly has rules for IPv4 only: set mySystem.knot.settings.network.do-ipv6 = false.";
+      }
+    ];
+
     services.knot-resolver = {
       enable = true;
       settings = lib.recursiveUpdate {
@@ -25,6 +53,39 @@ in
         monitoring.metrics = "always";
         logging.level = "notice";
       } cfg.settings;
+    };
+
+    # Not in the host's firewall, so that Knot does not start without it.
+    systemd.services.knot-egress = lib.mkIf cfg.publicOnly {
+      description = "Keep Knot Resolver from asking private addresses";
+      # Also by itself: a deployment does not start what a service that already runs begins to need.
+      wantedBy = [ "multi-user.target" ];
+      requiredBy = [ "knot-resolver.service" ];
+      before = [ "knot-resolver.service" ];
+      startLimitIntervalSec = 0;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        # `direct`: Knot keeps waiting for the next try. Otherwise one failure would cancel its start for good.
+        Restart = "on-failure";
+        RestartMode = "direct";
+        RestartSec = 2;
+        ExecStart = pkgs.writeShellScript "knot-egress" ''
+          set -eu
+          ${iptables} -N knot-egress 2>/dev/null || ${iptables} -F knot-egress
+          # An answer goes the other way in its connection, and so passes.
+          ${lib.concatMapStrings (network: ''
+            ${iptables} -A knot-egress -d ${network} -m conntrack --ctdir ORIGINAL -j REJECT
+          '') private}
+          ${iptables} -C OUTPUT -m owner --uid-owner knot-resolver -j knot-egress 2>/dev/null ||
+            ${iptables} -I OUTPUT -m owner --uid-owner knot-resolver -j knot-egress
+        '';
+        ExecStop = pkgs.writeShellScript "knot-egress-stop" ''
+          ${iptables} -D OUTPUT -m owner --uid-owner knot-resolver -j knot-egress
+          ${iptables} -F knot-egress
+          ${iptables} -X knot-egress
+        '';
+      };
     };
 
     # The unit has no Restart=. Its supervisord restarts the manager and the workers, but nothing restarts supervisord.

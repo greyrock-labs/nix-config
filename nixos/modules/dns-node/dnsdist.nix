@@ -35,8 +35,12 @@ in
         end
 
         -- BIND asks recursion itself for an alias to a public name, so it may take as long as Knot below.
-        newServer({address="127.0.0.1:5301", name="bind", pool="bind", checkName="internal.greyrock.io.", checkType="SOA", mustResolve=true, udpTimeout=6})
-        newServer({address="127.0.0.1:5303", name="blocky", pool="blocky", useClientSubnet=true, checkName="blocky-check.internal.greyrock.io.", mustResolve=true})
+        newServer({address="127.0.0.1:5301", name="bind", pool="bind", checkName="bind-check.internal.greyrock.io.", mustResolve=true, maxCheckFailures=3, udpTimeout=6})
+        ${lib.concatMapStrings (address: ''
+          newServer({address="${address}:53", name="cluster-${address}", pool={"cluster", "portal"}, checkName="greyrock.io.", checkType="SOA", mustResolve=true, maxCheckFailures=3})
+        '') cfg.clusterServers}
+        -- Blocky waits six seconds for Knot (blocky.nix).
+        newServer({address="127.0.0.1:5303", name="blocky", pool="blocky", useClientSubnet=true, checkName="blocky-check.internal.greyrock.io.", mustResolve=true, maxCheckFailures=3, udpTimeout=7, tcpRecvTimeout=7})
         -- Knot gives a VPS two seconds before it asks the other, which is as long as dnsdist would wait for it.
         newServer({address="127.0.0.1:5302", name="knot", pool="recursion", order=1, checkFunction=upstreamCheck, checkTimeout=1500, maxCheckFailures=3, mustResolve=true, udpTimeout=6})
         ${lib.concatMapStrings (f: ''
@@ -53,14 +57,36 @@ in
         ours:add(newDNSName("greyrock.io."))
 
         addAction(AllRule(), LuaAction(function(dq) dq:setRestartable() return DNSAction.None end))
+        -- The name for the check below stays on this node, or an NXDOMAIN from a public resolver would look like a blocked one.
+        addAction(AndRule({DSTPortRule(5304), QNameRule("${cfg.blockedName}.")}), PoolAction("knot"))
         addAction(DSTPortRule(5304), PoolAction("recursion"))
+        -- No iCloud Private Relay, which would go around the filter, and no other way to encrypted DNS.
+        addAction(OrRule({QNameRule("mask.icloud.com."), QNameRule("mask-h2.icloud.com.")}), RCodeAction(DNSRCode.NXDOMAIN))
+        addAction(QNameSuffixRule("resolver.arpa."), RCodeAction(DNSRCode.NOERROR))
+
+        -- Guests: of the house only the page for the guest Wi-Fi, and everything else as the internet has it.
+        local guest = NetmaskGroupRule({"192.168.23.0/24"})
+        -- In a pool of its own, because what the cluster does not have is asked of recursion further down.
+        addAction(AndRule({guest, QNameRule("voucher.greyrock.io.")}), PoolAction("portal"))
+        addAction(AndRule({guest, SuffixMatchNodeRule(internal)}), RCodeAction(DNSRCode.NXDOMAIN))
+        addAction(guest, PoolAction("blocky"))
+
+        -- Whether Blocky blocks: this node's own question (shared-address.sh) and another node's before it reboots (default.nix),
+        -- which as a server's would not be filtered.
+        addAction(AndRule({NetmaskGroupRule({"127.0.0.0/8"${
+          lib.concatMapStrings (node: '', "${addresses.${node}.address}"'') [
+            "ns-01"
+            "ns-02"
+            "ns-03"
+          ]
+        }}), QNameRule("${cfg.blockedName}.")}), PoolAction("blocky"))
         -- Another node asks these before it reboots: whether this one's Blocky and Knot answer (default.nix).
         addAction(QNameRule("blocky-check.internal.greyrock.io."), PoolAction("blocky"))
         addAction(QNameRule("knot-check.internal.greyrock.io."), PoolAction("knot"))
         addAction(SuffixMatchNodeRule(internal), PoolAction("bind"))
-        -- BIND has only SOA and NS for the name itself and would hide the public mail records.
+        -- The cluster has only SOA and NS for the name itself and would hide the public mail records.
         addAction(QNameRule("greyrock.io."), PoolAction("recursion"))
-        addAction(SuffixMatchNodeRule(ours), PoolAction("bind"))
+        addAction(SuffixMatchNodeRule(ours), PoolAction("cluster"))
         addAction(NetmaskGroupRule({"10.1.20.0/24", "10.1.30.0/24", "10.1.99.0/24", "127.0.0.0/8", "172.16.0.0/12"}), PoolAction("recursion"))
         addAction(AllRule(), PoolAction("blocky"))
 
@@ -76,8 +102,8 @@ in
         local function from(pool)
           return LuaRule(function(dr) return dr.pool == pool end)
         end
-        -- Only when BIND knows nothing: an alias whose target is missing has an answer, and stays.
-        addResponseAction(AndRule({RCodeRule(DNSRCode.NXDOMAIN), RecordsCountRule(DNSSection.Answer, 0, 0), SuffixMatchNodeRule(ours), NotRule(SuffixMatchNodeRule(internal)), from("bind")}), restartOn("recursion"))
+        -- Only when the cluster knows nothing: an alias whose target is missing has an answer, and stays.
+        addResponseAction(AndRule({RCodeRule(DNSRCode.NXDOMAIN), RecordsCountRule(DNSSection.Answer, 0, 0), SuffixMatchNodeRule(ours), from("cluster")}), restartOn("recursion"))
         addResponseAction(AndRule({RCodeRule(DNSRCode.SERVFAIL), from("recursion")}), restartOn("fallback"))
       '';
     };

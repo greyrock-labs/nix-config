@@ -7,6 +7,8 @@
 let
   addresses = import ../../addresses.nix;
   zones = import ./internal-zones.nix;
+  # For the name server's own address in a new zone.
+  staticNames = import ../../dns-static.nix { inherit addresses; };
   allZones = [ zones.internal ] ++ zones.reverse;
   cfg = config.mySystem.bind;
   inherit (cfg) internal;
@@ -49,9 +51,9 @@ let
     zone:
     pkgs.writeText "${zone}.zone" ''
       $TTL 300
-      @ IN SOA dhcp-01.internal.greyrock.io. hostmaster.greyrock.io. 1 900 60 2419200 60
-      @ IN NS dhcp-01.internal.greyrock.io.
-      ${lib.optionalString (zone == zones.internal) "dhcp-01 IN A ${addresses.dhcp-01.address}"}
+      @ IN SOA ${host}.internal.greyrock.io. hostmaster.greyrock.io. 1 900 60 2419200 60
+      @ IN NS ${host}.internal.greyrock.io.
+      ${lib.optionalString (zone == zones.internal) "${host} IN A ${staticNames.${host} or cfg.address}"}
     '';
 
   prepareZones = pkgs.writeShellApplication {
@@ -119,7 +121,7 @@ in
     enable = lib.mkEnableOption "BIND with the internal zones, on port 5301";
     address = lib.mkOption {
       type = lib.types.str;
-      example = "10.1.20.27";
+      example = "10.1.20.34";
       description = "The host's own address, where the other servers reach BIND; it listens on loopback as well.";
     };
     recursion = lib.mkOption {
@@ -143,7 +145,7 @@ in
           "primary"
           "secondary"
         ];
-        description = "Whether the zones are changed here (dhcp-01) or copied from there.";
+        description = "Whether the zones are changed here (the router) or copied from there.";
       };
       newZones = lib.mkOption {
         type = lib.types.listOf (lib.types.enum allZones);
@@ -154,9 +156,9 @@ in
           and does not start when it cannot, because they would copy the empty one.
         '';
       };
-      primaries = hostList [ "dhcp-01" ] "Secondary only: the hosts it copies the zones from.";
+      primaries = hostList [ "gateway" ] "Secondary only: the hosts it copies the zones from.";
       secondaries = hostList [ ] "The hosts that copy the zones from here.";
-      updaters = hostList [ ] "Primary only: the hosts whose Kea may register names.";
+      updaters = hostList [ ] "Primary only: the host itself, when its Kea registers names.";
     };
   };
 
@@ -165,6 +167,10 @@ in
       {
         assertion = primary || (internal.newZones == [ ] && internal.updaters == [ ]);
         message = "mySystem.bind.internal: newZones and updaters are for the primary.";
+      }
+      {
+        assertion = lib.all (h: h == host) internal.updaters;
+        message = "mySystem.bind.internal.updaters: only the host itself, because the firewall lets no other Kea reach BIND.";
       }
     ];
 
@@ -267,20 +273,26 @@ in
       }
     ) keys;
 
-    # From the servers that copy the zones or change them, and from the primary, which asks a secondary for lost zones.
-    networking.firewall.extraCommands =
-      lib.concatMapStrings
-        (h: ''
-          iptables -A nixos-fw -p tcp -s ${addresses.${h}.address} --dport ${toString port} -j nixos-fw-accept
-          iptables -A nixos-fw -p udp -s ${addresses.${h}.address} --dport ${toString port} -j nixos-fw-accept
-        '')
-        (
-          lib.remove host (
-            lib.unique (
-              internal.secondaries ++ internal.updaters ++ lib.optionals (!primary) internal.primaries
-            )
-          )
-        );
+    # The servers that copy the zones, and the primary, which asks a secondary for lost zones.
+    # Not from `updaters`: the router's Kea asks on loopback.
+    mySystem.firewall =
+      let
+        others = {
+          protocols = [
+            "tcp"
+            "udp"
+          ];
+          inherit port;
+          addresses = map (h: addresses.${h}.address) (
+            lib.remove host (internal.secondaries ++ lib.optionals (!primary) internal.primaries)
+          );
+        };
+      in
+      lib.mkIf (others.addresses != [ ]) {
+        allow = [ others ];
+        # Notifications, copies, and lost zones that come back.
+        connect = [ others ];
+      };
 
     services.prometheus.exporters.bind = {
       enable = true;

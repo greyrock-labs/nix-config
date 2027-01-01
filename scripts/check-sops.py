@@ -3,7 +3,8 @@
 
 sops reads .sops.yaml only when it makes a file or is told to update its keys, and says nothing about a key that is not safe
 against quantum computers. So for every file: it is encrypted, it has only age recipients, all of them hybrid ones
-(age1pq1), and they are exactly those of its rule. Usage: check-sops.py [repository]
+(age1pq1), and they are exactly those of its rule. The DHCP reservations are encrypted as a whole, and the agent's key opens
+them and nothing else. Usage: check-sops.py [repository]
 """
 
 import json
@@ -16,6 +17,9 @@ import yaml
 HYBRID = "age1pq1"
 # What sops writes about a file with only age keys. Anything else is another kind of key, or a setting that leaves values plain.
 METADATA = {"age", "lastmodified", "mac", "unencrypted_suffix", "version"}
+# The one file the agent can open (docs/servers/dns-redesign.md, "Reservations"), and the only rule its key may be in.
+RESERVATIONS = "secrets/gateway/reservations"
+RESERVATIONS_RULE = f"^{RESERVATIONS}$"
 BASE64 = "[A-Za-z0-9+/]+={0,2}"
 AGE_FILE = re.compile(r"-----BEGIN AGE ENCRYPTED FILE-----\n[A-Za-z0-9+/=\n]+\n-----END AGE ENCRYPTED FILE-----\n?")
 
@@ -44,7 +48,7 @@ Loader.add_constructor(
 
 
 def load_rules(path, errors):
-    """[(pattern, recipients)] of .sops.yaml, in its order: the first that matches a file counts."""
+    """[(pattern, recipients)] of .sops.yaml, in its order: the first that matches a file counts. And the agent's key, or None."""
     config = yaml.safe_load(path.read_text()) or {}
     owner = (config.get("keys") or {}).get("owner")
     if not owner:
@@ -69,7 +73,26 @@ def load_rules(path, errors):
             if not key.startswith(HYBRID):
                 errors.append(f"{path.name}: the rule {pattern} has a key that does not begin with {HYBRID}")
         rules.append((re.compile(pattern), recipients))
-    return rules
+    agent = (config.get("keys") or {}).get("agent")
+    if agent:
+        errors += [f"{path.name}: {error}" for error in agent_errors(config["keys"], agent, rules)]
+    return rules, agent
+
+
+def agent_errors(keys, agent, rules):
+    """What is wrong with the rules about the agent's key."""
+    wanted = {keys.get("owner"), keys.get("gateway"), agent}
+    for pattern, recipients in rules:
+        if pattern.pattern != RESERVATIONS_RULE:
+            if agent in recipients:
+                yield f"the rule {pattern.pattern} has the agent's key, which only {RESERVATIONS_RULE} may have"
+        elif recipients != wanted:
+            yield f"the rule {RESERVATIONS_RULE} must have exactly the keys `owner`, `gateway` and `agent`"
+    matching = [pattern.pattern for pattern, _ in rules if pattern.search(RESERVATIONS)]
+    if RESERVATIONS_RULE not in matching:
+        yield f"there is the key `agent` and no rule {RESERVATIONS_RULE}"
+    if RESERVATIONS_RULE in matching and matching[0] != RESERVATIONS_RULE:
+        yield f"the rule {matching[0]} comes before {RESERVATIONS_RULE} and takes its file"
 
 
 def plain_values(node, where=""):
@@ -84,7 +107,7 @@ def plain_values(node, where=""):
         yield where
 
 
-def check_file(path, name, rules):
+def check_file(path, name, rules, agent):
     text = path.read_text()
     try:
         # A file in sops' binary form is JSON.
@@ -99,6 +122,11 @@ def check_file(path, name, rules):
     if not isinstance(data, dict) or not isinstance(data.get("sops"), dict):
         return [f"{name}: not encrypted with sops"]
     meta = data.pop("sops")
+    # Any other form leaves the keys readable, and for the reservations those are the names of the devices: nothing more is
+    # said about it, because a message below would name one.
+    whole = text.lstrip().startswith("{") and set(data) == {"data"} and isinstance(data["data"], str)
+    if path.suffix not in (".yaml", ".json") and not whole:
+        return [f"{name}: not in sops' binary form, a JSON object with only `data` and `sops`"]
     errors = [f"{name}: the value at {where} is not encrypted text (quote a number)" for where in plain_values(data)]
     # sops leaves a comment alone that someone writes into an encrypted file.
     comments = re.findall(r"(?:^|(?<=\s))#(.*)$", text, re.M)
@@ -114,6 +142,8 @@ def check_file(path, name, rules):
     recipients = {str(entry.get("recipient")) for entry in entries}
     if any(not key.startswith(HYBRID) for key in recipients):
         errors.append(f"{name}: has a recipient that does not begin with {HYBRID}")
+    if agent in recipients and name != RESERVATIONS:
+        errors.append(f"{name}: the agent's key opens it, which may open only {RESERVATIONS}")
     rule = next((keys for pattern, keys in rules if pattern.search(name)), None)
     if rule is None:
         errors.append(f"{name}: no rule in .sops.yaml")
@@ -127,10 +157,12 @@ def check_file(path, name, rules):
 
 def main(root):
     errors = []
-    rules = load_rules(root / ".sops.yaml", errors)
+    rules, agent = load_rules(root / ".sops.yaml", errors)
+    if not agent and (root / RESERVATIONS).exists():
+        errors.append(f".sops.yaml: there is {RESERVATIONS} and no key `agent`")
     files = sorted(p for p in (root / "secrets").rglob("*") if p.is_file())
     for path in files:
-        errors += check_file(path, path.relative_to(root).as_posix(), rules)
+        errors += check_file(path, path.relative_to(root).as_posix(), rules, agent)
     for error in errors:
         print(error, file=sys.stderr)
     print(f"{len(files)} sops files, {len(errors)} errors")

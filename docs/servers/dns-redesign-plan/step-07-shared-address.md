@@ -50,7 +50,7 @@ From a device in each. UDP and TCP: `dig @10.1.25.22 <name>` and `+tcp`. On a ph
 
 ## Task 4: the workstation
 
-- [ ] nix-config C: in the encrypted reservations the entry of todds-workstation gets `"domain-name-servers": "10.1.25.22"`. Merge, and the owner confirms it on the gateway.
+- [ ] nix-config C: in the encrypted reservations the entry of todds-workstation gets `10.1.25.22` as its own DNS server (`scripts/reservations.py change todds-workstation --dns 10.1.25.22`, with the agent's key on tmpfs in `SOPS_AGE_KEY_FILE`). Merge, and the owner confirms it on the gateway.
 - [ ] After its next renewal the workstation has that one server and asks ns-01 (VictoriaLogs: its address).
 - [ ] A day of ordinary use: browsing, the cluster's apps, the hosts by name, a VPN if one is used. The owner says whether anything was different.
 - [ ] That day passes with no DNS alert, no restart of a part, and no `DnsPublicFallback`.

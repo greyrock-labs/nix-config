@@ -101,20 +101,21 @@ One pull request, home-ops; the way in is a smaller one before the gateway's swa
 - [ ] Blackbox: ns-01 in new jobs `dns_node_internal` (`dns-probe.internal.greyrock.io`), `dns_node_greyrock` (a module that asks for `auth.greyrock.io` and expects
   the address of its ingress; a name of the cluster, because `bao` leaves `greyrock.io` at the end) and `dns_node_public`. Exclude them from the general probe alert, as the present ones are. The present jobs stay as they are until steps 9 and 10.
 - [ ] A PrometheusRule `dns.yaml` with these. Read each metric's exact name from the live endpoint first and write the rule from that; a rule on a name
-  that does not exist never fires.
+  that does not exist never fires. "Absent" means on one node: compared by `instance` with the nodes there are (`up{…} unless on (instance) …`), since `absent()` is silent while any
+  node has the metric. The `dns_*` metrics are the node exporter's (port 9100) and so have another `job` than those of port 9153: join them with `on (instance)`, without the port.
 
   | Alert | When | For | Severity |
   |---|---|---|---|
-  | `DnsPartDown` | `up{job="dns-node"}` is 0, a part's `dns_shared_address_check` is 0, or a part's metrics are absent | 5m | warning |
+  | `DnsPartDown` | `up{job="dns-node"}` is 0, `dns_shared_address_check` is absent, a part's `dns_shared_address_check` is 0, or a part's metrics are absent | 5m | warning |
   | `DnsNodeDown` | a node fails `dns_node_internal` | 5m | warning |
-  | `DnsSharedAddressNotAnnounced` | on a node that is meant to announce: `dns_shared_address_announced == 0`, or its BGP session is not up | 5m | warning |
+  | `DnsSharedAddressNotAnnounced` | On a node with `dns_shared_address_wanted == 1`: `dns_shared_address_announced == 0`, or any of its `dns_bgp_established` is 0 (those have the label `neighbor` too: `min by (instance) (dns_bgp_established) == 0 and on (instance) dns_shared_address_wanted == 1`), or it has none (`dns_shared_address_wanted == 1 unless on (instance) dns_bgp_established`), because a probe that is cut off leaves nothing | 5m | warning |
   | `DnsZoneSerialDiffers` | a zone's serials differ between its servers | 15m | warning |
-  | `DnsBlockingBroken` | a name that must be blocked is not, or has no answer | 5m | warning |
-  | `DnsFilteredBroken` | a filtered client gets no answer for a public name | 5m | warning |
-  | `DnsZoneExpires` | a copied zone runs out in less than 14 days | 1h | warning |
+  | `DnsBlockingBroken` | `dns_filter_probe_success{probe="blocked"} == 0`, or absent | 5m | warning |
+  | `DnsFilteredBroken` | `dns_filter_probe_success{probe="public"} == 0`, or absent. Without internet it stays 1 while Knot still has its old answer, for up to a day | 5m | warning |
+  | `DnsZoneExpires` | `dns_zone_expiry_timestamp_seconds - time()` is under 14 days; 0 is a zone that is not there | 1h | warning |
   | `DnsPublicFallback` | dnsdist answers from a server of order 2 | 10m | warning |
   | `BlocklistStale` | `blocky_last_list_group_refresh_timestamp_seconds` older than 48 h | 1h | warning |
-  | `DnsQueryLogMissing` | dnsdist hands Blocky queries and nothing comes out of Vector's transform `queries` (the rest of the journal goes the same way and would hide it) | 30m | warning |
+  | `DnsQueryLogMissing` | dnsdist hands Blocky clearly more queries than the node's own check, one every two seconds, which is not logged; and `vector_component_sent_events_total{component_id="kinds",output="queries"}` does not rise or is absent (the rest of the journal goes the same way and would hide it) | 30m | warning |
 
   Serials: the cluster's bind-exporters give `bind_zone_serial`. If that of a node or the gateway does not, a small check on ns-01 that asks each server, the gateway
   included, and writes a textfile metric. Not known: whether Blocky's refresh time also advances when a download fails and the copy on disk is used. Test it in the
@@ -171,9 +172,9 @@ Fill in each: result, date, and where it was seen. "Blocks" is the step that mus
 |---|---|---|---|
 | NXDOMAIN from BIND goes to recursion, SERVFAIL to the fallback, within 2 s | VM; ns-01 | 6 | VM, 2026-12-31: yes, over UDP and TCP, each within 0.1 s (`restart-in-time`, `servfail-fallback`). ns-01: open |
 | Seconds until a stale answer comes, and whether the second try gets it | VM | 7 | 2026-12-31: at most 0.1 s at the first try, for filtered and other clients, with Knot's second port ([record](built.md#2c-knot)); without it 2 to 4 s, and nothing for filtered clients (`internet-down`) |
-| An alias in `greyrock.io` to another name there gets a full answer | VM; ns-01 | 6 | VM, 2026-12-31: yes, when the node still had a copy of the zone, also to an internal and to a public name (`alias`). Without the copy, from step 2, task 2 on: open. ns-01: open |
+| An alias in `greyrock.io` to another name there gets a full answer | VM; ns-01 | 6 | VM, 2026-12-31: yes, when the node still had a copy of the zone, also to an internal and to a public name (`alias`). Without it, 2027-01-01: yes, within `greyrock.io`; to an internal and to a public name from `internal.greyrock.io` (`alias`). ns-01: open |
 | Multipath: versions, option, hardware offload | manual, routers | 7 | |
-| Everything starts with OpenBao, NetBox, cluster and internet away; the NAS gets its address | VM (`dns`, `nas`) | 7 | `dns`, 2026-12-31: dhcp-01 and both DNS nodes start together with all of that away, internal names answer and a client gets a lease (`no-openbao`). `nas`: open, task 1 |
+| Everything starts with OpenBao, NetBox, cluster and internet away; the NAS gets its address | VM (`dns`, `nas`) | 7 | 2027-01-01: the gateway's BIND and both DNS nodes start together with all of that away, and internal names answer (`dns`, `no-help`); after a power cut the gateway gives a lease (`dhcp`, `no-help`). `nas`: open, task 1 |
 | A DNS node reinstalled from nothing has all zones again | VM | 8 | 2026-12-31: yes, within 30 s, with the same serials (`reinstall`) |
 | Names without the cluster; primary's volume emptied | live | 7 | Volume emptied, 2026-12-31: no name lost, with the secondaries there and without them. The names without the cluster: open, task 4 |
 

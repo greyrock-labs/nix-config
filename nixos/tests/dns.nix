@@ -1,15 +1,15 @@
-# The DNS nodes in VMs: two of them (`dns3` announces the shared address, `dns2` does not), the DHCP node they copy the
-# internal zones from (`dhcp1`), a client in another VLAN, and the world around them (`outside`). CI runs it when something
+# The DNS nodes in VMs: two of them (`ns1` announces the shared address, `ns2` does not), the router they copy the internal
+# zones from (`gateway`), a client in another VLAN, and the world around them (`outside`). CI runs it when something
 # in it changed (scripts/flake-vm-tests.sh). To run it alone, on a machine with /dev/kvm:
 #   nix build -L .#checks.x86_64-linux.dns
 #
-# `outside` is the router (BGP, DHCP relay), the VPSs' Knot on both tunnel addresses with a VPS's own settings, Quad9 and
-# Cloudflare over TLS, the cluster's BIND, NetBox, the blocklists and VictoriaLogs. The public names are made up
+# `outside` is office-crs309 (BGP), the VPSs' Knot on both tunnel addresses with a VPS's own settings, Quad9 and
+# Cloudflare over TLS, the cluster's BIND, the blocklists and VictoriaLogs. The public names are made up
 # (public.example), since a VM has no internet.
 #
 # What differs from a host: the DNS node's Knot does not validate, because nothing here is signed; the blocklists are two
-# short ones; and the test writes the keys, since there is no OpenBao.
-# Not covered: what concerns the DHCP nodes alone (dhcp.nix), multipath, and the router's own BGP.
+# short ones; and a copied zone may be refreshed every second, so that one can expire during the test.
+# Not covered: what concerns the router alone (dhcp.nix), multipath, and the router's own BGP.
 {
   pkgs,
   lib,
@@ -59,6 +59,12 @@ let
       @ IN NS a.root.
       a.root. IN A ${authority}
       cloudflare.com. IN A 198.51.100.1
+      example.com. IN A 198.51.100.2
+      mask.icloud.com. IN A 198.51.100.20
+      mask-h2.icloud.com. IN A 198.51.100.20
+      mask-api.icloud.com. IN A 198.51.100.21
+      _dns.resolver.arpa. IN TXT "public"
+      _dns.resolver.arpa. IN SVCB 1 resolver.public.example. alpn=h2
       www.public.example. IN A 198.51.100.10
       short.public.example. 5 IN A 198.51.100.11
       short2.public.example. 5 IN A 198.51.100.11
@@ -72,6 +78,8 @@ let
       lists.public.example. IN A ${addresses.k8s-01}
       greyrock.io. IN MX 10 mail.public.example.
       public.greyrock.io. IN A 198.51.100.15
+      both.greyrock.io. IN A 198.51.100.19
+      voucher.greyrock.io. IN A 198.51.100.22
       *.fresh.greyrock.io. IN A 198.51.100.16
       servfail.greyrock.io. IN A 198.51.100.17
       ; As the public zone has them, so that an answer from here would show.
@@ -79,17 +87,36 @@ let
       missing-target.greyrock.io. IN A 198.51.100.18
     '';
 
-  # Port and key of every key a node has (dns.py has the secrets).
-  keyConfig = name: secret: ''key "${name}" { algorithm hmac-sha256; secret "${secret}"; };'' + "\n";
-  clusterKeys = {
-    cluster-dns-03 = "Y2x1c3Rlci1kbnMtMDMtMDEyMzQ1Njc4OWFiY2RlZmc=";
-    cluster-dns-02 = "Y2x1c3Rlci1kbnMtMDItMDEyMzQ1Njc4OWFiY2RlZmc=";
+  # What the cluster's BIND has.
+  clusterZone = pkgs.writeText "greyrock.io.zone" ''
+    $TTL 300
+    @ IN SOA bind-secondary.network.svc.cluster.local. hostmaster.greyrock.io. 100 900 60 2419200 60
+    @ IN NS bind-secondary.network.svc.cluster.local.
+    app IN A ${addresses.envoyInternal}
+    both IN A ${addresses.envoyInternal}
+    voucher IN A ${addresses.envoyInternal}
+    x.voucher IN A ${addresses.envoyInternal}
+    only-here IN A ${addresses.envoyInternal}
+    alias IN CNAME app.greyrock.io.
+    missing-target IN CNAME nobody.greyrock.io.
+  '';
+
+  secrets = import ./dns-secrets.nix {
+    inherit pkgs lib;
+    secondaries = [
+      "ns-01"
+      "ns-02"
+    ];
+    reservations.first = { };
   };
 
   common = {
     imports = modules;
     environment.systemPackages = [ pkgs.dig ];
-    documentation.enable = false;
+    documentation = {
+      enable = false;
+      man.enable = false;
+    };
     virtualisation = {
       cores = 2;
       memorySize = 1536;
@@ -97,7 +124,6 @@ let
     mySystem.traits = {
       server = true;
       nodeExporter = true;
-      openbaoAgent = true;
     };
     system.stateVersion = "26.11";
   };
@@ -110,7 +136,10 @@ let
     }:
     { config, ... }:
     {
-      imports = [ common ];
+      imports = [
+        common
+        (secrets.host name "first")
+      ];
       # Vector does not start when its buffer could fill the disk.
       virtualisation.diskSize = 4096;
       networking.hostName = lib.mkForce name;
@@ -136,6 +165,7 @@ let
         filtered = [ "${lists}/filtered.txt" ];
         guest = [ "${lists}/guest.txt" ];
       };
+      services.bind.extraOptions = "min-refresh-time 1;";
       environment.etc."reboot-check-dns-node".source =
         config.mySystem.autoReboot.checks.dns-node or "/bin/false";
     };
@@ -147,40 +177,50 @@ pkgs.testers.runNixOSTest {
     pkgsReadOnly = false;
   };
 
-  nodes.dns3 = {
+  nodes.ns1 = {
     imports = [
       (dnsNode {
-        name = "dns-03";
-        number = 4;
-        peer = "dns-02";
+        name = "ns-01";
+        number = 3;
+        peer = "ns-02";
       })
     ];
     mySystem.dnsNode.announce = true;
+    # So that the test sees what the switch sends, which the node does not use.
+    services.frr.config = lib.mkAfter ''
+      router bgp 64517
+       address-family ipv4 unicast
+        neighbor 10.1.20.1 soft-reconfiguration inbound
+       exit-address-family
+    '';
   };
-  nodes.dns2 = dnsNode {
-    name = "dns-02";
-    number = 3;
-    peer = "dns-03";
+  nodes.ns2 = dnsNode {
+    name = "ns-02";
+    number = 4;
+    peer = "ns-01";
   };
 
-  nodes.dhcp1 = {
-    imports = [ common ];
-    networking.hostName = lib.mkForce "dhcp-01";
+  nodes.gateway = {
+    imports = [
+      common
+      (secrets.host "gateway" "first")
+    ];
+    virtualisation.vlans = [ 3 ];
+    networking.hostName = lib.mkForce "gateway";
+    systemd.network.networks."10-transit" = {
+      matchConfig.Name = "eth1";
+      address = [ "${addresses.gateway.address}/30" ];
+      routes = [
+        {
+          Destination = "10.1.20.0/24";
+          Gateway = addresses.officeCrs309;
+        }
+      ];
+    };
     mySystem = {
-      traits.dhcpNode = true;
-      dhcpNode.partner = "dhcp-02";
-      network.static = {
-        macAddress = "52:54:00:12:01:02";
-        address = "${addresses.dhcp-01.address}/24";
-        gateway = "10.1.20.1";
-      };
-      kea = {
-        interface = "eth1";
-        inherit (addresses.dhcp-01) address;
-        keaAddress = addresses.dhcp-01.kea;
-        serverName = "dns-01";
-        ddns = true;
-      };
+      # Of the router only its BIND.
+      bind.enable = true;
+      bind.address = addresses.gateway.address;
       bind.internal = {
         role = "primary";
         newZones = [
@@ -188,14 +228,12 @@ pkgs.testers.runNixOSTest {
           "1.10.in-addr.arpa"
           "255.255.10.in-addr.arpa"
         ];
-        updaters = [ "dhcp-01" ];
         secondaries = [
-          "dns-02"
-          "dns-03"
+          "ns-01"
+          "ns-02"
         ];
       };
     };
-    systemd.services.kea-sync.environment.NETBOX_URL = "http://${addresses.k8s-01}:8000";
   };
 
   # In VLAN 50, and in the guest network.
@@ -217,17 +255,9 @@ pkgs.testers.runNixOSTest {
       firewall.enable = false;
     };
     environment.systemPackages = [
-      pkgs.busybox
       pkgs.dig
       pkgs.curl
     ];
-    environment.etc."udhcpc.sh" = {
-      mode = "0755";
-      text = ''
-        #!/bin/sh
-        [ "$1" != bound ] || echo "$ip" >/run/lease
-      '';
-    };
   };
 
   nodes.outside =
@@ -238,6 +268,7 @@ pkgs.testers.runNixOSTest {
         vlans = [
           1
           2
+          3
         ];
         cores = 2;
         memorySize = 1536;
@@ -254,8 +285,8 @@ pkgs.testers.runNixOSTest {
                 prefixLength = 24;
               })
               [
-                addresses.k8s-01 # first, so that the cluster's notifications leave from it
                 "10.1.20.1"
+                addresses.k8s-01
                 "10.1.20.9" # a server
               ]
           );
@@ -267,6 +298,12 @@ pkgs.testers.runNixOSTest {
             {
               address = "192.168.23.1";
               prefixLength = 24;
+            }
+          ];
+          eth3.ipv4.addresses = lib.mkForce [
+            {
+              address = addresses.officeCrs309;
+              prefixLength = 30;
             }
           ];
           lo.ipv4.addresses =
@@ -281,7 +318,7 @@ pkgs.testers.runNixOSTest {
                 ++ addresses.clusterDns
                 ++ [
                   authority
-                  addresses.nasServices
+                  addresses.envoyInternal
                 ]
               );
         };
@@ -354,8 +391,7 @@ pkgs.testers.runNixOSTest {
         };
       };
 
-      # The cluster's BIND as a node sees it: greyrock.io at two addresses, a key per node, and a notification that comes
-      # from a cluster node's address.
+      # The cluster's BIND as a node sees it: one address, and no recursion.
       services.bind = {
         enable = true;
         ipv4Only = true;
@@ -365,106 +401,55 @@ pkgs.testers.runNixOSTest {
         forwarders = [ ];
         extraOptions = ''
           recursion no;
-          notify explicit;
-          notify-source ${addresses.k8s-01};
           allow-transfer { none; };
         '';
-        extraConfig = lib.concatStrings (lib.mapAttrsToList keyConfig clusterKeys);
         zones."greyrock.io" = {
           master = true;
-          file = "/var/lib/named/greyrock.io.zone";
-          slaves = map (k: ''key "${k}"'') (lib.attrNames clusterKeys);
-          extraConfig = ''
-            masterfile-format text;
-            update-policy local;
-            also-notify {
-              ${addresses.dns-03.address} port 5301 key "cluster-dns-03";
-              ${addresses.dns-02.address} port 5301 key "cluster-dns-02";
-            };
-          '';
+          file = clusterZone;
         };
-        checkConfig = false;
       };
+      # For the test, to put another one in its place.
+      environment.etc."greyrock.io.zone".source = clusterZone;
       networking.resolvconf.useLocalResolver = false;
-      systemd.services.bind.preStart =
-        let
-          zone = pkgs.writeText "greyrock.io.zone" ''
-            $TTL 300
-            @ IN SOA bind-secondary.network.svc.cluster.local. hostmaster.greyrock.io. 100 900 60 2419200 60
-            @ IN NS bind-secondary.network.svc.cluster.local.
-            app IN A ${addresses.envoyInternal}
-            bao IN A ${addresses.nasServices}
-            logs-insert IN A ${addresses.k8s-01}
-            to-internal IN CNAME util-01.internal.greyrock.io.
-            to-public IN CNAME www.public.example.
-            to-fallback IN CNAME alias.which.public.example.
-            to-one2 IN CNAME alias2.which.public.example.
-            to-one6 IN CNAME alias6.which.public.example.
-            to-short IN CNAME short.public.example.
-            missing-target IN CNAME nobody.internal.greyrock.io.
-          '';
-        in
-        ''
-          [ -e /var/lib/named/greyrock.io.zone ] || cp --no-preserve=mode ${zone} /var/lib/named/greyrock.io.zone
-        '';
-
       services.frr = {
         bgpd.enable = true;
         config = ''
           router bgp 64516
            bgp router-id 10.1.20.1
            no bgp ebgp-requires-policy
-           neighbor ${addresses.dns-03.address} remote-as 64517
+           no bgp network import-check
+           neighbor ${addresses.ns-01.address} remote-as 64517
+           address-family ipv4 unicast
+            network 203.0.113.0/24
+           exit-address-family
         '';
-      };
-
-      systemd.services.relay = {
-        wantedBy = [ "multi-user.target" ];
-        wants = [ "network-online.target" ];
-        after = [ "network-online.target" ];
-        serviceConfig.ExecStart = "${lib.getExe pkgs.dnsmasq} -k --port=0 --conf-file=/dev/null --dhcp-relay=10.1.50.1,${addresses.dhcp-01.kea}";
-      };
-
-      systemd.services.netbox = {
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig.ExecStart = "${lib.getExe pkgs.python3} ${pkgs.writeText "netbox.py" ''
-          import http.server, json
-          ROWS = [{
-              "address": "10.1.20.50/24", "description": "server-a", "dns_name": "server-a.internal.greyrock.io",
-              "comments": "MAC 02:00:00:00:20:50; DHCP server dhcp-vlan20",
-          }]
-          class H(http.server.BaseHTTPRequestHandler):
-              def do_GET(self):
-                  self.send_response(200)
-                  self.end_headers()
-                  self.wfile.write(json.dumps({"count": len(ROWS), "next": None, "results": ROWS}).encode())
-          http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
-        ''}";
       };
 
       # HaGeZi's format: a line covers the name and everything below it.
       systemd.services.lists = {
         wantedBy = [ "multi-user.target" ];
-        serviceConfig.ExecStart = "${lib.getExe pkgs.python3} -m http.server 8001 -d ${
-          pkgs.linkFarm "lists" {
-            "filtered.txt" = pkgs.writeText "filtered" "*.ads.public.example\n";
-            "guest.txt" = pkgs.writeText "guest" "*.adult.public.example\n";
-          }
-        }";
+        serviceConfig.ExecStart = "${lib.getExe pkgs.python3} -m http.server 8001 -d /run/lists";
+        preStart = ''
+          mkdir -p /run/lists
+          [ -e /run/lists/filtered.txt ] || printf '*.ads.public.example\n*.doubleclick.net\n*.mask-api.icloud.com\n' >/run/lists/filtered.txt
+          echo '*.adult.public.example' >/run/lists/guest.txt
+        '';
       };
 
       # Writes down every line it is sent, with the path it came to.
       systemd.services.victorialogs = {
         wantedBy = [ "multi-user.target" ];
         serviceConfig.ExecStart = "${lib.getExe pkgs.python3} ${pkgs.writeText "victorialogs.py" ''
-          import gzip, http.server, ssl
+          import gzip, http.server, ssl, threading
+          lock = threading.Lock()
           class H(http.server.BaseHTTPRequestHandler):
               protocol_version = "HTTP/1.1"
               def do_POST(self):
                   body = self.rfile.read(int(self.headers["Content-Length"]))
                   if self.headers.get("Content-Encoding") == "gzip":
                       body = gzip.decompress(body)
-                  with open("/var/log/insert.jsonl", "ab") as f:
+                  # Vector sends several at once.
+                  with lock, open("/var/log/insert.jsonl", "ab") as f:
                       f.write(body.rstrip(b"\n") + b"\n")
                   with open("/var/log/insert.paths", "a") as f:
                       f.write(self.path + "\n")
@@ -483,7 +468,7 @@ pkgs.testers.runNixOSTest {
   skipTypeCheck = true;
   testScript = ''
     SHARED = "${addresses.dnsShared}"
-    CLUSTER_KEYS = ${builtins.toJSON clusterKeys}
+    KEYS = ${builtins.toJSON secrets.keys}
     ${builtins.readFile ./dns.py}
   '';
 }
