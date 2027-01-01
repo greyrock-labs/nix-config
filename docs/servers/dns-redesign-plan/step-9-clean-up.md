@@ -61,15 +61,16 @@ The request states the date of the switch and that there is no way back to Techn
 ## Task 5: cadshosting.com at home
 
 The owner's wish of 2026-12-31: nothing at home goes out to the internet and back in. It can start as soon as all clients use the new DNS and dns-01 is switched (step 8), does not wait for the
-30 days, and is done before this plan is closed. One pull request in nix-config, one in home-ops.
+30 days, and is done before this plan is closed. Two pull requests in nix-config (the zone, then dnsdist) and two in home-ops (the zone, then
+the filters and labels).
 
 - [ ] nix-config. The module knows one zone from the cluster, `greyrock.io`. Make that a list, `mySystem.dnsNode.clusterZones`, default `[ "greyrock.io" ]`, read by `greyrock-zone.nix` (the
-  secondary, with the same key `cluster-<host>`) and `dnsdist.nix` (`ours`, and the rule that sends the zone's own name to recursion). So names that only public DNS has still get their answer. The
+  secondary, with the same key `cluster-<host>`), and in the second pull request by `dnsdist.nix` (`ours`, and the rule that sends the zone's own name to recursion). So names that only public DNS has still get their answer. The
   check for the shared address keeps asking for `greyrock.io` alone. The VM test `dns` gets the second zone in `split` and `reinstall`.
 - [ ] home-ops: the zone `cadshosting.com` on the cluster's primary and both secondaries, with the same keys, transfers and notifies; `zone-init.sh` and its test, which know one zone; the domain filter and
   `--rfc2136-zone` of both BIND external-dns; its four names relabelled `dns-scope: shared`; `ingress-ext.cadshosting.com` is `10.1.25.41` at home.
-- [ ] The nodes are secondaries of the zone before a name in it is relabelled: until a node has the zone it answers the names below it with SERVFAIL. So the zone is on the cluster's BIND before nix-config's
-  pull request is merged, and the labels come last.
+- [ ] The order, because a node that sends queries to BIND before it has the zone answers every name below it with SERVFAIL, the public ones too: the zone on the cluster's BIND; then the nodes as its
+  secondaries, with dnsdist unchanged; `dig @<node> -p 5301 cadshosting.com SOA` from a cluster node has `aa` and the cluster's serial on all three; then dnsdist; then the labels.
 - [ ] From a filtered client and from a server, at each node: the four names and `ingress-ext.cadshosting.com` are `10.1.25.41`, the domain's MX and `fluxer.cadshosting.com` are as in public DNS.
 
 ## Done when

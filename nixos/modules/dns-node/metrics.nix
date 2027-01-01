@@ -41,8 +41,8 @@ in
         type = "prometheus_exporter";
         inputs = [ "vector_metrics" ] ++ map (part: "${part}_labelled") (lib.attrNames parts);
         address = "${cfg.address}:${toString port}";
-        # A part that stopped is gone at the first sweep after its metrics are this old, and does not stand still. The sweeps
-        # are as far apart, so it can take twice this. It has to be longer than the scrape interval.
+        # A part that stopped is gone at the first sweep after its metrics are this old, and does not stand still. A sweep
+        # comes with the next metric that arrives, this long after the last one, so it can take twice this and a little more. It has to be longer than the scrape interval.
         flush_period_secs = 35;
       };
     };
