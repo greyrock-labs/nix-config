@@ -42,244 +42,87 @@ One pull request, home-ops. No secret is made here, only who may read which path
 
 ## Task 2: The node module and its VM test
 
-One pull request, nix-config. No host uses it yet, so nothing live changes. It is the largest piece; build it test first, one subtest at a time.
-The shared BIND part and the DHCP nodes are there since step 2 (`nixos/modules/bind/`, `nixos/modules/kea/`, `nixos/modules/dhcp-node/`).
+One pull request, nix-config. No host uses it yet, so nothing live changes. Built test first. What the module does is in
+[the servers' README](../README.md#dns-nodes); the code has the settings. Below: what the plan had wrong or left open, and what measuring gave.
 
-**Files**
-
-| Create | For |
-|---|---|
-| `nixos/modules/dns-node/default.nix` | Trait `dnsNode`, the options, firewall, reboot check |
-| `dnsdist.nix`, `blocky.nix`, `knot.nix`, `greyrock-zone.nix`, `announce.nix`, `query-log.nix` in it | One part each |
-| `nixos/tests/dns.nix`, `nixos/tests/dns.py` | The VM test |
-
-Modify: `nixos/modules/bind/` (recursion, and secondaries of a second zone), `nixos/modules/nas/bgp.nix` (move to `nixos/modules/bgp.nix`), `nixos/addresses.nix`,
-`flake.nix` (check `dns`), `scripts/flake-vm-tests.sh`, `docs/ci.md`, `AGENTS.md` ("Validation").
+**Files:** `nixos/modules/dns-node/` (`default.nix`, and one file for each part: `dnsdist.nix`, `blocky.nix`, `knot.nix`, `greyrock-zone.nix`, `announce.nix` with
+`shared-address.sh`, `query-log.nix`, `metrics.nix`), `nixos/tests/dns.nix` and `dns.py`. Changed: `nixos/modules/bind/` (`recursion`, `keys` for a second zone, the
+empty private reverse zones), `nixos/modules/nas/bgp.nix`, now `nixos/modules/bgp.nix` (`importCheck`, `timers`), `nixos/addresses.nix` (`dnsShared`, `clusterDns`, `bgpNeighbors`).
 
 ### 2a. Options
 
-```nix
-mySystem.dnsNode = {
-  address           # str: the node's own address
-  announce          # bool, default false: FRR announces addresses.dnsShared
-  clusterServers    # list of str, default addresses.clusterDns: whom greyrock.io is transferred from
-  fallback          # list of { address; hostname; tls ? true; }, default Quad9 9.9.9.9 dns.quad9.net and Cloudflare 1.1.1.1 cloudflare-dns.com
-};
-```
-
-The trait sets `mySystem.bind = { enable = true; address; recursion = true; internal.role = "secondary"; }`, so every DNS node has the same configuration. `addresses.nix` gets
-`dnsShared = "10.1.25.22"` and `clusterDns`; dns-03's address is there since step 2.
+`mySystem.dnsNode.{address,announce,clusterServers,fallback,peers}`, described in `default.nix`. `peers` is the list of the reboot check: the other DNS nodes that are
+there already, empty for dns-03 until step 6. `fallback` has no `tls`: it is always TLS.
 
 ### 2b. dnsdist
 
-`services.dnsdist` with `listenAddress = "127.0.0.1"`, the rest in `extraConfig`. `@…@` is filled from Nix. The query rules do not run again after a restart (`dnsdist.cc`, 2.1.3), so
-the response rule chooses the pool itself.
-
-```lua
-setSecurityPollSuffix("")
-addLocal("@address@:53")
-addLocal("@shared@:53")
-addLocal("127.0.0.1:5304")
-setACL({"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"})
-setServerPolicy(firstAvailable)
-setServFailWhenNoServer(true)
-setECSSourcePrefixV4(32)
-setECSOverride(true)              -- a client's own subnet option must not choose its blocklists
-webserver("127.0.0.1:8083")
-setWebserverConfig({acl="127.0.0.1", statsRequireAuthentication=false})
-
-math.randomseed(os.time())
--- A new name each time: neither a cache nor a stale answer can satisfy it. The VPSs hold the subtree.
-local function upstreamCheck()
-  return newDNSName(string.format("c%d.upstream-check.internal.greyrock.io.", math.random(1, 2^30))), DNSQType.A, DNSClass.IN
-end
-
-newServer({address="127.0.0.1:5301", name="bind", pool="bind", checkName="internal.greyrock.io.", checkType="SOA", mustResolve=true})
-newServer({address="127.0.0.1:5303", name="blocky", pool="blocky", useClientSubnet=true, checkName="blocky-check.internal.greyrock.io.", mustResolve=true})
-newServer({address="127.0.0.1:5302", name="knot", pool="recursion", order=1, checkFunction=upstreamCheck, checkTimeout=1500, mustResolve=true})
--- @fallback@: one per entry, pool={"recursion","fallback"}, order=2, tls="openssl", subjectName=…, validateCertificates=true, port 853
--- The internet is gone and every check above fails: Knot still has stale answers.
-newServer({address="127.0.0.1:5302", name="knot-stale", pool="recursion", order=3, healthCheckMode="up", udpTimeout=6})
-
-local internal = newSuffixMatchNode()
--- @internalZones@: internal.greyrock.io and every private reverse zone (the list of 2e)
-local ours = newSuffixMatchNode()
-ours:add(newDNSName("greyrock.io."))
-
-addAction(AllRule(), LuaAction(function(dq) dq:setRestartable() return DNSAction.None end))
-addAction(DSTPortRule(5304), PoolAction("recursion"))
-addAction(SuffixMatchNodeRule(internal), PoolAction("bind"))
-addAction(QNameRule("greyrock.io."), PoolAction("recursion"))
-addAction(SuffixMatchNodeRule(ours), PoolAction("bind"))
-addAction(NetmaskGroupRule({"10.1.20.0/24", "10.1.30.0/24", "10.1.99.0/24", "127.0.0.0/8", "172.16.0.0/12"}), PoolAction("recursion"))
-addAction(AllRule(), PoolAction("blocky"))
-
-local function restartOn(pool)
-  return LuaResponseAction(function(dr)
-    dr.pool = pool
-    dr:restart()
-    return DNSResponseAction.None
-  end)
-end
--- Only when BIND knows nothing: an alias whose target is missing has an answer, and stays.
-addResponseAction(AndRule({RCodeRule(DNSRCode.NXDOMAIN), RecordsCountRule(DNSSection.Answer, 0, 0), SuffixMatchNodeRule(ours), NotRule(SuffixMatchNodeRule(internal)),
-  LuaRule(function(dr) return dr.pool == "bind" end)}), restartOn("recursion"))
-addResponseAction(AndRule({RCodeRule(DNSRCode.SERVFAIL), LuaRule(function(dr) return dr.pool == "recursion" end)}), restartOn("fallback"))
-```
-
-Not verified, so the test decides: whether `LuaRule` sees `pool` on a response (if not, test `dr.pool` inside the `LuaResponseAction`, as the 2.1 documentation's
-example does), whether one server may be listed twice, and whether `NetmaskGroupRule` takes a table directly.
+- Three things that were not verified work in 2.1.3: `LuaRule` sees `pool` on a response, one server may be listed twice, `NetmaskGroupRule` takes a table.
+- After `dr:restart()` the response action must return `DNSResponseAction.Allow`. With `None` the later rules look at a response that is gone, and a question over TCP loses
+  its connection.
+- The server `knot` needs `udpTimeout=6`. Knot waits two seconds for a VPS before it asks the other one, and dnsdist's own limit is two seconds.
+- `knot` is down after three failed checks, not one, and the fallbacks are checked every five seconds.
 
 ### 2c. Knot
 
-The helper of step 1 (`mySystem.knot`), with:
-
-```nix
-network.listen = [ { interface = "127.0.0.1"; port = 5302; } ];
-cache.size-max = "500M";
-options.serve-stale = true;
-local-data.rules = [ { name = "knot-check.internal.greyrock.io"; address = "192.0.2.54"; ttl = "5s"; } ];
-forward = [
-  { subtree = "upstream-check.internal.greyrock.io"; servers = upstreams; options.dnssec = false; }   # not signed
-  { subtree = "."; servers = upstreams; }
-];
-```
-
-`upstreams` is `[ "10.254.53.2" "10.254.53.6" ]` in the form the schema wants (`servers[].address`). Knot tries upstreams for about four seconds before it gives a stale answer
-(its documentation), longer than a client waits, so the first question gets nothing and the repeated one is answered: measure it (2h) and record it.
+- **Old answers come from a second port, `127.0.0.1:5305`, at once.** With `serve-stale` alone Knot tries the upstreams for 2.0 to 4 seconds for each question, not only the
+  first. Blocky's client gives up after a fixed two seconds whatever `upstreams.timeout` says, so a filtered client got nothing in ten seconds, at no try. On port 5305, which
+  only dnsdist's last server `knot-stale` uses, a few lines of Lua let Knot use the old answer without trying first. Knot calls its Lua interface internal, so an update can
+  break this; `internet-down` fails then.
 
 ### 2d. Blocky
 
-```nix
-services.blocky.settings = {
-  ports = { dns = "127.0.0.1:5303"; http = "127.0.0.1:4000"; };
-  upstreams = { init.strategy = "fast"; groups.default = [ "tcp+udp:127.0.0.1:5304" ]; };
-  bootstrapDns = [ { upstream = "tcp+udp:127.0.0.1:5304"; } ];
-  ecs = { useAsClient = true; forward = false; };
-  customDNS.mapping."blocky-check.internal.greyrock.io" = "192.0.2.55";
-  blocking = {
-    blockType = "nxDomain";
-    blockTTL = "2m";
-    loading = {
-      strategy = "fast";
-      refreshPeriod = "4h";
-      downloads = { timeout = "1m"; attempts = 5; cooldown = "10s"; cachePath = "/var/lib/blocky/lists"; };
-    };
-    denylists = { filtered = [ … ]; guest = [ … ]; };
-    allowlists.filtered = [ "*.mask-api.icloud.com" "*.tailscale.com" "*.greyrock.io" ];   # inline block, one per line
-    clientGroupsBlock = { default = [ "filtered" ]; "192.168.23.0/24" = [ "guest" ]; };
-  };
-  rebindingProtection = { enable = true; allowedDomains = [ "home.arpa" "greyrock.io" "plex.direct" "ipv4only.arpa" ]; };
-  prometheus.enable = true;
-  log.format = "json";
-  queryLog.type = "console";
-};
-```
-
-- `cachePath` keeps the lists on disk, serves them when the source is down, and with `fast` starts from them (Blocky 0.38 documentation, "Downloads").
-  `/var/lib/blocky` is the module's state directory.
-- Lists, base `https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/`, **not** the `-onlydomains` files of today: `pro.plus.txt`, `tif.txt`, `doh-vpn-proxy-bypass.txt`,
-  `native.<vendor>.txt` for amazon, apple, huawei, lgwebos, oppo-realme, roku, samsung, tiktok, vivo, winoffice, xiaomi; guest `nsfw.txt`. Fetched on 2026-12-31: `pro.plus`, `tif`,
-  `doh-vpn-proxy-bypass`, `nsfw` and three of the native ones exist; check the rest. Check too that their lines start with `*.`.
-- `hagezi/nrd` has `domains/dga7.txt` only (no wildcard file, 2026-12-31), and ShadowWhisperer `Typo` is plain too. Blocky's plain domains do not cover subdomains, so these two
-  block less than today. StevenBlack's file is a hosts file and names each host; nothing changes there. Accept that and write it in the docs.
-- Blocky's HTTP port can also switch blocking off (`/api/blocking/disable`), so it stays on loopback, where Vector reads `/metrics`.
+- All lists were fetched on 2026-12-31 (HTTP 200). Every line of HaGeZi's wildcard files starts with `*.`. `dga7`, ShadowWhisperer's `Typo` and StevenBlack's file name single
+  hosts, and block only those.
+- Blocky answers `test.` itself (RFC 6761), so the test's public names are under `public.example`.
+- The console log's fields: `client_ip`, `client_names`, `question_name` (with a trailing dot), `question_type`, `answer`, `response_code`, `response_type`, `response_reason`,
+  `duration_ms`, `instance`. `queryLog.ignore.domains` leaves out the health checks' name.
 
 ### 2e. BIND
 
-[Step 2](step-2-dhcp-nodes.md#3b-bind-the-shared-part) made `nixos/modules/bind/`: the keys on disk, the check at build, port 5301, the internal zones as primary or
-secondary. A DNS node adds:
-
-```
-options (recursion = true):  recursion yes; allow-recursion { 127.0.0.1; }; allow-query { any; }; forwarders { 127.0.0.1 port 5302; }; forward only;
-                             dnssec-validation no; allow-transfer { none; }; minimal-responses yes; notify explicit;
-```
-
-- **Empty zones are declared, not built in.** BIND makes its automatic ones only without a global `forward only` (9.20 manual, "empty zones"), and with
-  `forward first` it would ask the root itself when Knot fails. So one Nix list, `privateReverse` = `10`, `16.172` to `31.172` and `168.192` (each `.in-addr.arpa`),
-  gives both an empty primary zone per entry and dnsdist's `internalZones`. The more specific `1.10` and `255.255.10` win where they exist.
-- The internal zones: `type secondary`, transferred from dhcp-01 **and** dhcp-02, port 5301, key `transfer-<host>`, `allow-notify` with that key, and
-  `allow-transfer { key "transfer-<host>"; }`, so dhcp-01 can take the zones back. No DNS node is a primary, and none needs anything special for a first install or
-  a reinstall.
-- `greyrock.io`: secondary on every node, `primaries { 10.1.25.45 key "cluster-<host>"; 10.1.25.46 key "cluster-<host>"; }`, `allow-notify { key "cluster-<host>"; }`,
-  `allow-transfer { key "cluster-<host>"; }`, so the cluster's primary can take the zone back. The notify
-  comes from a cluster node's address, so only the key identifies it. The key's file:
-
-  ```nix
-  mySystem.openbaoAgent.secrets."tsig-cluster-${host}" = {
-    path = "/var/lib/dns-keys/cluster-${host}.conf";
-    owner = "root"; group = "named"; mode = "0440"; units = [ "bind.service" ];
-    template = ''key "cluster-${host}" { algorithm hmac-sha256; secret "{{ with secret "kv/data/hosts/${host}/bind-cluster-tsig" }}{{ .Data.data.secret }}{{ end }}"; };'';
-  };
-  ```
+Forwards to dnsdist's recursion port `127.0.0.1:5304`, not to Knot itself as first planned: an alias to a public name would have had neither the fallback nor an old answer. Recursion for loopback only, secondary of every zone, `privateReverse` in `nixos/modules/bind/internal-zones.nix` for both BIND and dnsdist.
 
 ### 2f. Starting alone
 
-- `mySystem.openbaoAgent.waitForServer = true` and `networking.hosts.${addresses.nasServices} = [ "bao.greyrock.io" ];`, as on the DHCP nodes. The agent's hook
-  leaves a service alone when its file did not change (step 2, task 2).
+As planned.
 
 ### 2g. The shared address
 
-- `nixos/modules/bgp.nix`: options `importCheck` (default `false`, as the NAS has it) and `timers` (null or `{ keepalive; hold; }`), giving `bgp network import-check` and
-  `timers bgp 3 9`. The NAS's generated FRR file must not change: compare it before and after.
-- `announce.nix`, when `cfg.announce`: trait `bgp` with AS 64517, router id `cfg.address`, network `10.1.25.22/32`, import check on, timers 3 and 9, and the NAS's two neighbors.
-- `boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1` on every node, also without `announce`: dnsdist binds the address before it exists.
-- `dns-shared-address.service`: makes the dummy link `dns-shared` (no `.network` file, so networkd leaves it alone), then loops every 2 seconds. The three
-  questions, each `dig +time=1 +tries=1`: `internal.greyrock.io SOA` to dnsdist on `127.0.0.1:53`, which covers dnsdist and BIND; `blocky-check…` to
-  `127.0.0.1:5303`; `knot-check…` to `127.0.0.1:5302`. An answer, not only NOERROR, counts. **To begin** announcing, a fourth must hold: BIND on `127.0.0.1:5301` answers `greyrock.io SOA` with
-  authority. Without that zone the node would answer `bao.greyrock.io` with SERVFAIL. It is asked of BIND, because dnsdist sends the name itself to recursion. It is no reason to stop
-  announcing: a zone that ends after four weeks without the cluster would take all three nodes away at once. Three failed rounds remove `10.1.25.22/32` from the link, three good
-  ones add it. On stop it is removed.
-- It writes `dns_shared_address_announced` (0 or 1) and `dns_shared_address_check{part="bind|blocky|knot|greyrock"}` to `/run/dns-shared/dns.prom`, with its own
-  `--collector.textfile.directory`, as `reboot.nix` does.
+As planned. The NAS's system is the same as before.
 
 ### 2h. The rest
 
-- Firewall: TCP and UDP 53 for everyone; 5301 TCP and UDP from the other DNS nodes, both DHCP nodes and the cluster nodes only; 9153 through `mySystem.monitoring.ports`.
-- `mySystem.autoReboot.checks.dns-node`: every other node that has `dnsNode` answers `internal.greyrock.io SOA` and `cloudflare.com A`. Its list is an option; empty
-  for dns-03 until step 6, when dns-02 joins.
-- `query-log.nix`: `services.vector`, `journaldAccess = true`, source `journald` with `include_units = [ "blocky" ]`, a `remap` that parses Blocky's JSON and drops
-  everything that is not a query, adds `node`, and a sink:
-
-  ```nix
-  sinks.victorialogs = {
-    type = "http"; inputs = [ "queries" ]; compression = "gzip"; healthcheck.enabled = false;
-    uri = "https://logs-insert.greyrock.io/insert/jsonline?_stream_fields=node,app&_msg_field=message&_time_field=timestamp";
-    encoding.codec = "json"; framing.method = "newline_delimited";
-    buffer = { type = "disk"; max_size = 1073741824; when_full = "drop_newest"; };
-  };
-  ```
-
-  The form is VictoriaLogs' own example. Blocky's field names in the console log are not documented: read them in the VM and write them here.
-- **Metrics**, `metrics.nix`: Vector too, so there is no Caddy on the node. A `prometheus_scrape` source with the loopback endpoints of dnsdist (`8083/metrics`), Blocky (`4000/metrics`),
-  Knot (`8453/metrics/prometheus`) and the BIND exporter (`9119/metrics`), the source `internal_metrics`, and one sink `prometheus_exporter` on the node's own address, port 9153. It
-  serves only metrics; nothing sent there can change a setting. The four have different metric names; check that, and that histograms come through unchanged.
-  When a part stops, its metrics must disappear and not stand still: subtest `metrics` stops Blocky and looks, and that port 9153 answers nothing but metrics.
-- The node's own resolver: `127.0.0.1` first, then the other nodes' addresses.
+- **Metrics:** Blocky and the BIND exporter both have Go's own metrics, so Vector gives each part's metrics the label `part` (`dnsdist`, `blocky`, `knot`, `bind`). Names to
+  use: `dnsdist_queries`, `blocky_query_total`, `resolver_request_total`, `bind_up`, `vector_*`. Histograms come through unchanged. A stopped part's metrics are gone within a minute.
+- Now and then (1 query in 25 in the VM) Vector sends the newest log entry only together with the next one
+  ([vectordotdev/vector#26523](https://github.com/vectordotdev/vector/issues/26523), open). Nothing is lost, and on a real node the next query is never far.
+- Vector does not start when its disk buffer (1 GiB) is larger than the free disk.
 
 ### 2i. The VM test
 
 `nixos/tests/dns.nix`, five machines in the style of `nas.nix`: `dns3` and `dns2` (trait `dnsNode`; `dns3` with `announce`), `dhcp1` (trait `dhcpNode` as in step
-2's test, primary, both nodes as its secondaries), `outside` (the VPSs' Knot on both tunnel addresses, a DNS-over-TLS server as `fallback` with a certificate of a test CA that only the nodes trust, and the module's own TLS settings, the cluster's BIND with the
-`named.conf` of task 4, an FRR router as AS 64516, a fake NetBox) and `client` (DHCP). There is no `dhcp2`: the nodes list both DHCP nodes, so the test always has
+2's test, primary, both nodes as its secondaries), `outside` (the VPSs' Knot on both tunnel addresses, a DNS-over-TLS server as `fallback` with a certificate of a test CA that only the nodes trust, and the module's own TLS settings, a small
+BIND in place of the cluster's, which does not prove the `named.conf` of task 4, an FRR router as AS 64516, a fake NetBox) and `client` (DHCP). There is no `dhcp2`: the nodes list both DHCP nodes, so the test always has
 one that does not answer. What only concerns the DHCP nodes is proven in step 2's test `dhcp`. There is no OpenBao: the test writes the key files, and two subtests
-check what happens without them. Public names are `*.public.test`, held by `outside`; the nodes' Knot forwards without validation in the test only, since nothing
+check what happens without them. Public names are `*.public.example`, held by `outside`; the nodes' Knot forwards without validation in the test only, since nothing
 there is signed.
 
 | Subtest | Asserts |
 |---|---|
 | `split` | `app.greyrock.io` in BIND answers from BIND; `public.greyrock.io`, only outside, answers; the apex MX comes from outside; `app.greyrock.io TXT` is an empty NOERROR and `outside` never saw it |
 | `restart-in-time` | An uncached `public.greyrock.io` answers `dig +time=2 +tries=1` |
-| `alias` | From `greyrock.io` to `internal.greyrock.io` and to `www.public.test`: the alias **and** an A record |
+| `alias` | From `greyrock.io` to `internal.greyrock.io` and to `www.public.example`: the alias **and** an A record |
 | `alias-without-target` | NXDOMAIN with the alias in the answer; `outside` was not asked for the first name |
 | `reverse` | A PTR in `1.10` answers; `9.9.168.192.in-addr.arpa` is NXDOMAIN and `outside` never saw it |
-| `servfail-fallback` | A name both tunnel resolvers answer with SERVFAIL gets the fallback's answer within 2 s, over TLS |
+| `one-tunnel-down` | One VPS away: every new name still answers, from the other one or the fallback |
+| `metrics` | All four parts on port 9153, with their own label; gone when the part stops; nothing but metrics; the parts' own ports closed |
+| `reboot-check` | Passes only while the other node answers both questions |
+| `servfail-fallback` | A name both tunnel resolvers answer with SERVFAIL gets the fallback's answer within 2 s, over TLS, for a question over UDP and over TCP |
 | `fallback-certificate` | With a certificate for another name the fallback is not used |
-| `tunnels-down` | Tunnel addresses blocked: after the health check a new public name answers from the fallback |
-| `internet-down` | Everything public blocked: a name asked before still answers after its TTL, at the latest on the second try; internal names answer at once; the address stays announced |
+| `tunnels-down` | Tunnel addresses blocked: after the health check a new public name answers from the fallback, also behind an alias in `greyrock.io` |
+| `internet-down` | Everything public blocked: a name asked before still answers after its TTL, at the first try, for a filtered client and behind an alias too; internal names answer at once; the address stays announced |
 | `groups` | A blocked name and its subdomain are NXDOMAIN with TTL at most 120 from a filtered client, and resolve from a server address |
-| `spoofed-subnet` | A filtered client sending `+subnet=10.1.20.5/32` is still blocked |
-| `rebinding` | `evil.public.test` with a 10.x answer has no address for the client; the allowed domains keep theirs |
+| `spoofed-subnet` | A filtered client sending `+subnet` with a guest's or a server's address is still blocked (only the guest's proves it: a server's is in Blocky's default group) |
+| `rebinding` | `evil.public.example` with a 10.x answer has no address for the client; the allowed domains keep theirs |
 | `lists-on-disk` | List source stopped, Blocky restarted: still blocks |
 | `cluster-gone` | `outside`'s BIND stopped and `dns3` rebooted: `app.greyrock.io` answers |
 | `transfer` | A record added on `dhcp1` is on both nodes within 5 s; a transfer from a node without a key, or with the other host's, is refused. `greyrock.io` can be taken from `dns3` with `cluster-dns-03`'s key and not without |
@@ -287,16 +130,16 @@ there is signed.
 | `no-openbao` | Key files present, `/run/secrets` empty, NetBox and `outside` down, `dhcp1` and both nodes rebooted together: internal names answer and `client` gets a lease |
 | `first-boot-waits` | Key files missing: BIND does not start and starts by itself when they appear |
 | `no-split-zone` | A node with only the internal zones does not announce; it does once `greyrock.io` has arrived. Losing `greyrock.io` later does not withdraw it |
-| `withdraw` | Stopping each of dnsdist, BIND, Blocky and Knot withdraws the /32 from the router within 15 s, and starting it announces it again. A powered-off node is gone within 10 s |
+| `withdraw` | Stopping each of dnsdist, BIND, Blocky and Knot withdraws the /32 from the router within 15 s, and starting it announces it again. A powered-off node is gone after the hold time of 9 s |
 | `reinstall` | `dns3`'s whole `/var/lib/named` deleted: it fetches all zones again, with the serials of `dhcp1` and the cluster |
 | `query-log` | A query from `client` reaches a fake VictoriaLogs with client, name, answer, reason and node; stopped for a minute, it arrives late and not twice |
 
-- [ ] Each subtest is written before the part it tests, and seen to fail.
-- [ ] `scripts/flake-lint.sh` and `scripts/flake-check.sh` pass. `scripts/flake-vm-tests.sh` runs all; one alone:
+- [x] Each subtest was written before the part it tests, and seen to fail: all did with only the trait and its options there.
+- [x] `scripts/flake-lint.sh` and `scripts/flake-check.sh` pass (exit 0, 2026-12-31), and the VM tests `dns`, `dhcp` and `nas` in full. One alone:
   `NIX_KVM=1 scripts/nix-in-container.sh build -L --no-link .#checks.x86_64-linux.dns`.
-- [ ] Every row of [Results](#results) that says "VM" is filled in.
-- [ ] Docs: `docs/ci.md`, `AGENTS.md`, `docs/dependencies.md` if Renovate has something new to read, a section "DNS nodes" in `docs/servers/README.md`.
-- [ ] Merge. No host's system changes: `scripts/flake-diff.sh` shows nothing for any (the NAS has the same FRR file).
+- [x] Every row of [Results](#results) that says "VM" is filled in, but for the part of `nas` (task 3).
+- [x] Docs: `docs/ci.md`, `AGENTS.md`, a section "DNS nodes" in `docs/servers/README.md`. Renovate has nothing new to read: every package is from nixpkgs.
+- [x] Merged with this page. No host changes: `config.system.build.toplevel.drvPath` of all 11 is the same as before, the NAS included.
 
 **If a proof fails**, the design says what replaces it. Do that only for the two it names (Knot takes over the split; external-dns writes addresses); for anything
 else stop and report.
@@ -579,12 +422,12 @@ Fill in each: result, date, and where it was seen. "Blocks" is the step that mus
 
 | What | Where | Blocks | Result |
 |---|---|---|---|
-| NXDOMAIN from BIND goes to recursion, SERVFAIL to the fallback, within 2 s | VM; dns-03 | 4 | |
-| Seconds until a stale answer comes, and whether the second try gets it | VM | 5 | |
-| Aliases get full answers | VM; dns-03 | 4 | |
+| NXDOMAIN from BIND goes to recursion, SERVFAIL to the fallback, within 2 s | VM; dns-03 | 4 | VM, 2026-12-31: yes, over UDP and TCP, each within 0.1 s (`restart-in-time`, `servfail-fallback`). dns-03: open |
+| Seconds until a stale answer comes, and whether the second try gets it | VM | 5 | 2026-12-31: at most 0.1 s at the first try, for filtered and other clients, with Knot's second port ([2c](#2c-knot)); without it 2 to 4 s, and nothing for filtered clients (`internet-down`) |
+| Aliases get full answers | VM; dns-03 | 4 | VM, 2026-12-31: yes, to an internal and to a public name (`alias`). dns-03: open |
 | Multipath: versions, option, hardware offload | manual, routers | 5 | |
-| Everything starts with OpenBao, NetBox, cluster and internet away; the NAS gets its address | VM (`dns`, `nas`) | 5 | |
-| A DNS node reinstalled from nothing has all zones again | VM | 6 | |
+| Everything starts with OpenBao, NetBox, cluster and internet away; the NAS gets its address | VM (`dns`, `nas`) | 5 | `dns`, 2026-12-31: dhcp-01 and both DNS nodes start together with all of that away, internal names answer and a client gets a lease (`no-openbao`). `nas`: open, task 3 |
+| A DNS node reinstalled from nothing has all zones again | VM | 6 | 2026-12-31: yes, within 30 s, with the same serials (`reinstall`) |
 | Names without the cluster; primary's volume emptied | live | 5 | |
 
 ## Record
@@ -592,4 +435,4 @@ Fill in each: result, date, and where it was seen. "Blocks" is the step that mus
 - [ ] dns-03: address, model, interface, MAC, disk. Router versions.
 - [ ] Cluster addresses really used. Every name in the plan's table that changed.
 - [ ] The time dns-03 and both external-dns were live: step 4 starts a day later.
-- [ ] Blocky's log fields; metric names used in the rules.
+- [ ] Blocky's log fields: [2d](#2d-blocky). Metric names: [2h](#2h-the-rest) has one of each part; those used in the rules are open.

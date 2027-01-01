@@ -177,7 +177,8 @@ way in, limited to their three addresses; the read side stays closed to them.
 ### Knot Resolver
 
 Forwards everything to `10.254.53.2` and `10.254.53.6`, validates DNSSEC and serves stale answers. Knot picks the faster upstream; Technitium
-asked both at once. Its stale limit is one day by default, and today's is three.
+asked both at once. Its stale limit is one day by default, and today's is three. Knot tries the VPSs for two to four seconds before it gives an old answer, longer than
+Blocky waits, so dnsdist's last choice is a second port of Knot that gives it at once.
 
 ### BIND
 
@@ -197,7 +198,7 @@ On dhcp-01, each writer has its own TSIG key and an `update-policy` that limits 
 | the static list | `internal.greyrock.io` and the reverse zones, through BIND's local session key |
 | dhcp-02 and the three DNS nodes | nothing; transfers only |
 
-On the DNS nodes BIND allows recursion only to dnsdist on the same node and forwards it to the local Knot, so that an alias to a public name gets a full answer.
+On the DNS nodes BIND allows recursion only to dnsdist on the same node and forwards it to dnsdist's recursion port, so that an alias to a public name gets a full answer, also from the fallback.
 
 The secondaries are the backup of dhcp-01's zones, and `TechnitiumBackup` with its B2 bucket goes. **A reinstalled dhcp-01 must not start empty**: the secondaries
 would either ignore it or copy the empty zones, and the names would be gone everywhere. If its zone files are missing, it first fetches the zones, with their
@@ -226,7 +227,7 @@ if one has a newer serial, because a snapshot can be an hour old. It does not st
 FRR announces it while a check on the node passes: BIND answers the SOA of `internal.greyrock.io`, and Blocky and Knot answer a name they hold
 themselves. To begin announcing, the node must also have `greyrock.io`; losing that zone later does not withdraw it. **The check never depends on the internet or a VPS**: otherwise an outage there would withdraw all three nodes and take internal names with it.
 Three failures withdraw, and three successes announce again. BGP timers are 3 and 9 seconds, so a node that loses power is gone in under 10 seconds.
-`nixos/modules/nas/bgp.nix` sets `no bgp network import-check`, so it needs an option to follow the address instead.
+FRR follows the address (`importCheck` in `nixos/modules/bgp.nix`; the NAS announces its own without that).
 
 DHCP hands out the shared address first and dns-03's own address second, so clients still have DNS if BGP breaks.
 

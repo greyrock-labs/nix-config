@@ -40,6 +40,23 @@
   nas = "10.1.20.12";
   nasServices = "10.1.25.21";
 
+  # The address all DNS nodes share (docs/servers/dns-redesign.md, "The shared address"), and the two name servers of the
+  # cluster they copy greyrock.io from.
+  dnsShared = "10.1.25.22";
+  clusterDns = [
+    "10.1.25.45"
+    "10.1.25.46"
+  ];
+
+  # Whom the NAS and the DNS nodes announce their addresses to: office-gw, and office-crs309 behind it.
+  bgpNeighbors = {
+    "10.1.20.1".asn = 64516;
+    "10.255.0.1" = {
+      asn = 64513;
+      multihop = 2;
+    };
+  };
+
   # The cluster's gateways.
   envoyExternal = "10.1.25.41";
   envoyInternal = "10.1.25.42";
