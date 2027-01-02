@@ -71,30 +71,16 @@ with subtest("OpenBao data written by the release's own binary"):
     init = json.loads(nas.succeed(f"{ENV} bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json"))
     R = f"{ENV} BAO_TOKEN={init['root_token']}"
     nas.wait_until_succeeds(f"{R} bao token lookup")
-    recipient = peer.succeed("age-keygen -pq -o /root/age.key 2>/dev/null; age-keygen -y /root/age.key").strip()
-    session = '{"hashKey": "0123456789abcdef0123456789abcdef", "encryptKey": "0123456789abcdef0123456789abcdef"}'
     nas.succeed(
         f"{R} bao secrets enable -path=kv -version=2 kv",
         f"{R} bao auth enable approle",
-        f"{R} bao kv put kv/hosts/nas/zot htpasswd=nobody:x session_keys='{session}'",
-        f"{R} bao kv put kv/cluster-push/pocket-id-zot client_id=zot client_secret=s",
-        f"{R} bao kv put kv/hosts/nas/rustfs access_key=rustfsroot secret_key=rustfsrootsecret",
-        f"{R} bao kv put kv/cluster-push/pocket-id-rustfs client_id=rustfs client_secret=s",
-        f"{R} bao kv put kv/hosts/nas/openbao-backups-age public_key={recipient}",
-        f"{R} bao kv put kv/hosts/nas/backblaze-b2-openbao-backups access_key_id=b2key secret_access_key=b2secret endpoint=http://10.1.20.23:9000 region=us-east-005",
-        f"{R} bao kv put kv/hosts/nas/desec-caddy token=x",
-        f"{R} bao kv put kv/hosts/nas/google-trust-services-eab-caddy kid=x hmac=eA",
+        f"{R} bao kv put kv/hosts/someone/app token=old",
     )
-    paths = "".join(f'path "kv/data/{p}" {{ capabilities = ["read"] }}\n' for p in ("hosts/nas/*", "cluster-push/pocket-id-zot", "cluster-push/pocket-id-rustfs"))
     snap = 'path "sys/storage/raft/snapshot" { capabilities = ["read"] }\npath "auth/token/renew-self" { capabilities = ["update"] }\n'
     nas.succeed(
-        f"echo '{paths}' | {R} bao policy write host-nas -",
         f"echo '{snap}' | {R} bao policy write openbao-snapshot -",
-        f"{R} bao write auth/approle/role/nas token_policies=host-nas token_ttl=1h token_max_ttl=4h secret_id_bound_cidrs=10.1.25.21/32 token_bound_cidrs=10.1.25.21/32",
+        f"{R} bao write auth/approle/role/nas token_policies=default token_ttl=1h token_max_ttl=4h secret_id_bound_cidrs=10.1.25.21/32 token_bound_cidrs=10.1.25.21/32",
         f"{R} bao token create -orphan -no-default-policy -policy=openbao-snapshot -period=768h -field=token >{APPS}/openbao/backup/snapshot-token; chmod 400 {APPS}/openbao/backup/snapshot-token",
-        "mkdir -p /var/lib/openbao-agent/approle",
-        f"{R} bao read -field=role_id auth/approle/role/nas/role-id >/var/lib/openbao-agent/approle/role_id",
-        f"{R} bao write -f -field=secret_id auth/approle/role/nas/secret-id >/var/lib/openbao-agent/approle/secret_id",
     )
     nas.succeed("systemctl stop old-bao; cp /openbao/audit/audit.log /root/old-audit.log; rm -r /openbao")
 
@@ -116,22 +102,28 @@ with subtest("datasets are mounted under /mnt, and only the listed ones"):
     nas.fail("test -e /tank -o -e /mnt/tank/iso -o -e /mnt/tank/garage")
     nas.succeed("zfs get -Hpo name,property,value mountpoint -t filesystem | diff /root/mountpoints -")
 
+curl = "curl -sk --resolve '*:443:10.1.25.21'"
+
+with subtest("the services have their secrets and run while OpenBao is sealed"):
+    nas.succeed("! test -e /run/secrets/caddy-desec-env")
+    for s in ("caddy-desec-env", "rustfs-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
+        nas.succeed(f"test -s /run/secrets/rendered/{s}")
+    nas.succeed("stat -Lc '%U %a' /run/secrets/rendered/zot-oidc.json | grep -qx 'zot 400'")
+    for s in ("rustfs", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
+        nas.wait_for_unit(f"{s}.service", timeout=180)
+    for url in ("https://s3.greyrock.io/health/ready", "https://registry.greyrock.io/v2/_catalog"):
+        peer.wait_until_succeeds(f"{curl} -f {url}", timeout=120)
+    nas.fail("curl -sf http://10.1.25.21:8200/v1/sys/health")
+
 with subtest("OpenBao waits for the unlocker, then opens the old data"):
     nas.sleep(30)
     print(nas.succeed("systemctl show openbao -p NRestarts -p ActiveState"))
     peer.succeed("systemctl start openbao")
     nas.wait_until_succeeds("curl -sf http://10.1.25.21:8200/v1/sys/health", timeout=120)
     R = f"BAO_ADDR=http://10.1.25.21:8200 BAO_TOKEN={init['root_token']}"
-    nas.wait_until_succeeds(f"{R} bao kv get -field=client_id kv/cluster-push/pocket-id-zot | grep -qx zot")
+    nas.wait_until_succeeds(f"{R} bao kv get -field=token kv/hosts/someone/app | grep -qx old")
     print(nas.succeed(f"{R} bao audit list -detailed"))
-    nas.succeed(f"tail -n 10 {APPS}/openbao/audit/audit.log | grep -q pocket-id-zot")
-
-with subtest("the agent has every secret and the services run"):
-    for s in ("caddy-desec-env", "rustfs-env", "zot-htpasswd", "zot-session-keys.json", "zot-oidc.json", "openbao-backup-env"):
-        nas.wait_until_succeeds(f"test -s /run/secrets/{s}", timeout=180)
-    for s in ("rustfs", "caddy", "zot", "nfs-server", "frr", "coolercontrold"):
-        nas.wait_for_unit(f"{s}.service", timeout=180)
-    nas.succeed("stat -c '%U %a' /run/secrets/zot-oidc.json | grep -qx 'zot 400'")
+    nas.succeed(f"tail -n 10 {APPS}/openbao/audit/audit.log | grep -q hosts/someone/app")
 
 with check("Caddy: the deployed configuration asks deSEC for the challenge and does not hold the token"):
     caddy = nas.succeed("systemctl show -p ExecStart --value caddy | grep -o '/nix/store/[^ ;]*/bin/caddy' | head -n 1").strip()
@@ -149,15 +141,19 @@ with check("Caddy: the deployed configuration asks deSEC for the challenge and d
         "propagation_timeout": -1,
     }, issuer["challenges"]
 
-curl = "curl -sk --resolve '*:443:10.1.25.21'"
 with check("Caddy: OpenBao with the client's address, zot"):
     peer.wait_until_succeeds(f"{curl} -f https://bao.greyrock.io/v1/sys/health")
-    role = nas.succeed("cat /var/lib/openbao-agent/approle/role_id").strip()
-    sid = nas.succeed("cat /var/lib/openbao-agent/approle/secret_id").strip()
-    login = f"{curl} -o /dev/null -w '%{{http_code}}' -d '{{\"role_id\":\"{role}\",\"secret_id\":\"{sid}\"}}' https://bao.greyrock.io/v1/auth/approle/login"
-    code = peer.succeed(login)
-    assert code != "200", "the NAS's AppRole works from another host"
-    assert peer.succeed(login + " -H 'X-Forwarded-For: 10.1.25.21'") != "200", "a client can forge its address"
+
+    def login(name):
+        role = nas.succeed(f"{R} bao read -field=role_id auth/approle/role/{name}/role-id").strip()
+        sid = nas.succeed(f"{R} bao write -f -field=secret_id auth/approle/role/{name}/secret-id").strip()
+        return f"{curl} -o /dev/null -w '%{{http_code}}' -d '{{\"role_id\":\"{role}\",\"secret_id\":\"{sid}\"}}' https://bao.greyrock.io/v1/auth/approle/login"
+
+    cidr = "10.1.20.0/24"
+    nas.succeed(f"{R} bao write auth/approle/role/peer token_policies=default secret_id_bound_cidrs={cidr} token_bound_cidrs={cidr}")
+    assert peer.succeed(login("peer")) == "200", "an AppRole bound to a host's own address does not work through Caddy"
+    assert peer.succeed(login("nas")) != "200", "an AppRole bound to the NAS works from another host"
+    assert peer.succeed(login("nas") + " -H 'X-Forwarded-For: 10.1.25.21'") != "200", "a client can forge its address"
     # The unit is up before zot listens.
     peer.wait_until_succeeds(f"{curl} https://registry.greyrock.io/v2/_catalog | grep repositories", timeout=60)
     peer.fail("curl -s -m 3 http://10.1.25.21:8200/v1/sys/health")
@@ -212,22 +208,50 @@ with check("RustFS through Caddy"):
     idle_since = time.monotonic()
 
 with check("RustFS policies and old versions"):
-    setup = f"{R} {RC.removesuffix(' rc')} rustfs-setup"
-    # Without a login to OpenBao it can't tell whether a key exists, and makes none.
-    nas.fail(f"BAO_TOKEN=wrong BAO_ADDR=http://10.1.25.21:8200 {RC.removesuffix(' rc')} rustfs-setup create kopiur")
-    nas.fail(f"{RC} admin user info root kopiur")
+    setup = f"OP_SERVICE_ACCOUNT_TOKEN=good {R} {RC.removesuffix(' rc')} rustfs-setup"
+    # Without a login it can't tell whether a key exists, and makes none.
+    for name, place, wrong in (
+        ("kopiur", "op://Kubernetes/rustfs-s3-kopiur", setup.replace("good", "wrong")),
+        ("restic-todds-desktop", "kv/workstation/rustfs-s3-restic-todds-desktop", setup.replace(init["root_token"], "wrong")),
+    ):
+        out = nas.fail(f"{wrong} create {name} 2>&1")
+        assert f"cannot tell whether {place} holds a key" in out, out
+        nas.fail(f"{RC} admin user info root {name}")
     nas.succeed(f"{setup} create kopiur")
     nas.fail(f"{RC} bucket version info root/cnpg")
     print(nas.succeed(f"{setup} create && {setup} protect"))
-    key = f"{R} bao kv get -field=secret_access_key kv/cluster/rustfs-s3-"
-    kopiur = ("kopiur", nas.succeed(f"{key}kopiur").strip())
-    offsite = ("offsite-sync-cnpg", nas.succeed(f"{key}offsite-sync-cnpg").strip())
-    # Once more: the same keys and rules.
-    nas.succeed(f"{R} bao kv metadata put -custom-metadata=name=x kv/cluster/rustfs-s3-kopiur")
+    stub = "/var/lib/op-stub/Kubernetes/rustfs-s3-"
+
+    def item(name):
+        fields = json.loads(nas.succeed(f"cat {stub}{name}"))["fields"]
+        values = {f["label"]: f["value"] for f in fields}
+        assert len(values) == len(fields) and values["access_key_id"] == name, fields
+        return values
+
+    kopiur = ("kopiur", item("kopiur")["secret_access_key"])
+    offsite = ("offsite-sync-cnpg", item("offsite-sync-cnpg")["secret_access_key"])
+    record = "issuer: RustFS on nas\nname: kopiur\nused_by: kopiur, buckets: kopiur"
+    assert item("kopiur")["notesPlain"] == record
+    desktop = f"{R} bao kv get -field=secret_access_key kv/workstation/rustfs-s3-restic-todds-desktop"
+    restic = ("restic-todds-desktop", nas.succeed(desktop).strip())
+    # Once more: the same keys and rules, and the records are right again.
+    nas.succeed(f"sed -i 's/RustFS on nas/x/' {stub}kopiur")
+    nas.succeed(f"{R} bao kv metadata put -custom-metadata=name=x kv/workstation/rustfs-s3-restic-todds-desktop")
     nas.succeed(f"{setup} create")
     nas.succeed(f"{setup} protect")
-    assert nas.succeed(f"{key}kopiur").strip() == kopiur[1]
-    nas.succeed(f"{R} bao kv metadata get kv/cluster/rustfs-s3-kopiur | grep -E 'name:kopiur( |\\])'")
+    assert item("kopiur")["secret_access_key"] == kopiur[1] and item("kopiur")["notesPlain"] == record
+    assert nas.succeed(desktop).strip() == restic[1]
+    assert s3(*restic, "", "restic-todds-desktop/?list-type=2") == "200"
+    nas.succeed(f"{R} bao kv metadata get kv/workstation/rustfs-s3-restic-todds-desktop | grep -E 'name:restic-todds-desktop( |\\])'")
+    # An item without a key, as when a field was renamed by hand, is not taken for a missing one.
+    nas.succeed(f"cp {stub}kopiur /root/item; sed -i 's/secret_access_key/old/' {stub}kopiur")
+    nas.fail(f"{setup} create kopiur")
+    # Nor does a user get a new key because its item is gone: the old key may be in use.
+    nas.succeed(f"rm {stub}kopiur")
+    out = nas.fail(f"{setup} create kopiur 2>&1")
+    assert "user kopiur exists" in out, out
+    nas.succeed(f"! test -e {stub}kopiur; mv /root/item {stub}kopiur")
+    assert s3(*kopiur, "", "kopiur/?list-type=2") == "200"
     nas.fail(f"{setup} create 'kopiu.'")
     assert root("", "kritika-cache/?lifecycle") == "200"
     rules = nas.succeed("cat /tmp/body")
@@ -272,7 +296,7 @@ with check("BGP"):
 
 with check("OpenBao snapshot"):
     nas.succeed("systemctl start openbao-backup")
-    peer.succeed("age -d -i /root/age.key /var/lib/b2/home-ops-openbao-backups/nas-*.snap.age | tar tz | grep state.bin")
+    peer.succeed("age -d -i /etc/backup-age.key /var/lib/b2/home-ops-openbao-backups/nas-*.snap.age | tar tz | grep state.bin")
     m = nas.succeed("curl -s http://10.1.20.12:9100/metrics")
     for k in ("openbao_snapshot_last_success_timestamp_seconds", "openbao_snapshot_last_size_bytes", "openbao_unseal_tls_not_after_seconds"):
         assert f"\n{k} " in m, k
@@ -281,7 +305,7 @@ with check("audit rotation"):
     nas.succeed("$(systemctl show -P ExecStart logrotate | grep -o '/nix/store/[^ ]*/bin/logrotate' | head -n 1) -f /etc/logrotate.conf")
     print(nas.succeed(f"ls -la {APPS}/openbao/audit"))
     nas.succeed(f"ls {APPS}/openbao/audit | grep -qE '^audit-[0-9-]{{10}}\\.log\\.gz$'")
-    nas.succeed(f"{R} bao kv get kv/hosts/nas/zot >/dev/null; test -s {APPS}/openbao/audit/audit.log")
+    nas.succeed(f"{R} bao kv get kv/hosts/someone/app >/dev/null; test -s {APPS}/openbao/audit/audit.log")
 
 with check("snapshots and scrub metric"):
     nas.succeed("systemctl start sanoid")

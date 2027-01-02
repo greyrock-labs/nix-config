@@ -194,7 +194,7 @@ Answers `s3.greyrock.io`, with its Console at `rustfs.greyrock.io` (`nixos/modul
   when a disk is away; each filesystem's root belongs to `rustfs`, mode `0750`, set once when it was formatted. No ZFS snapshots and no disko for them.
 - **Old versions:** kept for 7 days on every bucket but `niks3-cache` and `kritika-cache`, so a deleted object frees its space only after that. No consumer's key may delete
   an old version or change versioning.
-- **Consumers:** one RustFS user, key and policy each. `scripts/rustfs-setup.sh` has the list and makes them, straight into OpenBao; after a restore or a copy its `protect` turns
+- **Consumers:** one RustFS user, key and policy each. `scripts/rustfs-setup.sh` has the list and makes them, straight into 1Password for the cluster's and OpenBao for the desktops'; after a restore or a copy its `protect` turns
   the old versions on again.
 - **Login:** Pocket ID, for the group `rustfs-admins`, which has `consoleAdmin` inside RustFS. The root key is for setup and for when Pocket ID is down; no consumer uses it.
 - **No copy elsewhere:** `silo-assets`, `silo-private` and the two caches. `kopiur`, `cnpg` and `nextcloud` are mirrored to B2.
@@ -300,15 +300,15 @@ release that runs today, and tested in local containers ("Status").
 
   | Name at the issuer | Issuer | Stored at | File, and the setting that names it |
   |---|---|---|---|
-  | password of the user `admin` (bcrypt hash) | none: a line in the file | `kv/hosts/nas/zot#htpasswd` | the value as it is; `http.auth.htpasswd.path` |
-  | none (random values) | generated, not issued | `kv/hosts/nas/zot#session_keys` | the value as it is, JSON with `hashKey` and `encryptKey`; `http.auth.sessionKeysFile` |
-  | OIDC client `zot` | Pocket ID, by home-ops' `PocketIDOIDCClient` and `PushSecret` | `kv/cluster-push/pocket-id-zot#client_id`, `#client_secret` | `{"clientid": "…", "clientsecret": "…"}`; `http.auth.openid.providers.oidc.credentialsFile` |
+  | password of the user `admin` (bcrypt hash) | none: a line in the file | `secrets/nas/zot.yaml`, `htpasswd` | the value as it is; `http.auth.htpasswd.path` |
+  | none (random values) | generated, not issued | `secrets/nas/zot.yaml`, `session_keys` | the value as it is, JSON with `hashKey` and `encryptKey`; `http.auth.sessionKeysFile` |
+  | OIDC client `zot` | Pocket ID, by home-ops' `PocketIDOIDCClient` | `secrets/nas/pocket-id-zot.yaml`, `client_id` and `client_secret`, a copy of the cluster's Secret `zot-oidc-credentials` | `{"clientid": "…", "clientsecret": "…"}`; `http.auth.openid.providers.oidc.credentialsFile` |
 
-  The callback stays `https://registry.greyrock.io/zot/auth/callback/oidc`, so the client does not change. home-ops' `scripts/openbao/nixos_hosts.yaml` has to list `cluster-push/pocket-id-zot`
-  for `nas`; `kv/hosts/nas/*` is in the host's policy anyway.
+  The callback stays `https://registry.greyrock.io/zot/auth/callback/oidc`, so the client does not change. If a client is made anew, its copy here is replaced by hand
+  ([home-ops, platform, "Secrets"](https://github.com/greyrock-labs/home-ops/blob/main/docs/platform.md#secrets)).
 - **Nothing can push today:** the rules let only the user `registry-push` push, and only to `todd/**`, but `htpasswd` has the single user `admin`, who may only read. The registry holds only
   `docker-hub/` and `ghcr/`, the mirrors the cluster nodes pull through. If something is to push one day, the owner mints a password for `registry-push`: its bcrypt line goes
-  into `kv/hosts/nas/zot#htpasswd`, the password to a path of the one consumer that pushes.
+  into `secrets/nas/zot.yaml`, the password to the one consumer that pushes.
 
 ## Host configuration
 
@@ -322,19 +322,17 @@ NAS that day by one read-only script, run at the owner's word (`truenas_admin`, 
 | Pools | `zfs.nix` | each dataset is mounted by name at `/mnt/<dataset>` and no pool property changes. `zfs mount -a` is off, a dataset that is not listed is not mounted. A missing pool does not stop the boot; what needs it stays down. Scrub monthly, SMART self-tests weekly (short) and on the 15th (long) |
 | NFS | `nfs.nix` | NFSv4 only: Prometheus counted no NFSv3 request in a week (137 million NFSv4) and the cluster mounts with 4.2 |
 | BGP | `../bgp.nix` | the settings of home-ops `docker/nas/00-frr` |
-| OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy, the agent and the backup use it. Logs rotate nightly, 90 are kept |
+| OpenBao | `openbao.nix` | user `openbao`, 2003:2003. The API listens on `10.1.25.21:8200`, closed in the firewall; Caddy and the backup use it. Logs rotate nightly, 90 are kept |
 | zot | `zot.nix` | as its section above says |
 | RustFS (trait `rustfs`) | `rustfs.nix` | on four XFS SSDs, once the pool `drone`: [RustFS](#rustfs) |
 | Fans | `fans.nix`, `hosts/nas/coolercontrol/` | today's settings, on nixpkgs' CoolerControl, which is older than the container. The function type it no longer has is written as what both versions run it as (`Identity`) |
 
-Two things the tests showed:
+Two things to know:
 
 - **OpenBao's audit path stays `/openbao/audit/audit.log`.** The path is in the Raft data, and OpenBao opens that file before it reads the configuration: with
   another path in the configuration it unsealed and then stopped (`sanity check failed; unable to open`). The unit has the dataset's directory at the old path.
-- **The agent does not go through Caddy here.** Caddy's own credentials come from the agent, so it would wait for itself at every boot. It uses `10.1.25.21:8200`, the
-  address the AppRole `nas` is bound to. Its services wait for their secrets without a limit (owner, 2026-12-24; `mySystem.openbaoAgent.waitForServer`), where
-  those of other hosts, except the DHCP servers, give up after 5 minutes: after a power cut OpenBao is sealed until dns-01 is back, and nothing on the NAS works without it. A deployment that starts one of them
-  while OpenBao is sealed waits too.
+- **Nothing else on the NAS waits for OpenBao.** Its secrets are sops files in `secrets/nas/` (trait `sops`, since 2027-01-02), written before any unit starts. After a power cut
+  OpenBao is sealed until dns-01 is back; Caddy, RustFS and zot run meanwhile.
 
 The configuration runs in a VM test, `nixos/tests/nas.nix`: pools made with `altroot=/mnt`, OpenBao data written by the release's own binary, and a second machine as
 unlocker, cluster node, router, Pocket ID (`nixos/tests/oidc.py` answers RustFS's login) and an rclone S3 server in place of B2. RustFS runs in it on four small XFS disks. CI runs it when something in it changed ([CI](../ci.md)). To run it alone, on a machine with `/dev/kvm`:
@@ -357,11 +355,11 @@ Nothing was minted or stored for step 45. Kept, all of them exist:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
-| none (random values) | generated, not issued | `kv/hosts/nas/rustfs#access_key`, `#secret_key` | RustFS root |
-| OIDC client `rustfs` | Pocket ID; a `PocketIDOIDCClient` and a `PushSecret` in home-ops | `kv/cluster-push/pocket-id-rustfs#client_id`, `#client_secret` | RustFS |
-| zot's three | see [zot](#zot) | `kv/hosts/nas/zot`, `kv/cluster-push/pocket-id-zot` | zot |
-| `home-ops-openbao-backups`, limited to that bucket and without `deleteFiles` | Backblaze, B2 application keys | `kv/hosts/nas/backblaze-b2-openbao-backups#access_key_id`, `#secret_access_key`, `#endpoint`, `#region` | OpenBao's nightly snapshot |
-| none (age recipient; the private key is only in the owner's 1Password) | generated, not issued | `kv/hosts/nas/openbao-backups-age#public_key` | OpenBao's nightly snapshot |
+| none (random values) | generated, not issued | `secrets/nas/rustfs.yaml`, `access_key` and `secret_key` | RustFS root |
+| OIDC client `rustfs` | Pocket ID; a `PocketIDOIDCClient` in home-ops | `secrets/nas/pocket-id-rustfs.yaml`, `client_id` and `client_secret`, a copy of the cluster's Secret `rustfs-oidc-credentials` | RustFS |
+| zot's three | see [zot](#zot) | `secrets/nas/zot.yaml`, `secrets/nas/pocket-id-zot.yaml` | zot |
+| `home-ops-openbao-backups`, limited to that bucket and without `deleteFiles` | Backblaze, B2 application keys | `secrets/nas/backblaze-b2-openbao-backups.yaml`: `access_key_id`, `secret_access_key`, `endpoint`, `region` | OpenBao's nightly snapshot |
+| none (age recipient; the private key is only in the owner's 1Password) | generated, not issued | `secrets/nas/openbao-backups-age.yaml`, `public_key` | OpenBao's nightly snapshot |
 | token `openbao-snapshot` | OpenBao on `nas` | the file `/mnt/tank/apps/openbao/backup/snapshot-token`, which stays on the dataset | OpenBao's nightly snapshot |
 | seal token of the unlocker | OpenBao on `dns-01` | the owner's 1Password, `Unlocker dns-01 - seal token`; at the install `/var/lib/openbao-seal/seal-token`, root, `0400`, no trailing newline | OpenBao's seal |
 | `Unseal CA - certificate` (public) | the owner's private CA | the owner's 1Password; at the install `/var/lib/openbao-seal/unseal-ca.crt` | OpenBao's seal, the snapshot job's certificate check |
@@ -371,11 +369,23 @@ Made for the install on 2026-12-24:
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
-| `caddy - nas` (TXT `_acme-challenge` in the zone `greyrock.io`; made 2026-12-29, replacing Cloudflare's) | deSEC, Token Management | `kv/hosts/nas/desec-caddy#token` | Caddy |
-| EAB key for a new ACME account (used by no other host) | Google Trust Services (`gcloud publicca external-account-keys create`) | `kv/hosts/nas/google-trust-services-eab-caddy#kid`, `#hmac` | Caddy |
-| a new `secret_id` of the AppRole `nas` (bound to `10.1.25.21/32`, as today) | OpenBao on `nas` | `kv/admin/approle/nas`; at the install `/var/lib/openbao-agent/approle/` | the OpenBao agent |
+| `caddy - nas` (TXT `_acme-challenge` in the zone `greyrock.io`; made 2026-12-29, replacing Cloudflare's) | deSEC, Token Management | `secrets/nas/desec-caddy.yaml`, `token` | Caddy |
+| EAB key for a new ACME account (used by no other host) | Google Trust Services (`gcloud publicca external-account-keys create`) | `secrets/nas/google-trust-services-eab-caddy.yaml`, `kid` and `hmac` | Caddy |
 
-home-ops' `scripts/openbao/nixos_hosts.yaml` has the entry `nas` with `cluster-push/pocket-id-zot` and `cluster-push/pocket-id-rustfs`. No longer read after the
+A new `caddy - nas`: home-ops' `docs/network/tools/desec_tokens.py` puts it in OpenBao, where the NAS does not read it. Copy it into the sops file with the commands below,
+in a checkout of this repository (bash, with a login to OpenBao), and by pull request. Once Caddy has renewed a certificate with it, soft-delete the path.
+
+```bash
+set -o pipefail
+f=secrets/nas/desec-caddy.yaml
+bao kv get -format=json kv/hosts/nas/desec-caddy | jq '.data.data | {token}' |
+  nix shell nixpkgs#sops -c sops encrypt --filename-override $f --output $f /dev/stdin
+```
+
+The NAS's own age key is `sops - nas age key` in the owner's 1Password, vault Infrastructure, and `/var/lib/sops-nix/key.txt` on the NAS. An install has to bring it: without it
+the NAS has none of these secrets.
+
+No longer read after the
 install, so revoked and soft-deleted on 2026-12-24: `kv/hosts/nas/cloudflare-traefik`, `kv/hosts/nas/google-trust-services-eab`, `kv/hosts/nas/technitium-dexd`, `kv/ansible/nas/doco-cd`.
 
 ## Risks and order

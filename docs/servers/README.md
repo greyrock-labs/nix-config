@@ -87,8 +87,8 @@ options) and the images in home-ops `docker/<host>/`.
 | smartctl-exporter | dns, tailscale-exit-01 | `services.prometheus.exporters.smartctl` | |
 | zfs_exporter | nas | `services.prometheus.exporters.zfs` (`nixos/modules/monitoring.nix`, trait `zfsExporter`) | new with NixOS; [NAS](nas.md) |
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
-| OpenBao agent | every host with a secret | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
-| sops | no host yet; ns-01 to ns-03 and the router first | sops-nix (`nixos/modules/secrets.nix`, trait `sops`) | the same files from `secrets/`, without OpenBao ([secrets](secrets-plan.md)) |
+| OpenBao agent | every host with a secret but nas | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
+| sops | nas; ns-01 to ns-03 and the router next | sops-nix (`nixos/modules/secrets.nix`, trait `sops`) | the same files from `secrets/`, without OpenBao ([secrets](secrets-plan.md)) |
 | OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` (`nixos/modules/dns/openbao-unseal.nix`, trait `openbaoUnseal`) | its static key and TLS key are encrypted to dns-01's TPM ([OpenBao unlocker keys](#openbao-unlocker-keys)) |
 | `dns-sync.py`, `kea-sync.py` | dns-sync on dns-01 only, kea-sync on both | systemd services with `python3`: `nixos/modules/dns/dns-sync.nix` (trait `dnsSync`) and `nixos/modules/kea` (trait `kea`) | the scripts are beside their modules, `kea-base.json` in `nixos/modules/kea/` |
 | rclone backup | dns-01 | systemd timer with `rclone` (`nixos/modules/dns/technitium-backup.nix`, trait `technitiumBackup`) | |
@@ -194,7 +194,7 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Secrets
 
-- Today's hosts read OpenBao. The router and the DNS nodes will read sops files in this repository instead, and the others follow
+- The NAS reads sops files in this repository. The router and the DNS nodes will do so too, and the other hosts, which read OpenBao today, follow
   ([secrets](secrets-plan.md)). Each host on OpenBao has its own AppRole (one credential per host,
   never shared), the one home-ops made for its doco-cd agent (home-ops `scripts/openbao/roles/approle/<host>.json`,
   applied by `scripts/openbao/apply.py`; README "Auth and policies"):
@@ -225,7 +225,7 @@ Fedora greenboot health check are host configuration, written as modules.
   outside `/run`. Each file has a oneshot `openbao-secret-<name>` that waits until the file exists; the listed units require
   it and start after it. A file outside `/run` is there after a boot, so its readers start at once with the last value; those of
   `/run/secrets` wait for the first render. The wait ends after 5 minutes and the units stay down,
-  except with `mySystem.openbaoAgent.waitForServer`, which the NAS sets and the trait `kea` (dns-01 and dns-02): there it has
+  except with `mySystem.openbaoAgent.waitForServer`, which the trait `kea` sets (dns-01 and dns-02): there it has
   no limit, and a deployment that starts such a unit while OpenBao is away waits as long. DHCP goes on in the meantime.
 - `nixos/modules/secrets.nix`, `mySystem.secrets.<name>`: how a module asks for a file with secrets, wherever the host's come from. `values` names each
   one by its OpenBao `path` and `key`, and `content` is the file as a function of them; then `owner`, `group`, `mode` (default `0400`) and the
@@ -251,7 +251,7 @@ that the install steps below and in [nas](nas.md) name, and the secret `caddy-de
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
-| `caddy - <host>`, one per host | deSEC, Token Management | `kv/hosts/<host>/desec-caddy#token` | that host's Caddy (`nixos/modules/internal-caddy.nix`) |
+| `caddy - <host>`, one per host | deSEC, Token Management | `kv/hosts/<host>/desec-caddy#token`, for nas `secrets/nas/desec-caddy.yaml` | that host's Caddy (`nixos/modules/internal-caddy.nix`) |
 
 A token may write only the TXT records at `_acme-challenge.greyrock.io`. deSEC cannot limit reading, so it can read every zone of the
 account. The hosts share that one record set, and the plugin reads and rewrites it whole: two hosts that renew at the same moment

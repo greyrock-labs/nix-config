@@ -55,12 +55,16 @@ every machine.
 2. In the same pull request, add `restic-<machine>` to `consumers` in `scripts/rustfs-setup.sh`, and record the key in the table of home-ops
    `docs/nas/README.md`.
 3. Owner, or the agent when asked, in a checkout of this repository: create the bucket and a user that can use only that bucket. The script stores the new key in
-   OpenBao with its metadata, prints no secret and touches no other consumer. Then generate the restic password:
+   OpenBao with its metadata, prints no secret and touches no other consumer. Then generate the restic password. RustFS's root key is in a sops file, which the
+   owner's age key opens:
 
    ```fish
    set m todds-workstation
    begin
-       set -l a (bao kv get -field=access_key kv/hosts/nas/rustfs); and set -l b (bao kv get -field=secret_key kv/hosts/nas/rustfs)
+       set -lx SOPS_AGE_KEY (op document get "sops - owner age key" | string collect)
+       and set -l a (nix shell nixpkgs#sops -c sops decrypt --extract '["access_key"]' secrets/nas/rustfs.yaml)
+       and set -l b (nix shell nixpkgs#sops -c sops decrypt --extract '["secret_key"]' secrets/nas/rustfs.yaml)
+       and set -e SOPS_AGE_KEY
        and set -lx RC_HOST_root https://$a:$b@rustfs.greyrock.io
        and nix shell nixpkgs#rustfs-cli nixpkgs#jq nixpkgs#openssl nixpkgs#curl -c scripts/rustfs-setup.sh create restic-$m
        and nix shell nixpkgs#rustfs-cli nixpkgs#jq -c scripts/rustfs-setup.sh protect restic-$m
@@ -69,7 +73,7 @@ every machine.
    end
    ```
 
-   The agent uses its own AppRole token as `BAO_TOKEN`, never `bao-login` or the owner's token, and passes the restic password on stdin.
+   The agent cannot open that file. It runs the script on the workstation too, because its AppRole works only from there, with the root key read over SSH from the NAS's `/run/secrets/rendered/rustfs-env` into a variable. It uses its own AppRole token as `BAO_TOKEN`, never `bao-login` or the owner's token, and passes the restic password on stdin.
 
 4. Owner, on the machine: write the environment file. This works before or after the configuration is applied. A failed
    OpenBao lookup leaves an existing file as it is; the `stat` should show `root 600` and a size above zero:

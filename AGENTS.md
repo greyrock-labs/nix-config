@@ -19,7 +19,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 
 - The repository is public: never commit credentials, keys, tokens, resolved secrets or personal data. Internal hostnames and
   private addresses are fine. Secrets come from OpenBao ([servers](docs/servers/README.md#secrets),
-  [desktops](docs/migration/decisions.md)); new servers get theirs from sops files in `secrets/`
+  [desktops](docs/migration/decisions.md)); the NAS and new servers get theirs from sops files in `secrets/`
   ([how](docs/servers/secrets-plan.md#files-in-this-repository)).
 - One credential, one consumer: a token, API key or other credential has exactly one app, host or purpose, unless the owner says
   otherwise for that case. The pull request that starts using one records its name at the issuer, the issuer, where it is stored and

@@ -123,10 +123,8 @@ in
         };
 
         listener = {
-          # Without TLS, for this host only (the port is not open in the firewall): Caddy, the OpenBao agent and the backup.
-          # On the service address, not on localhost, because the AppRole `nas` is bound to it: a connection from this host to
-          # one of its own addresses comes from that address. Caddy replaces any X-Forwarded-For a client sends, so OpenBao
-          # sees each client's real address, which the other hosts' AppRoles are bound to.
+          # Without TLS, for this host only (the port is not open in the firewall): Caddy and the backup. Caddy replaces any
+          # X-Forwarded-For a client sends, so OpenBao sees each client's real address, which the hosts' AppRoles are bound to.
           api = {
             type = "tcp";
             address = apiAddress;
@@ -200,13 +198,6 @@ in
     };
 
     mySystem.internalCaddy.sites.bao.upstream = apiAddress;
-    # The agent's secrets include Caddy's own, so through Caddy it would wait for itself at every boot.
-    # After a power cut OpenBao is sealed until dns-01 is back, and nothing here works without it: wait however long it takes.
-    mySystem.openbaoAgent = {
-      address = "http://${apiAddress}";
-      waitForServer = true;
-    };
-
     mySystem.monitoring.ports = [ metricsPort ];
 
     # 08:45 UTC, after dns-01's Technitium backup. Run one now: `systemctl start openbao-backup`.

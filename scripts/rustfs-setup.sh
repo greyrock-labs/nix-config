@@ -2,26 +2,27 @@
 # RustFS's consumers on the NAS (docs/servers/nas-rustfs.md, "Buckets and permissions"): which buckets each may use, and the policy that says so.
 # The VM test (nixos/tests/nas.py) checks these policies.
 # Usage:
-#   scripts/rustfs-setup.sh consumers            name, access (rw or ro), OpenBao path, buckets; one consumer per line
+#   scripts/rustfs-setup.sh consumers            name, access (rw or ro), where its key is, buckets; one consumer per line
 #   scripts/rustfs-setup.sh policy <consumer>    its policy, as JSON
 #   scripts/rustfs-setup.sh create [consumer…]   the buckets, users, policies and keys of these consumers, or of all. A new key goes
-#                                                straight to OpenBao; a consumer that has one there keeps it.
+#                                                straight to its place, 1Password for the cluster's consumers and OpenBao for the
+#                                                desktops'; a consumer that has one there keeps it. A user without one is an error.
 #   scripts/rustfs-setup.sh protect [consumer…]  old versions kept for 7 days on their buckets, caches apart; without a name also the
 #                                                policy of the Console's administrators. After a restore or a copy, which then leaves no versions.
 # Needs jq; `create` and `protect` also rc with RC_HOST_root set to RustFS's root key (https://key:secret@host); `create` also curl, openssl,
-# and bao with BAO_ADDR and BAO_TOKEN.
+# op with a login that writes to the vault Kubernetes (an agent: OP_SERVICE_ACCOUNT_TOKEN, its own), and bao with BAO_ADDR and BAO_TOKEN.
 set -euo pipefail
 
 consumers() {
   cat <<'LIST'
-kopiur rw kv/cluster/rustfs-s3-kopiur kopiur
-cnpg rw kv/cluster/rustfs-s3-cnpg cnpg
-offsite-sync-cnpg ro kv/cluster/rustfs-s3-offsite-sync-cnpg cnpg
-niks3 rw kv/cluster/rustfs-s3-niks3 niks3-cache
-kritika rw kv/cluster/rustfs-s3-kritika kritika-cache
-nextcloud rw kv/cluster/rustfs-s3-nextcloud nextcloud
-offsite-sync-nextcloud ro kv/cluster/rustfs-s3-offsite-sync-nextcloud nextcloud
-silo rw kv/cluster/rustfs-s3-silo silo-assets silo-private
+kopiur rw op://Kubernetes/rustfs-s3-kopiur kopiur
+cnpg rw op://Kubernetes/rustfs-s3-cnpg cnpg
+offsite-sync-cnpg ro op://Kubernetes/rustfs-s3-offsite-sync-cnpg cnpg
+niks3 rw op://Kubernetes/rustfs-s3-niks3 niks3-cache
+kritika rw op://Kubernetes/rustfs-s3-kritika kritika-cache
+nextcloud rw op://Kubernetes/rustfs-s3-nextcloud nextcloud
+offsite-sync-nextcloud ro op://Kubernetes/rustfs-s3-offsite-sync-nextcloud nextcloud
+silo rw op://Kubernetes/rustfs-s3-silo silo-assets silo-private
 restic-todds-desktop rw kv/workstation/rustfs-s3-restic-todds-desktop restic-todds-desktop
 restic-todds-workstation rw kv/workstation/rustfs-s3-restic-todds-workstation restic-todds-workstation
 restic-andys-desktop rw kv/workstation/rustfs-s3-restic-andys-desktop restic-andys-desktop
@@ -108,9 +109,84 @@ EOF
   [ "$code" = 200 ] || { echo "user $1: RustFS answered $code" >&2; return 1; }
 }
 
+# has_key <place>: whether it holds a key. Anything but a clear yes or no is an error: a new key would lock out the consumer.
+has_key() {
+  local answer vault item json
+  case "$1" in
+    op://*)
+      IFS=/ read -r vault item <<<"${1#op://}"
+      if json=$(op item get "$item" --vault "$vault" --format json 2>"$dir/answer"); then
+        jq -e '[.fields[] | select(.label == "secret_access_key" and (.value // "") != "")] | length == 1' <<<"$json" >/dev/null && return
+        answer="the item has no single secret_access_key"
+      else
+        answer=$(<"$dir/answer")
+        if grep -qF "isn't an item in the \"$vault\" vault" <<<"$answer"; then return 1; fi
+      fi
+      ;;
+    *)
+      answer=$(bao kv get -field=secret_access_key "$1" 2>&1 >/dev/null) && return
+      if grep -qE '^No (value|data) found at ' <<<"$answer"; then return 1; fi
+      ;;
+  esac
+  echo "cannot tell whether $1 holds a key: $answer" >&2
+  return 2
+}
+
+# no_user <name>: fails unless RustFS says that it has no such user. A new key for one that exists would lock out who uses it.
+no_user() {
+  local answer
+  if answer=$(rc admin user info root "$1" 2>&1); then
+    echo "user $1 exists, but its key is not where it belongs: bring that back, or remove the user for a new key" >&2
+    return 1
+  fi
+  if grep -qF "User '$1' not found" <<<"$answer"; then return; fi
+  echo "cannot tell whether the user $1 exists: $answer" >&2
+  return 1
+}
+
+# store_key <place> <name> <secret>
+store_key() {
+  local vault item
+  case "$1" in
+    op://*)
+      IFS=/ read -r vault item <<<"${1#op://}"
+      NAME=$2 SECRET=$3 jq -n --arg item "$item" '{
+        title: $item, category: "SERVER",
+        fields: [
+          {label: "access_key_id", type: "CONCEALED", value: env.NAME},
+          {label: "secret_access_key", type: "CONCEALED", value: env.SECRET}
+        ]
+      }' | op item create --vault "$vault" --format json - >/dev/null
+      ;;
+    *) printf '{"access_key_id": "%s", "secret_access_key": "%s"}' "$2" "$3" | bao kv put "$1" - >/dev/null ;;
+  esac
+}
+
+# record_key <place> <name> <buckets>: where the key comes from and who uses it, beside the key.
+record_key() {
+  local vault item notes json
+  case "$1" in
+    op://*)
+      IFS=/ read -r vault item <<<"${1#op://}"
+      notes=$(printf 'issuer: RustFS on nas\nname: %s\nused_by: %s, buckets: %s' "$2" "$2" "$3")
+      json=$(op item get "$item" --vault "$vault" --format json)
+      # Writes are limited (100 an hour).
+      if jq -e --arg notes "$notes" 'any(.fields[]; .id == "notesPlain" and .value == $notes)' <<<"$json" >/dev/null; then return; fi
+      jq --arg notes "$notes" '.fields |= map(select(.id != "notesPlain"))
+        + [{id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: $notes}]' <<<"$json" |
+        op item edit "$item" --vault "$vault" --format json - >/dev/null
+      ;;
+    *)
+      bao kv metadata patch -custom-metadata=issuer="RustFS on nas" -custom-metadata=name="$2" \
+        -custom-metadata=used_by="$2, buckets: $3" "$1" >/dev/null
+      ;;
+  esac
+}
+
 create() {
-  local dir list name path buckets bucket secret answer
+  local dir list name path buckets bucket secret code
   list=$(selected "$@")
+  # For the policy and op's messages, never for a key.
   dir=$(mktemp -d)
   # shellcheck disable=SC2064
   trap "rm -rf '$dir'" EXIT
@@ -126,25 +202,27 @@ create() {
 
   while read -r -u 3 name _ path buckets; do
     policy "$name" >"$dir/policy.json"
-    if answer=$(bao kv get -field=secret_access_key "$path" 2>&1 >/dev/null); then
-      # Its buckets may have changed.
-      rc admin policy create root "$name" "$dir/policy.json" >/dev/null
-      rc admin policy attach root "$name" --user "$name" >/dev/null
-      echo "user $name: has a key at $path, kept"
-    elif ! grep -qE '^No (value|data) found at ' <<<"$answer"; then
-      # Anything but a missing key: a new one would lock out the consumer.
-      echo "user $name: cannot tell whether $path holds a key: $answer" >&2
-      return 1
-    else
-      secret=$(openssl rand -hex 32)
-      rc admin policy create root "$name" "$dir/policy.json" >/dev/null
-      add_user "$name" "$secret"
-      rc admin policy attach root "$name" --user "$name" >/dev/null
-      printf '{"access_key_id": "%s", "secret_access_key": "%s"}' "$name" "$secret" | bao kv put "$path" - >/dev/null
-      echo "user $name: key at $path"
-    fi
-    bao kv metadata patch -custom-metadata=issuer="RustFS on nas" -custom-metadata=name="$name" \
-      -custom-metadata=used_by="$name, buckets: $buckets" "$path" >/dev/null
+    code=0
+    has_key "$path" || code=$?
+    case $code in
+      0)
+        # Its buckets may have changed.
+        rc admin policy create root "$name" "$dir/policy.json" >/dev/null
+        rc admin policy attach root "$name" --user "$name" >/dev/null
+        echo "user $name: has a key at $path, kept"
+        ;;
+      1)
+        no_user "$name"
+        secret=$(openssl rand -hex 32)
+        rc admin policy create root "$name" "$dir/policy.json" >/dev/null
+        add_user "$name" "$secret"
+        rc admin policy attach root "$name" --user "$name" >/dev/null
+        store_key "$path" "$name" "$secret"
+        echo "user $name: key at $path"
+        ;;
+      *) return 1 ;;
+    esac
+    record_key "$path" "$name" "$buckets"
   done 3<<<"$list"
 }
 

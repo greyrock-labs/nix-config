@@ -68,6 +68,69 @@ let
         openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 -extfile ext -out tls.crt
       '';
 
+  # The NAS's sops files with values of this test, the age key that opens them, and the one of its backups.
+  files =
+    pkgs.runCommand "nas-test-files"
+      {
+        nativeBuildInputs = [
+          pkgs.age
+          pkgs.jq
+          pkgs.sops
+        ];
+      }
+      ''
+        mkdir -p $out/secrets/nas; cd $out
+        for k in nas backup; do age-keygen -pq -o $k.txt 2>/dev/null; done
+        cat >.sops.yaml <<EOF
+        creation_rules:
+          - path_regex: ^secrets/nas/
+            key_groups: [{ age: ["$(age-keygen -y nas.txt)"] }]
+        EOF
+        make() {
+          local f=secrets/nas/$1.yaml
+          shift
+          jq -n '$ARGS.named' "$@" | sops encrypt --filename-override $f --output $f /dev/stdin
+        }
+        make zot --arg htpasswd nobody:x --arg session_keys \
+          '{"hashKey": "0123456789abcdef0123456789abcdef", "encryptKey": "0123456789abcdef0123456789abcdef"}'
+        make pocket-id-zot --arg client_id zot --arg client_secret s
+        make rustfs --arg access_key rustfsroot --arg secret_key rustfsrootsecret
+        make pocket-id-rustfs --arg client_id rustfs --arg client_secret s
+        make openbao-backups-age --arg public_key "$(age-keygen -y backup.txt)"
+        make backblaze-b2-openbao-backups --arg access_key_id b2key --arg secret_access_key b2secret \
+          --arg endpoint http://10.1.20.23:9000 --arg region us-east-005
+        make desec-caddy --arg token x
+        make google-trust-services-eab-caddy --arg kid x --arg hmac eA
+      '';
+
+  # 1Password's CLI as scripts/rustfs-setup.sh uses it, on files. The answers were taken from the real one.
+  opStub = pkgs.writeShellApplication {
+    name = "op";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      [ "''${OP_SERVICE_ACCOUNT_TOKEN:-}" = good ] || { echo "[ERROR] error initializing client" >&2; exit 1; }
+      dir=/var/lib/op-stub/Kubernetes
+      mkdir -p $dir
+      case "$*" in
+        "item get "*" --vault Kubernetes --format json")
+          [ -e "$dir/$3" ] || { echo "[ERROR] \"$3\" isn't an item in the \"Kubernetes\" vault. Specify the item with its UUID, name, or domain." >&2; exit 1; }
+          cat "$dir/$3"
+          ;;
+        "item create --vault Kubernetes --format json -")
+          item=$(cat)
+          title=$(jq -r .title <<<"$item")
+          [ ! -e "$dir/$title" ] || { echo "the test made $title twice" >&2; exit 1; }
+          echo "$item" | tee "$dir/$title"
+          ;;
+        "item edit "*" --vault Kubernetes --format json -")
+          item=$(cat)
+          echo "$item" | tee "$dir/$3"
+          ;;
+        *) echo "not in the stub: $*" >&2; exit 1 ;;
+      esac
+    '';
+  };
+
   ipmitoolStub = pkgs.writeShellScriptBin "ipmitool" ''
     state=/var/lib/ipmi-stub
     [ -e $state ] || echo "20 20 20 20 20 20 00 00 00 00 00 00 00 00 00 00" >$state
@@ -84,6 +147,7 @@ let
     runtimeInputs = [
       pkgs.curl
       pkgs.jq
+      opStub
       pkgs.openbao
       pkgs.openssl
       pkgs.rustfs-cli
@@ -113,7 +177,15 @@ pkgs.testers.runNixOSTest {
         rustfsSetup
       ];
 
+      # These files are made by a derivation, which the evaluation must not wait for.
+      sops.validateSopsFiles = false;
+      # On the host the owner placed it.
+      system.activationScripts = {
+        testKey = "install -D -m 0400 ${files}/nas.txt /var/lib/sops-nix/key.txt";
+        setupSecrets.deps = [ "testKey" ];
+      };
       mySystem = {
+        sops.directory = "${files}/secrets";
         traits.comin = lib.mkForce false;
         network.static = {
           macAddress = lib.mkForce "52:54:00:12:01:01";
@@ -216,6 +288,7 @@ pkgs.testers.runNixOSTest {
           };
         };
       };
+      environment.etc."backup-age.key".source = "${files}/backup.txt";
       environment.etc."static.key".text = "0123456789abcdef0123456789abcdef";
       environment.etc."tls.key".source = "${certs}/tls.key";
       services.frr = {
