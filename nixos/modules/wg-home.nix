@@ -17,7 +17,7 @@ in
   #
   # The private key is a file placed at install
   # (nixos-anywhere --extra-files), root-only; systemd-networkd reads it through LoadCredential. The value is the one in
-  # OpenBao `kv/ansible/<host>/wireguard-mikrotik` (`private_key`), whose public key office-gw's peer has.
+  # the item `wireguard-<host>` (`private_key`) in the owner's 1Password, vault Infrastructure, whose public key office-gw's peer has.
   options.mySystem.traits.wgHome = lib.mkEnableOption "the WireGuard tunnel home (wg-home) of a VPS";
 
   options.mySystem.wgHome = {

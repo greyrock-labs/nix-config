@@ -5,12 +5,14 @@
 #   scripts/rustfs-setup.sh consumers            name, access (rw or ro), where its key is, buckets; one consumer per line
 #   scripts/rustfs-setup.sh policy <consumer>    its policy, as JSON
 #   scripts/rustfs-setup.sh create [consumer…]   the buckets, users, policies and keys of these consumers, or of all. A new key goes
-#                                                straight to its place, 1Password for the cluster's consumers and OpenBao for the
-#                                                desktops'; a consumer that has one there keeps it. A user without one is an error.
+#                                                straight to its place in 1Password; a consumer that has one there keeps it. A
+#                                                user without one is an error.
 #   scripts/rustfs-setup.sh protect [consumer…]  old versions kept for 7 days on their buckets, caches apart; without a name also the
 #                                                policy of the Console's administrators. After a restore or a copy, which then leaves no versions.
 # Needs jq; `create` and `protect` also rc with RC_HOST_root set to RustFS's root key (https://key:secret@host); `create` also curl, openssl,
-# op with a login that writes to the vault Kubernetes (an agent: OP_SERVICE_ACCOUNT_TOKEN, its own), and bao with BAO_ADDR and BAO_TOKEN.
+# and op with a login that writes to the vault: Kubernetes for the cluster's consumers, where an agent's own service account may, and
+# Infrastructure for the desktops', where only the owner may. So an agent names the consumers, and reads the root key over SSH from the
+# NAS's /run/secrets/rendered/rustfs-env into a variable.
 set -euo pipefail
 
 consumers() {
@@ -23,9 +25,9 @@ kritika rw op://Kubernetes/rustfs-s3-kritika kritika-cache
 nextcloud rw op://Kubernetes/rustfs-s3-nextcloud nextcloud
 offsite-sync-nextcloud ro op://Kubernetes/rustfs-s3-offsite-sync-nextcloud nextcloud
 silo rw op://Kubernetes/rustfs-s3-silo silo-assets silo-private
-restic-todds-desktop rw kv/workstation/rustfs-s3-restic-todds-desktop restic-todds-desktop
-restic-todds-workstation rw kv/workstation/rustfs-s3-restic-todds-workstation restic-todds-workstation
-restic-andys-desktop rw kv/workstation/rustfs-s3-restic-andys-desktop restic-andys-desktop
+restic-todds-desktop rw op://Infrastructure/rustfs-s3-restic-todds-desktop restic-todds-desktop
+restic-todds-workstation rw op://Infrastructure/rustfs-s3-restic-todds-workstation restic-todds-workstation
+restic-andys-desktop rw op://Infrastructure/rustfs-s3-restic-andys-desktop restic-andys-desktop
 LIST
 }
 
@@ -112,22 +114,14 @@ EOF
 # has_key <place>: whether it holds a key. Anything but a clear yes or no is an error: a new key would lock out the consumer.
 has_key() {
   local answer vault item json
-  case "$1" in
-    op://*)
-      IFS=/ read -r vault item <<<"${1#op://}"
-      if json=$(op item get "$item" --vault "$vault" --format json 2>"$dir/answer"); then
-        jq -e '[.fields[] | select(.label == "secret_access_key" and (.value // "") != "")] | length == 1' <<<"$json" >/dev/null && return
-        answer="the item has no single secret_access_key"
-      else
-        answer=$(<"$dir/answer")
-        if grep -qF "isn't an item in the \"$vault\" vault" <<<"$answer"; then return 1; fi
-      fi
-      ;;
-    *)
-      answer=$(bao kv get -field=secret_access_key "$1" 2>&1 >/dev/null) && return
-      if grep -qE '^No (value|data) found at ' <<<"$answer"; then return 1; fi
-      ;;
-  esac
+  IFS=/ read -r vault item <<<"${1#op://}"
+  if json=$(op item get "$item" --vault "$vault" --format json 2>"$dir/answer"); then
+    jq -e '[.fields[] | select(.label == "secret_access_key" and (.value // "") != "")] | length == 1' <<<"$json" >/dev/null && return
+    answer="the item has no single secret_access_key"
+  else
+    answer=$(<"$dir/answer")
+    if grep -qF "isn't an item in the \"$vault\" vault" <<<"$answer"; then return 1; fi
+  fi
   echo "cannot tell whether $1 holds a key: $answer" >&2
   return 2
 }
@@ -147,40 +141,27 @@ no_user() {
 # store_key <place> <name> <secret>
 store_key() {
   local vault item
-  case "$1" in
-    op://*)
-      IFS=/ read -r vault item <<<"${1#op://}"
-      NAME=$2 SECRET=$3 jq -n --arg item "$item" '{
-        title: $item, category: "SERVER",
-        fields: [
-          {label: "access_key_id", type: "CONCEALED", value: env.NAME},
-          {label: "secret_access_key", type: "CONCEALED", value: env.SECRET}
-        ]
-      }' | op item create --vault "$vault" --format json - >/dev/null
-      ;;
-    *) printf '{"access_key_id": "%s", "secret_access_key": "%s"}' "$2" "$3" | bao kv put "$1" - >/dev/null ;;
-  esac
+  IFS=/ read -r vault item <<<"${1#op://}"
+  NAME=$2 SECRET=$3 jq -n --arg item "$item" '{
+    title: $item, category: "SERVER",
+    fields: [
+      {label: "access_key_id", type: "CONCEALED", value: env.NAME},
+      {label: "secret_access_key", type: "CONCEALED", value: env.SECRET}
+    ]
+  }' | op item create --vault "$vault" --format json - >/dev/null
 }
 
 # record_key <place> <name> <buckets>: where the key comes from and who uses it, beside the key.
 record_key() {
   local vault item notes json
-  case "$1" in
-    op://*)
-      IFS=/ read -r vault item <<<"${1#op://}"
-      notes=$(printf 'issuer: RustFS on nas\nname: %s\nused_by: %s, buckets: %s' "$2" "$2" "$3")
-      json=$(op item get "$item" --vault "$vault" --format json)
-      # Writes are limited (100 an hour).
-      if jq -e --arg notes "$notes" 'any(.fields[]; .id == "notesPlain" and .value == $notes)' <<<"$json" >/dev/null; then return; fi
-      jq --arg notes "$notes" '.fields |= map(select(.id != "notesPlain"))
-        + [{id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: $notes}]' <<<"$json" |
-        op item edit "$item" --vault "$vault" --format json - >/dev/null
-      ;;
-    *)
-      bao kv metadata patch -custom-metadata=issuer="RustFS on nas" -custom-metadata=name="$2" \
-        -custom-metadata=used_by="$2, buckets: $3" "$1" >/dev/null
-      ;;
-  esac
+  IFS=/ read -r vault item <<<"${1#op://}"
+  notes=$(printf 'issuer: RustFS on nas\nname: %s\nused_by: %s, buckets: %s' "$2" "$2" "$3")
+  json=$(op item get "$item" --vault "$vault" --format json)
+  # An agent's writes are limited (100 an hour).
+  if jq -e --arg notes "$notes" 'any(.fields[]; .id == "notesPlain" and .value == $notes)' <<<"$json" >/dev/null; then return; fi
+  jq --arg notes "$notes" '.fields |= map(select(.id != "notesPlain"))
+    + [{id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: $notes}]' <<<"$json" |
+    op item edit "$item" --vault "$vault" --format json - >/dev/null
 }
 
 create() {

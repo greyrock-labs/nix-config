@@ -258,7 +258,8 @@ together. `<host_>` is the host's name with underscores, as in `resolver_02_mach
 
 The hosts' own keys are `sops - <host> age key` in the owner's 1Password, vault Infrastructure, and `/var/lib/sops-nix/key.txt` on each host (made and placed
 2027-01-02). An install has to bring that file: in the install steps below it takes the place of the AppRole's two files in the `--extra-files` tree
-(`var/lib/sops-nix/key.txt`, root, 0400), and no AppRole is minted. The tunnel's key stays as it is there.
+(`var/lib/sops-nix/key.txt`, root, 0400), and no AppRole is minted. The tunnel's key, `var/lib/wireguard/wg-home.key` there, is
+`op://Infrastructure/wireguard-<host>/private_key` since 2027-01-02, where those steps say `kv/ansible/<host>/wireguard-mikrotik`.
 
 #### Caddy's deSEC tokens
 
@@ -667,7 +668,7 @@ system on `main` is in niks3.
    install -d -m 700 $P $P/technitium-dns-server $P/gatus $D/var/lib/wireguard
    tar -C $P/technitium-dns-server --strip-components=2 -xf $T 02-technitium_config/_data
    tar -C $P/gatus --strip-components=2 -xf $T 04-gatus_gatus-config/_data
-   bao kv get -field=private_key kv/ansible/resolver-02/wireguard-mikrotik | install -m 400 /dev/stdin $D/var/lib/wireguard/wg-home.key
+   op read op://Infrastructure/wireguard-resolver-02/private_key | install -m 400 /dev/stdin $D/var/lib/wireguard/wg-home.key
    nix shell nixpkgs#wireguard-tools -c wg pubkey < $D/var/lib/wireguard/wg-home.key
    function sums; env LC_ALL=C sort -k2; end
    function localsums; env -C $P sh -c 'find technitium-dns-server gatus -type f | xargs sha256sum' | sums; end
@@ -851,7 +852,7 @@ and `04-gatus_gatus-config` (`gatus.db` with `-wal` and `-shm`). Caddy's two pat
    install -d -m 700 $P $P/technitium-dns-server $P/gatus $D/var/lib/wireguard
    tar -C $P/technitium-dns-server --strip-components=2 -xf $T 02-technitium_config/_data
    tar -C $P/gatus --strip-components=2 -xf $T 04-gatus_gatus-config/_data
-   bao kv get -field=private_key kv/ansible/resolver-01/wireguard-mikrotik | install -m 400 /dev/stdin $D/var/lib/wireguard/wg-home.key
+   op read op://Infrastructure/wireguard-resolver-01/private_key | install -m 400 /dev/stdin $D/var/lib/wireguard/wg-home.key
    nix shell nixpkgs#wireguard-tools -c wg pubkey < $D/var/lib/wireguard/wg-home.key
    function sums; env LC_ALL=C sort -k2; end
    function localsums; env -C $P sh -c 'find technitium-dns-server gatus -type f | xargs sha256sum' | sums; end
@@ -1892,7 +1893,7 @@ reuses the machine and the key, so no registration changes).
    tar -C $L/caddy/.local/share --strip-components=2 -xf $T 03-caddy-l4_caddy-data/_data
    chmod 700 $L/caddy/.local/share/caddy
    tar -C $L/private/gatus --strip-components=2 -xf $T 04-gatus_gatus-config/_data
-   bao kv get -field=private_key kv/ansible/public-edge/wireguard-mikrotik | install -m 400 /dev/stdin $L/wireguard/wg-home.key
+   op read op://Infrastructure/wireguard-public-edge/private_key | install -m 400 /dev/stdin $L/wireguard/wg-home.key
    nix shell nixpkgs#wireguard-tools -c wg pubkey < $L/wireguard/wg-home.key
    function sums; env LC_ALL=C sort -k2; end
    function localsums; env -C $L sh -c 'find caddy/.local/share/caddy private/gatus -type f -print0 | xargs -0 sha256sum' | sums; end
@@ -2282,7 +2283,7 @@ Evaluated on `main` (`601e23d`, `scripts/nix-in-container.sh`): the system is
    set -x BAO_ADDR https://bao.greyrock.io
    set O -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none -o IdentitiesOnly=yes -i $XDG_RUNTIME_DIR/bao-claude-code/tank_key
    set B (command ssh $O todd@fluxer.vps.greyrock.io sudo rclone --config /etc/fluxer-backup/rclone.conf lsf r2:bonk-squad-fluxer/ | grep '^fluxer-fluxer' | sort | tail -1); echo $B
-   command ssh $O todd@fluxer.vps.greyrock.io sudo rclone --config /etc/fluxer-backup/rclone.conf cat r2:bonk-squad-fluxer/$B | nix shell nixpkgs#age -c age -d -i (bao kv get -field=password kv/workstation/fluxer-backups-age | psub) | command ssh $O todd@fluxer.vps.greyrock.io sudo docker exec -i fluxer fluxerd restore --check -
+   command ssh $O todd@fluxer.vps.greyrock.io sudo rclone --config /etc/fluxer-backup/rclone.conf cat r2:bonk-squad-fluxer/$B | nix shell nixpkgs#age -c age -d -i (op read op://Infrastructure/fluxer-backups-age/password | psub) | command ssh $O todd@fluxer.vps.greyrock.io sudo docker exec -i fluxer fluxerd restore --check -
    ```
 
    `$B` is the object just uploaded and the check passes. Do not go on otherwise (`sudo docker start doco-cd` undoes this
@@ -2316,7 +2317,7 @@ Evaluated on `main` (`601e23d`, `scripts/nix-in-container.sh`): the system is
    tar -C $L/fluxer --strip-components=2 -xpf $T fluxer-data/_data
    tar -C $L/caddy/.local/share --strip-components=2 -xpf $T 02-caddy_caddy-data/_data
    chmod 700 $L/fluxer $L/caddy/.local/share $L/caddy/.local/share/caddy
-   bao kv get -field=private_key kv/ansible/fluxer/wireguard-mikrotik | install -m 400 /dev/stdin $L/wireguard/wg-home.key
+   op read op://Infrastructure/wireguard-fluxer/private_key | install -m 400 /dev/stdin $L/wireguard/wg-home.key
    nix shell nixpkgs#wireguard-tools -c wg pubkey < $L/wireguard/wg-home.key
    function sums; env LC_ALL=C sort -k2; end
    function localsums; env -C $L sh -c 'find fluxer caddy/.local/share/caddy -type f -print0 | xargs -0 sha256sum' | sums; end

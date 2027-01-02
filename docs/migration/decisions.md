@@ -17,7 +17,7 @@ decide otherwise, which is then changed here.
 | 2026-12-21 | Internal hostnames and private addresses may be committed | Owner: they are not secret, and home-ops (also public) already has them throughout |
 | 2026-12-20 | No off-site copy of the machines' `/home` backup buckets ([backup](../backup.md)) | Owner's choice |
 | 2026-12-20 | SSH server with key-only logins for the primary user (trait `sshServer`); the owner's public key is committed as `nixos/keys/todd.pub` | Owner: the key can be in the repository. It is the file home-ops authorized on its hosts (`ansible/todd.pub`, removed in home-ops #1949) and the same key as the sudo approval key (equal hashes, checked 2026-12-20) |
-| 2026-12-21 | The agent's key (`nixos/keys/tank.pub`, tank's `ssh_private_key` in OpenBao) may log in as the primary user wherever `sshServer` is on | Owner's request. The same file home-ops authorized on its hosts (`ansible/tank.pub`, byte-identical, removed in home-ops #1949); the install and restore of the workstation needed it added by hand |
+| 2026-12-21 | The agent's key (`nixos/keys/tank.pub`, `op://Agent/agent-ssh/private_key` in 1Password) may log in as the primary user wherever `sshServer` is on | Owner's request. The same file home-ops authorized on its hosts (`ansible/tank.pub`, byte-identical, removed in home-ops #1949); the install and restore of the workstation needed it added by hand |
 | 2026-12-26 | Face unlock with [gaze](https://gaze.gundulabs.com) on the desktop (trait `faceUnlock`), at the login screen too, with KDE Wallet opened by a password stored encrypted with the TPM | Owner's request. Whoever passes as the owner at the login screen gets the wallet as well |
 | 2026-12-26 | No fingerprint reader on todds-desktop: the `fingerprint` trait is off there and the enrolled print deleted | Owner: face unlock replaces the reader, which gets unplugged |
 | 2026-12-27 | andys-desktop: face unlock instead of the fingerprint, Secure Boot, an encrypted disk, and the fan settings from FanControl on its Windows partition | Owner |
@@ -40,14 +40,14 @@ decide otherwise, which is then changed here.
 
 ## Open, or settled without a table entry
 
-- **Secrets on the machines.** Chosen 2026-12-19 for the home environment: the owner's OpenBao, read by
-  `home-secrets-sync` after `bao-login` ([home](home.md#personal-data-and-secrets)). Nothing secret or personal is
+- **Secrets on the machines.** Since 2027-01-02 for the home environment: the owner's 1Password, read by
+  `home-secrets-sync` ([home](home.md#personal-data-and-secrets)). Nothing secret or personal is
   committed. System-level secrets (proposed 2026-12-20, first used by the `/home` backup): a root-only file written once on the
-  machine from its own OpenBao paths, as `/etc/ssh/agent-auth-keys` is ([backup](../backup.md)).
+  machine from its own items in 1Password, as `/etc/ssh/agent-auth-keys` is ([backup](../backup.md)).
 - **SSH-agent approval for sudo.** The dotfiles approve sudo with a key from the 1Password agent
   (`pam_ssh_agent_auth`). Decided (2026-12-20): the approval is on wherever the 1Password trait is
-  (`mySystem.security.sshAgentAuth.enable`), the configuration does not write the approval file, and the key lives in OpenBao
-  (`ssh_public_key` in `kv/workstation/dotfiles-private`: the owner compared its fingerprint with the key in the old
+  (`mySystem.security.sshAgentAuth.enable`), the configuration does not write the approval file, and the key lives in 1Password
+  (`ssh_public_key` in `workstation-dotfiles`, vault Infrastructure: the owner compared its fingerprint with the key in the old
   system's `/etc/security/authorized_keys` on 2026-12-20 and they are the same key). It is copied once into the root-owned
   `/etc/ssh/agent-auth-keys` after the first boot ([install](install.md#4-after-the-first-boot)). It is not synced
   into a file the user owns, because that would let any process of the user approve sudo. Until the file exists,

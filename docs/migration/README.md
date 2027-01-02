@@ -110,9 +110,8 @@ A box is ticked only when it was verified; the line says how.
   the board's own lighting shows for a few seconds, then `openrgb-resume` restarts the service and the Default profile
   returns (owner observed). The first try did nothing because the service had been quit and `try-restart` skips a
   stopped unit; the unit now uses `restart`.
-- [x] Secrets mechanism for the home environment: OpenBao through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
-  Built and ShellCheck-clean; not yet run against OpenBao (the owner created `kv/workstation/dotfiles-private` on 2026-12-19;
-  the first run is after install).
+- [x] Secrets mechanism for the home environment: 1Password (until 2027-01-02 OpenBao) through `home-secrets-sync` ([home](home.md#personal-data-and-secrets)).
+  Run by the owner on todds-desktop on 2027-01-02, from 1Password: the same git, ssh and sops files as before, by hash.
 - [x] Plasma settings that the dotfiles do not hold (see inventory) restored: theme, colour scheme, cursor
   and wallpaper are not declared, they are chosen in System Settings; the configuration (`kdeglobals`, `kwinrc`,
   `kglobalshortcutsrc`, `plasma-org.kde.plasma.desktop-appletsrc`, `plasmashellrc`, `kcminputrc`, `ksplashrc`,
@@ -150,7 +149,7 @@ A box is ticked only when it was verified; the line says how.
   - [ ] face unlock, no fingerprint (owner, 2026-12-27): the webcam's id from `lsusb` against `faceUnlock.camera`, which assumes todds-desktop's
     Lenovo 500 (`17ef:482f`); then Andy's face enrolled ([install](install.md#4-after-the-first-boot), step 3);
   - [ ] Andy's data backed up first ([backup and restore](backup-and-restore.md)); passwords set for `andy`, and for `todd` if he should log in at the desk;
-  - [ ] `/etc/restic/home.env` for `homeBackup`, from its own two OpenBao paths ([backup](../backup.md), step 4); the unit fails until then;
+  - [ ] `/etc/restic/home.env` for `homeBackup`, from its own two items in 1Password ([backup](../backup.md), step 4); the unit fails until then;
   - [ ] DHCP reservation and name `andys-desktop.internal.greyrock.io`, and the machine in home-ops' comin and node-exporter-desktops scrape configurations;
   - [ ] Secure Boot: keys made, `boot.secureBoot.enable = true` merged, keys enrolled, switched on in the firmware
     ([secure boot](secure-boot.md#turning-it-on)); `bootctl status` shows `enabled (user)`;

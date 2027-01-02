@@ -73,7 +73,7 @@ for most of the system, not only for files in the home directory:
   starship, atuin, bat, k9s, mise, VS Code settings, user systemd units, the SSH client config,
   Claude Code settings and hooks, key files).
 - Some tracked files are keys (age keys for sops and for a sync tool). They never go into this
-  repository; the machine gets them from the owner's OpenBao at install time.
+  repository; the machine gets them from the owner's 1Password at install time.
 
 ### System tweaks the scripts apply
 

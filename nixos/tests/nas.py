@@ -208,22 +208,22 @@ with check("RustFS through Caddy"):
     idle_since = time.monotonic()
 
 with check("RustFS policies and old versions"):
-    setup = f"OP_SERVICE_ACCOUNT_TOKEN=good {R} {RC.removesuffix(' rc')} rustfs-setup"
-    # Without a login it can't tell whether a key exists, and makes none.
-    for name, place, wrong in (
-        ("kopiur", "op://Kubernetes/rustfs-s3-kopiur", setup.replace("good", "wrong")),
-        ("restic-todds-desktop", "kv/workstation/rustfs-s3-restic-todds-desktop", setup.replace(init["root_token"], "wrong")),
+    setup = f"OP_SERVICE_ACCOUNT_TOKEN=good {RC.removesuffix(' rc')} rustfs-setup"
+    # Without a login, or with one that does not open the vault, it can't tell whether a key exists, and makes none.
+    for name, place, login in (
+        ("kopiur", "op://Kubernetes/rustfs-s3-kopiur", "wrong"),
+        ("restic-todds-desktop", "op://Infrastructure/rustfs-s3-restic-todds-desktop", "agent"),
     ):
-        out = nas.fail(f"{wrong} create {name} 2>&1")
+        out = nas.fail(f"{setup.replace('good', login)} create {name} 2>&1")
         assert f"cannot tell whether {place} holds a key" in out, out
         nas.fail(f"{RC} admin user info root {name}")
-    nas.succeed(f"{setup} create kopiur")
+    nas.succeed(f"{setup.replace('good', 'agent')} create kopiur")
     nas.fail(f"{RC} bucket version info root/cnpg")
     print(nas.succeed(f"{setup} create && {setup} protect"))
     stub = "/var/lib/op-stub/Kubernetes/rustfs-s3-"
 
-    def item(name):
-        fields = json.loads(nas.succeed(f"cat {stub}{name}"))["fields"]
+    def item(name, vault="Kubernetes"):
+        fields = json.loads(nas.succeed(f"cat {stub.replace('Kubernetes', vault)}{name}"))["fields"]
         values = {f["label"]: f["value"] for f in fields}
         assert len(values) == len(fields) and values["access_key_id"] == name, fields
         return values
@@ -232,17 +232,15 @@ with check("RustFS policies and old versions"):
     offsite = ("offsite-sync-cnpg", item("offsite-sync-cnpg")["secret_access_key"])
     record = "issuer: RustFS on nas\nname: kopiur\nused_by: kopiur, buckets: kopiur"
     assert item("kopiur")["notesPlain"] == record
-    desktop = f"{R} bao kv get -field=secret_access_key kv/workstation/rustfs-s3-restic-todds-desktop"
-    restic = ("restic-todds-desktop", nas.succeed(desktop).strip())
+    desktop = item("restic-todds-desktop", "Infrastructure")
+    restic = ("restic-todds-desktop", desktop["secret_access_key"])
     # Once more: the same keys and rules, and the records are right again.
     nas.succeed(f"sed -i 's/RustFS on nas/x/' {stub}kopiur")
-    nas.succeed(f"{R} bao kv metadata put -custom-metadata=name=x kv/workstation/rustfs-s3-restic-todds-desktop")
     nas.succeed(f"{setup} create")
     nas.succeed(f"{setup} protect")
     assert item("kopiur")["secret_access_key"] == kopiur[1] and item("kopiur")["notesPlain"] == record
-    assert nas.succeed(desktop).strip() == restic[1]
+    assert item("restic-todds-desktop", "Infrastructure") == desktop
     assert s3(*restic, "", "restic-todds-desktop/?list-type=2") == "200"
-    nas.succeed(f"{R} bao kv metadata get kv/workstation/rustfs-s3-restic-todds-desktop | grep -E 'name:restic-todds-desktop( |\\])'")
     # An item without a key, as when a field was renamed by hand, is not taken for a missing one.
     nas.succeed(f"cp {stub}kopiur /root/item; sed -i 's/secret_access_key/old/' {stub}kopiur")
     nas.fail(f"{setup} create kopiur")

@@ -28,7 +28,7 @@ On 2027-01-02.
 | Names of the cluster's apps | external-dns writes them into Technitium, and since 2026-12-31 into the cluster's BIND too | The cluster's BIND only |
 | Router | RB5009 (`office-gw`) | `gateway`, on the machine that ran Home Assistant |
 | Network boot | netboot.xyz on dns-01 | Matchbox on the router |
-| Secrets | 1Password for the cluster and Talos, sops for the NAS and the four VPSs; OpenBao on the NAS, unlocked by dns-01, for dns-01, dns-02, the workstations and the agent | sops and 1Password |
+| Secrets | 1Password for the cluster and Talos, sops for the NAS and the four VPSs; OpenBao on the NAS, unlocked by dns-01, for dns-01 and dns-02; 1Password for the workstations and the agent | sops and 1Password |
 | The NAS's address | hard-coded | from Kea |
 
 ### What is built already, and what has to change on it

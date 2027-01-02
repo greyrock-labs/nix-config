@@ -7,15 +7,12 @@
 let
   files = ./files;
 
-  # Everything that holds a name, an address, a key or a secret is written from OpenBao by this command and is not
+  # Everything that holds a name, an address, a key or a secret is written from 1Password by this command and is not
   # in the repository. See docs/migration/home.md.
   secretsSync = pkgs.writeShellApplication {
     name = "home-secrets-sync";
-    runtimeInputs = with pkgs; [
-      openbao
-      jq
-      coreutils
-    ];
+    # op comes from the system: only that one, a setgid wrapper, may ask the desktop app.
+    runtimeInputs = [ pkgs.coreutils ];
     text = builtins.readFile (files + "/private/home-secrets-sync.sh");
   };
 in

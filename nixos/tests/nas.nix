@@ -108,21 +108,28 @@ let
     name = "op";
     runtimeInputs = [ pkgs.jq ];
     text = ''
-      [ "''${OP_SERVICE_ACCOUNT_TOKEN:-}" = good ] || { echo "[ERROR] error initializing client" >&2; exit 1; }
-      dir=/var/lib/op-stub/Kubernetes
-      mkdir -p $dir
+      # "agent" is a good login that opens one vault only, as the agent's.
+      case "''${OP_SERVICE_ACCOUNT_TOKEN:-}" in good | agent) ;; *) false ;; esac || { echo "[ERROR] error initializing client" >&2; exit 1; }
+      case "$2" in create) vault=''${4:-} ;; *) vault=''${5:-} ;; esac
+      case "$vault" in Kubernetes | Infrastructure) ;; *) echo "not a vault of the stub: $*" >&2; exit 1 ;; esac
+      if [ "$OP_SERVICE_ACCOUNT_TOKEN $vault" = "agent Infrastructure" ]; then
+        echo "[ERROR] \"$vault\" isn't a vault in this account. Specify the vault with its ID or name." >&2
+        exit 1
+      fi
+      dir=/var/lib/op-stub/$vault
+      mkdir -p "$dir"
       case "$*" in
-        "item get "*" --vault Kubernetes --format json")
-          [ -e "$dir/$3" ] || { echo "[ERROR] \"$3\" isn't an item in the \"Kubernetes\" vault. Specify the item with its UUID, name, or domain." >&2; exit 1; }
+        "item get "*" --vault $vault --format json")
+          [ -e "$dir/$3" ] || { echo "[ERROR] \"$3\" isn't an item in the \"$vault\" vault. Specify the item with its UUID, name, or domain." >&2; exit 1; }
           cat "$dir/$3"
           ;;
-        "item create --vault Kubernetes --format json -")
+        "item create --vault $vault --format json -")
           item=$(cat)
           title=$(jq -r .title <<<"$item")
           [ ! -e "$dir/$title" ] || { echo "the test made $title twice" >&2; exit 1; }
           echo "$item" | tee "$dir/$title"
           ;;
-        "item edit "*" --vault Kubernetes --format json -")
+        "item edit "*" --vault $vault --format json -")
           item=$(cat)
           echo "$item" | tee "$dir/$3"
           ;;
@@ -148,7 +155,6 @@ let
       pkgs.curl
       pkgs.jq
       opStub
-      pkgs.openbao
       pkgs.openssl
       pkgs.rustfs-cli
     ];
