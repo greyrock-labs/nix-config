@@ -331,7 +331,7 @@ Replacing the static key takes two deployments. Store the new key in 1Password f
 | `blocked.nix`, `shaping.nix`, `services.nix` | Block lists; line speed; clock, log, public name, netconsole |
 | `safeguards.nix`, `undo.py` | Watchdog, memory, and taking back a change that cuts the house off |
 
-- **A switch is refused** while the last one is still being tried (about two minutes, at most five after it ended), while the provider, `office-crs309`, a BGP session or every VPS is away, and for a system that was taken back before (`/var/lib/gateway-undo/bad`). `NIXOS_NO_CHECK=1` passes.
+- **A switch is refused** while the last one is still being tried (about two minutes, at most five after it ended), while the firewall's real rules are not loaded, while the provider, `office-crs309`, a BGP session or every VPS is away, and for a system that was taken back before (`/var/lib/gateway-undo/bad`). `NIXOS_NO_CHECK=1` passes.
 - `journalctl -u gateway-undo` says what was missing. When only the internet is missing at the first boot of a system, it waits and takes nothing back; the metric is `gateway_change_undone`.
 - `mySystem.comin.deployAt` is for updates at a fixed time. When something is away then, the update waits for the next night. `sudo comin confirmation accept` does one at once.
 

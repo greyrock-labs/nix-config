@@ -409,6 +409,7 @@ with subtest("rules that do not load leave the guard in place"):
     )
     gateway.fail("systemctl restart nftables")
     gateway.succeed("nft list table inet gateway | grep 'guard: the real rules are not loaded'")
+    gateway.wait_until_succeeds("test ! -e /run/gateway-undo/healthy", timeout=60)
     assert probe("inverter", [[INTERNET, "tcp", 443], ["10.1.60.50", "tcp", 443]]) == ["silent", "silent"]
     assert probe("internet", [[wan_address, "tcp", 22]]) == ["silent"]
     assert ask("manager", "router", "tcp", 22).startswith("SSH-")

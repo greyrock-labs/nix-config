@@ -1,10 +1,10 @@
 """Take back a change that cuts the house off (docs/servers/gateway.md, "Safe by itself").
 
 It knows the last system that worked. When another one runs, after a switch or a reboot, that one gets some minutes to show that
-it works: the provider's router answers, office-crs309 answers, every BGP session that was up before is up, and a VPS answers
-through its tunnel. Then it is the one that works. If not, the previous one is switched back to, and if that does not help
-either, the machine restarts into it. The first boot of a system is tried in the same way, and the last one that passed that is
-kept for it. A switch never restarts this, so the one that watches is not part of the change.
+it works: the firewall's real rules are loaded, the provider's router answers, office-crs309 answers, every BGP session that was
+up before is up, and a VPS answers through its tunnel. Then it is the one that works. If not, the previous one is switched back
+to, and if that does not help either, the machine restarts into it. The first boot of a system is tried in the same way, and the
+last one that passed that is kept for it. A switch never restarts this, so the one that watches is not part of the change.
 """
 
 import json
@@ -62,6 +62,11 @@ def port():
     return Path(os.environ.get("PORT", "/sys/class/net/wan0")).exists()
 
 
+def rules():
+    output("nft", "list", "counter", "inet", "gateway", "policy_loaded")
+    return True
+
+
 def switch():
     output("ping", "-c1", "-W2", SWITCH)
     return True
@@ -82,6 +87,9 @@ def switching():
 def missing(before):
     """What is not as it has to be, in words; empty when all is well."""
     lacks = []
+    # The guard alone lets the provider's router, office-crs309 and BGP through, and only the VPSs would be missing.
+    if not quiet(rules):
+        lacks.append("the firewall's real rules")
     if not port():
         lacks.append("the provider's port")
     if not quiet(provider):

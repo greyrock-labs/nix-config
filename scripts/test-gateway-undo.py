@@ -30,7 +30,7 @@ class Undo(unittest.TestCase):
             spec.loader.exec_module(self.undo)
         self.d, self.now, self.end = d, 0, 1000
         self.system, self.peers, self.tunnels, self.busy = "old", {"a": True}, lambda: True, lambda: False
-        self.trunk = lambda: True
+        self.trunk = self.policy = lambda: True
         self.undo.GCROOT, self.undo.PEERS = d / "gcroot", d / "peers"
         self.undo.PEERS.write_text("a\n")
         # The system that the machine was started with, which start it is, and what no command may do yet.
@@ -43,6 +43,7 @@ class Undo(unittest.TestCase):
             "running": lambda: self.system,
             "booted": lambda: self.booted,
             "boot_id": lambda: self.boot,
+            "rules": lambda: self.policy(),
             "port": lambda: True,
             "provider": lambda: self.tunnels(),
             "switch": lambda: self.trunk(),
@@ -183,6 +184,17 @@ class Undo(unittest.TestCase):
         self.run_main(3000)
         self.assertEqual((self.system, self.undo.read("bad"), self.reboots()), ("new", "", 0))
         self.assertEqual(self.undo.read("booted"), "new")
+
+    def test_a_first_boot_with_only_the_guard_goes_back(self):
+        (self.d / "old").touch()
+        self.undo.write("booted", str(self.d / "old"))
+        self.undo.write("good", "new")
+        self.system = self.booted = "new"
+        # The guard lets everything through that is asked for, except WireGuard.
+        self.policy = lambda: self.system != "new"
+        with mock.patch.object(self.undo, "vps", lambda: self.policy()):
+            self.run_main()
+        self.assertEqual((self.system, self.undo.read("bad")), (str(self.d / "old"), "new"))
 
     def test_a_repair_by_hand_ends_the_going_back(self):
         self.system, self.trunk = "new", lambda: self.system == "repaired"

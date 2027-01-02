@@ -42,7 +42,7 @@ let
       exit 1
     fi
     if [ -e /var/lib/gateway-undo/good ] && [ ! -e /run/gateway-undo/healthy ]; then
-      echo "the provider, office-crs309, a BGP session or every VPS is away, or the first boot of this system is still being tried; nothing is switched until they are back" >&2
+      echo "the firewall's real rules, the provider, office-crs309, a BGP session or every VPS is away, or the first boot of this system is still being tried; nothing is switched until they are back" >&2
       exit 1
     fi
   '';
@@ -139,6 +139,7 @@ in
             pkgs.frr
             pkgs.iproute2
             pkgs.iputils
+            pkgs.nftables
           ];
           environment = {
             SWITCH_ADDRESS = networks.transit.switch;
