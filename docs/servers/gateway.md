@@ -23,7 +23,7 @@ Supermicro A2SDV-16C-TLN5F, Atom C3958, 16 slow cores.
 | Dual SFP+ card in the one slot | Port 1: the trunk to `office-crs309`. Port 2: the small switch |
 | Small switch (Sodola, unmanaged, 2.5G, one SFP+) | Between the modem, which has 2.5G, and the gateway, whose own ports do 1G and 10G and, as [people report](https://forum.netgate.com/post/1116896), nothing between |
 | One of the four built-in 10G ports | `rescue0`, the way in when all else is broken |
-| The 1G port, shared with the BMC | The console, `kvm-gateway`, `10.1.20.14`. It works without the router |
+| The 1G port, shared with the BMC | The console, `kvm-office-gateway`, `10.1.20.14`. It works without the router |
 | TPM 2.0 module on `JTPM1` | Unlocks the encrypted disk |
 
 - **Only the modem and the gateway are ever on the small switch.** Any other device there would be on the open internet.
@@ -114,5 +114,5 @@ The owner decided these:
 
 - No way back to the RB5009 once the gateway has taken over.
 - The gateway keeps the RB5009's four WireGuard private keys for good, so no VPS changes. It is an accepted exception to "one credential, one consumer".
-- Home Assistant moves to the spare NUC first, by the owner.
+- Home Assistant moved to the spare NUC first, by the owner (2027-01-02).
 - Not in scope: reinstalling the switches, a second cable, separating devices that are on one network now.

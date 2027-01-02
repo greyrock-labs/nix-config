@@ -22,7 +22,7 @@ and result that verified it.
 | `Todds Desktop - Disk Recovery Key` (LUKS passphrase) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the boot prompt and in the steps below |
 | `Todds Workstation - Disk Recovery Key` (LUKS passphrase, not the desktop's) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the workstation's boot prompt and in its steps |
 | `dns-02 - Disk Recovery Key` (LUKS passphrase, that machine's own) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-02's boot prompt (JetKVM) and in its steps |
-| `dns-01 - Disk Recovery Key` (LUKS passphrase, that machine's own) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-01's boot prompt (JetKVM) and in its steps |
+| `dns-01 - Disk Recovery Key` (LUKS passphrase, that machine's own) | the owner, six `diceware` words | the owner's 1Password, item of that name; agents cannot read it | the owner, at dns-01's boot prompt (screen and keyboard) and in its steps |
 | `Andys Desktop - Disk Recovery Key` (LUKS passphrase, his machine's own; **not made yet**) | the owner, generated in 1Password | the owner's 1Password, item of that name; agents cannot read it | the owner, at the install, the boot prompt and the TPM enrolment |
 
 ## Measured 2026-12-26, before the encryption
@@ -388,7 +388,8 @@ but **the serial is `PHWL4343005F800RGN`**. One pull request has both Secure Boo
 
 - **OpenBao.** The NAS's OpenBao unseals through dns-01. While dns-01 is down, do not restart the NAS or its OpenBao: it would stay sealed.
 - **The TPM is never cleared** in the firmware: the unlocker's keys in `/var/lib/openbao-unseal` are encrypted to it.
-- **The way back in** (step 2) is an installer image mounted in the JetKVM. Network boot is served by dns-01 itself.
+- **The way back in** (step 2) is an installer on a USB stick, with a screen and a keyboard on the machine: its JetKVM went to the Home Assistant
+  machine on 2027-01-02. Network boot is served by dns-01 itself. Where dns-02's steps use the JetKVM, use these.
 - **Step 4**: dns-01 has no `sbctl` before it runs the new system, so the second line takes the staged system's own:
 
   ```fish
@@ -411,7 +412,7 @@ Before the encryption:
 - [x] (2026-12-31) The vendor's keys are cleared in the firmware, with Secure Boot off, and `sbctl enroll-keys --microsoft` ran from the disk: the
   firmware's `PK`, `KEK` and `db` contain the certificates of `/var/lib/sbctl/keys`. After one more reboot `bootctl status` shows
   `Secure Boot: disabled` without `(setup)`.
-- [ ] The installer image starts from the JetKVM.
+- [ ] The installer starts from the USB stick, and after that the machine starts from its own disk again.
 
 Then steps 3 to 12 and the first boot, as on dns-02. In addition, after the first boot:
 

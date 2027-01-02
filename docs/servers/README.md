@@ -1266,7 +1266,7 @@ dns-01 runs is three traits beside `dnsSync`: `netboot` (`nixos/modules/dns/netb
 
 | Part | Fedora today | NixOS |
 |---|---|---|
-| Hardware, disk | NUC13ANHi5 (16 threads, 62 GiB), one SATA SSD `sda` (INTEL SSDSC2BB800G4, 745.2G, serial `PHWL4343005F800RGN`; GPT with BIOS boot, 512M ESP and xfs), UEFI, Secure Boot disabled; a JetKVM on USB (`kvm-dns-01`, `10.1.20.24`); drivers `ahci`, `igc`, `thunderbolt`, `xhci_hcd` as on dns-02 | `disko.nix`: `/dev/disk/by-id/ata-INTEL_SSDSC2BB800G4_PHWL4343005F800RGN`, 1 GB ESP at `/boot`, ext4 `/`; zram; `hardware.nix` as dns-02's |
+| Hardware, disk | NUC13ANHi5 (16 threads, 62 GiB), one SATA SSD `sda` (INTEL SSDSC2BB800G4, 745.2G, serial `PHWL4343005F800RGN`; GPT with BIOS boot, 512M ESP and xfs), UEFI, Secure Boot disabled; a JetKVM on USB until 2027-01-02 (since then on Home Assistant's machine); drivers `ahci`, `igc`, `thunderbolt`, `xhci_hcd` as on dns-02 | `disko.nix`: `/dev/disk/by-id/ata-INTEL_SSDSC2BB800G4_PHWL4343005F800RGN`, 1 GB ESP at `/boot`, ext4 `/`; zram; `hardware.nix` as dns-02's |
 | Network | NetworkManager, static `10.1.20.23/24` and `10.1.20.29/24` on `enp85s0` (MAC `48:21:0b:5a:4f:a7`) via `10.1.20.1`, DNS `10.1.20.23` and `10.1.20.25`, IPv6 from router advertisements; chrony with Fedora's pool | `mySystem.network.static` as on dns-02 with these values; NTP from `10.1.20.16` to `.19` |
 | Technitium, Kea, kea-sync, dns-sync | containers; cluster primary, Kea hot-standby primary on `10.1.20.29`, dns-sync on `10.1.20.23:8091` | the traits `dns` (peer `10.1.20.25`), `kea` (HA name `dns-01`, `mySystem.kea.serverName`) and `dnsSync`; every `kv/hosts/<host>/` path from the hostname |
 | Reverse proxy | Traefik container: `dns-01`, `dns-01-dns-sync`, `dns-01-kea-sync` and `dns-01-netboot` (netboot.xyz's web UI) | Caddy as on dns-02 with its own two secrets (below): `dns-01.greyrock.io` to the console, `dns-01-dns-sync` and `dns-01-kea-sync` `/hook` only. No netboot web UI: only the boot file is served (Decisions) |
@@ -1358,7 +1358,7 @@ dns-01 for each name in `LoadCredentialEncrypted` from the owner's 1Password ori
 ([OpenBao unlocker keys](#openbao-unlocker-keys)). Until then the NAS must not restart.
 
 [Install (step 19)](#install-step-19) with dns-01's values (`10.1.20.23`, Kea `10.1.20.29`, the disk
-`/dev/disk/by-id/ata-INTEL_SSDSC2BB800G4_PHWL4343005F800RGN`, the JetKVM `kvm-dns-01`), Caddy from the start with its
+`/dev/disk/by-id/ata-INTEL_SSDSC2BB800G4_PHWL4343005F800RGN`, then with a JetKVM), Caddy from the start with its
 own account (no `acme.json` is carried), and what only dns-01 has: dexd's names adopted by external-dns, the OpenBao
 unlocker's Raft data and its three files from the owner's 1Password, dns-sync, netboot and the Technitium backup.
 Every block runs from a desktop, in fish, where `nix` is installed; the agent runs them at the owner's go with tank's
@@ -1539,7 +1539,7 @@ stops it by name before anything else stops. `https://dns-01.greyrock.io/` serve
 
    It ends `installation finished!` with `85jm1f54…-nixos-system-dns-01` (or the system of a later `main`) from niks3.
    The kexec installer keeps `10.1.20.23` and `10.1.20.29` (static, written back). If the host does not answer after
-   the kexec, the JetKVM (`kvm-dns-01`, `10.1.20.24`) shows the installer's console.
+   the kexec, a screen on the machine shows the installer's console (its JetKVM is gone since 2027-01-02).
 
 8. Check the placed files in the installer, then boot the system:
 
