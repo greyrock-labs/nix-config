@@ -14,5 +14,5 @@ let
 in
 caddy.withPlugins {
   plugins = [ "github.com/caddy-dns/desec@v${version}" ];
-  hash = "sha256-JjQtvwMulXmpRVPq+dg3FEeTE5X2OBlmWE7gwQsCkj0=";
+  hash = "sha256-KoQiw2BhmHDK9yWBLcJNaYsiYj3EEpb2iQaDNSzoiRo=";
 }
