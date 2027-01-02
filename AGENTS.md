@@ -18,13 +18,13 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 ## Project conventions
 
 - The repository is public: never commit credentials, keys, tokens, resolved secrets or personal data. Internal hostnames and
-  private addresses are fine. Secrets come from OpenBao ([servers](docs/servers/README.md#secrets),
-  [desktops](docs/migration/decisions.md)); the NAS and new servers get theirs from sops files in `secrets/`
-  ([how](docs/servers/secrets-plan.md#files-in-this-repository)).
+  private addresses are fine. Servers get their secrets from sops files in `secrets/`
+  ([how](docs/servers/secrets-plan.md#files-in-this-repository)); only dns-01, dns-02 ([servers](docs/servers/README.md#secrets)) and the
+  [desktops](docs/migration/decisions.md) still read OpenBao.
 - One credential, one consumer: a token, API key or other credential has exactly one app, host or purpose, unless the owner says
   otherwise for that case. The pull request that starts using one records its name at the issuer, the issuer, where it is stored and
-  what uses it; never the value, a hash or a prefix. Accepted exception: every Gatus is one Pushover application, so they all read
-  its token from `kv/cluster/pushover-gatus`; never mint one per host.
+  what uses it; never the value, a hash or a prefix. Accepted exception: every Gatus is one Pushover application, so they all have
+  the same token, from `pushover-gatus` in the vault Kubernetes or in `secrets/<host>/`; never mint one per host.
 - No stale secrets: when a change leaves a secret without a reader, the same task revokes it where it was issued (Cloudflare
   tokens by the owner in the dashboard, Technitium tokens in its sessions), soft-deletes the OpenBao path (mandatory), checks that
   what used it stays healthy and records it. Never leave it as a leftover to mention. No hard delete: home-ops' CronJob

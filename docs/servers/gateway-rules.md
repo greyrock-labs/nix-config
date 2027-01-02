@@ -27,13 +27,12 @@ The RB5009 forwards every IPv4 packet that no rule forbids. The gateway drops wh
 | VLAN 1 | The Unleashed masters, `10.1.99.15` and `.16`; DNS and time servers | Yes | None there |
 | VLAN 1 | Anything else, the internet too | Nothing | |
 | public-edge | `10.1.25.41`, TCP 8080 and 8443: the public sites | Yes | |
-| Each of the four VPSs | `10.1.25.21` (OpenBao) and `10.1.25.42` (niks3), TCP 443; DNS and time servers | Yes | |
+| Each of the four VPSs | `10.1.25.42` (niks3), TCP 443; DNS and time servers. Now also `10.1.25.21` (OpenBao), which they no longer use | Yes, without `10.1.25.21` | |
 | Each of the four VPSs | Anything else | Nothing | |
 | Internet | Anything in the house | Nothing: no port is forwarded | Ping and the other ICMPv6 messages |
 
 - "DNS servers" are `10.1.20.23` and `.25` now, and the shared address `10.1.25.22` from step 9. "Time servers" are `10.1.20.16` to `.19`.
 - While the router relays DHCP (step 3), cameras, guests, Work and VLAN 1 cannot renew a lease with Kea directly. They do it by broadcast, a little later.
-- The VPSs' way to `10.1.25.21` goes with OpenBao, in step 12.
 
 ### DNS that is redirected
 

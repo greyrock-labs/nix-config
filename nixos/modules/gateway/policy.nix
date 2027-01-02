@@ -118,7 +118,7 @@ in
     };
     vps.transit = names ++ [
       (vpsTo "public-edge")
-      "ip daddr { ${addresses.nasServices}, ${addresses.envoyInternal} } ${tcp [ 443 ]}"
+      "ip daddr ${addresses.envoyInternal} ${tcp [ 443 ]}"
     ];
     wan.local = lib.mapAttrsToList (
       _: t: "ip saddr ${t.endpoint} udp dport ${toString t.port}"

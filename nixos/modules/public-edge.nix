@@ -34,8 +34,8 @@ in
       }
     ];
 
-    # Through the tunnel: envoy-external, and k8s-01, whose Prometheus scrapes the exporters (beside office-gw, the
-    # NAS OpenBao and envoy-internal, which wg-home.nix adds).
+    # Through the tunnel: envoy-external, and k8s-01, whose Prometheus scrapes the exporters (beside office-gw and
+    # envoy-internal, which wg-home.nix adds).
     mySystem.wgHome.allowedIPs = [
       "${envoyExternal}/32"
       "${addresses.k8s-01}/32"
@@ -226,9 +226,7 @@ in
     };
 
     # What docker/public-edge/.doco-cd.yaml read. Pushover's application token is the Gatus app's, which every Gatus
-    # uses (kv/cluster/pushover-gatus). GATUS_REMOTE_DDNS_HOSTNAME (kv/hosts/public-edge/gatus) is not read: the Gatus configuration never used it. The
-    # host's policy host-public-edge allows kv/hosts/public-edge/*; the shared paths are in its entry in home-ops
-    # scripts/openbao/nixos_hosts.yaml.
+    # uses.
     mySystem.secrets = {
       # Read by systemd (EnvironmentFile), so root-only. The e-mail address of Caddy's ACME account (also fluxer's) and
       # the Google Trust Services EAB key it registered with; the account itself is carried over.
