@@ -98,8 +98,7 @@ in
       nodeExporter = true;
       smartctlExporter = true;
       zfsExporter = true;
-      # AppRole nas, policy host-nas, bound to 10.1.25.21/32.
-      openbaoAgent = true;
+      sops = true;
       zfsPools = true;
       nfsServer = true;
       bgp = true;

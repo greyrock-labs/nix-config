@@ -2,7 +2,7 @@
 
 Part of the [plan](../dns-redesign-plan.md). What exists already is in its ["Where we are"](../dns-redesign-plan.md#where-we-are) and in the [record](built.md).
 
-**Now:** the RB5009 (`office-gw`, RouterOS) routes. Home Assistant runs on the machine that becomes the router. The TPM module is ordered; the SFP+ card, the small switch and the NUC are there.
+**Now:** the RB5009 (`office-gw`, RouterOS) routes. Home Assistant has left the machine that becomes the router. The TPM module is ordered; the SFP+ card and the small switch are there.
 
 **After it:** the NixOS router [`gateway`](../gateway.md) routes in place of the RB5009. DHCP still comes from dns-01 and dns-02, and DNS from Technitium.
 
@@ -14,15 +14,15 @@ Part of the [plan](../dns-redesign-plan.md). What exists already is in its ["Whe
 
 The owner does this, backup and restore included (owner, 2027-01-01), and it needs no steps here. It stays Home Assistant OS on the bare machine, so its disk is not encrypted: an exception to the rule for new machines.
 
-- [ ] The reservation of `10.1.10.3`, still in NetBox at that time, has the NUC's MAC. The router's rules name that address, so none changes.
-- [ ] The owner says that it runs on the NUC and that the old box is free for step 3, task 2.
+- [x] The reservation of `10.1.10.3`, still in NetBox at that time, has the NUC's MAC. The router's rules name that address, so none changes. 2027-01-02: it has, and `https://home.internal.greyrock.io` answers from that address.
+- [x] The owner says that it runs on the NUC and that the old box is free for step 3, task 2. 2027-01-02. The owner wants nothing done on the old box before the TPM module is in it.
 
 ## Task 2: Build and test the router
 
 - [ ] On the old box: BIOS, TPM, card, disk and MACs are read. The device gets the name `gateway`.
 - [ ] (Made on 2027-01-02: [the router's rules](../gateway-rules.md), from `/export` and the counters. The owner looked through who may reach what on 2027-01-02.) `office-gw`'s whole configuration read and turned into a table: each rule, route, tunnel, list and service, and where it goes. From it the list of who may reach what, which the owner reads once. The list also has **what the gateway itself opens**, since output drops too: DNS, time, updates and the binary cache, `ddclient`, the relay of step 3, task 3, the logs, netconsole, and BIND to the DNS nodes. Both are kept in this page's pull request; secrets are not.
 - [x] How `office-crs309` gets its /59, **the hardest open point**: the RB5009 does it with a script, and zariel has nothing to copy, because their IPv6 is off. Designed and tested in the VM before the swap, with the route to it and a prefix that changes. The way chosen is written into [IPv6](../gateway.md#ipv6). 2027-01-02, VM `gateway`: a client with the switch's DUID, IAID and hint gets it, and a device behind it reaches the internet; 95 seconds after the provider changed the prefix it has the new one. RouterOS itself is not tested.
-- [ ] Read on `office-gw`: the DHCP client id, the DUID and the IAID it uses towards Spectrum.
+- [ ] (2027-01-02: the client id is `01` and the MAC, the DUID is type 3 with the MAC, both as the module makes them. Left: the IAID, which the configuration does not show.) Read on `office-gw`: the DHCP client id, the DUID and the IAID it uses towards Spectrum.
 - [ ] (Built on 2027-01-02, and the test passes. A hung machine that reboots and the count of failed boots are in the test `boot-fallback`. Not in one yet: the services that only a live line shows: netconsole, `ddclient`, `deployAt`.) `nixos/modules/gateway/` and the VM test `gateway`, named in `flake.nix`, `scripts/flake-vm-tests.sh`, `docs/ci.md` and `AGENTS.md`, or CI never boots it: a WAN with DHCP and prefix delegation, one client per VLAN, `office-crs309`'s part, a VPS, the cluster's BGP. It tests what each network may and **may not** reach, among it that a guest opens the voucher page's ingress on port 443 alone, and not the NAS,
   the redirect of DNS, a start with nothing else running, a broken change that undoes itself, and that no rule is missing from the table. As in zariel's tests: a rule set that does not load leaves the guard in place; a restart of networkd keeps the lease. Ours to write: `rescue0` is reachable then; a network without rules reaches nothing; the WAN's other side goes silent
   **with the link up**, and the default route is taken back; a changed VLAN that cuts the house off is undone; a start with the trunk unplugged, which then comes; a changed FRR configuration takes effect; a router advertisement names no DNS server.

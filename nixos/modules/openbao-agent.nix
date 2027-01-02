@@ -98,8 +98,8 @@ in
       default = false;
       description = ''
         Whether the units that read secrets wait for them without a limit, with the agent trying again at least every 30
-        seconds: for the host that runs the OpenBao server, which can come up long after the host does, and for the DHCP
-        servers, which have to come up before it. Otherwise they give up after 5 minutes and stay down.
+        seconds: for the DHCP servers, which have to come up before OpenBao does. Otherwise they give up after 5 minutes and
+        stay down.
       '';
     };
     approleDir = lib.mkOption {

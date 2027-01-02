@@ -15,7 +15,7 @@ Those three pages describe only the end and are settled; nothing in them says wh
 
 ## Where we are
 
-On 2027-01-01.
+On 2027-01-02.
 
 ### What serves the house
 
@@ -26,9 +26,9 @@ On 2027-01-01.
 | DHCP | Kea, a pair on dns-01 and dns-02; reservations from NetBox through `kea-sync` | One Kea on the router; reservations in this repository |
 | Names of devices | `dns-sync` writes them from NetBox into Technitium | Kea and a static list write them into BIND on the router |
 | Names of the cluster's apps | external-dns writes them into Technitium, and since 2026-12-31 into the cluster's BIND too | The cluster's BIND only |
-| Router | RB5009 (`office-gw`) | `gateway`, on the machine that runs Home Assistant now |
+| Router | RB5009 (`office-gw`) | `gateway`, on the machine that ran Home Assistant |
 | Network boot | netboot.xyz on dns-01 | Matchbox on the router |
-| Secrets | OpenBao on the NAS, unlocked by dns-01 | sops and 1Password |
+| Secrets | 1Password for the cluster and Talos, sops for the NAS; OpenBao on the NAS, unlocked by dns-01, for the other hosts, the workstations and the agent | sops and 1Password |
 | The NAS's address | hard-coded | from Kea |
 
 ### What is built already, and what has to change on it
@@ -43,7 +43,7 @@ All of it but sops (2027-01-01, step 1) was built on 2026-12-31 for an earlier p
 | The cluster's BIND, and two external-dns that write to it | Running; nobody asks it. Two addresses, `10.1.25.45` and `.46`, both by way of k8s-01 | One address, `10.1.25.45`, over all three pods and from all three cluster nodes | Step 3, task 4 |
 | The module for a DNS node, with its VM test | Merged; no host uses it | The hosts come; `cadshosting.com` in dnsdist's rules | Steps 5 and 8; step 11, task 5 |
 | The modules for the router's DHCP with names, BIND and network boot, with their VM test | Merged; no host uses them | The router itself, with its firewall | Step 3, task 2 |
-| sops for a host, beside OpenBao, with its VM test | Merged; no host uses it | Each host's key and files; the gateway has its age key and its Kea key | Steps 4, 5 and 8; step 12 |
+| sops for a host, beside OpenBao, with its VM test | In use on the NAS | Each other host's key and files; the gateway has its age key and its Kea key | Steps 4, 5 and 8; step 12 |
 | The static list | Merged; no host uses it | The five services outside the cluster; without dns-01 and dns-02 | Steps 11 and 12 |
 | `10.1.25.22`, AS 64517 and the nodes' addresses in NetBox | Reserved | Nothing | |
 
@@ -52,8 +52,8 @@ All of it but sops (2027-01-01, step 1) was built on 2026-12-31 for an earlier p
 | Machine | Now | At the end |
 |---|---|---|
 | Three M720qs | One here, two on the way | ns-01, ns-02, ns-03 |
-| Supermicro A2SDV (Atom C3958) | Home Assistant. Its TPM module is ordered; the SFP+ card and the small switch are here | `gateway` |
-| The spare NUC i7 | Empty | Home Assistant |
+| Supermicro A2SDV (Atom C3958) | Empty. Its TPM module is ordered; the SFP+ card and the small switch are here | `gateway` |
+| The spare NUC i7 | Home Assistant | the same |
 | dns-01, dns-02 (NUCs) | Technitium, Kea; dns-01 also the unlocker and network boot | Spares |
 | RB5009 | The router | Out of service |
 

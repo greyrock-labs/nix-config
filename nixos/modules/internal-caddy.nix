@@ -122,9 +122,9 @@ in
     };
 
     # Read by systemd (EnvironmentFile), so root-only. The host's own deSEC token (TXT _acme-challenge.greyrock.io) and
-    # a Google Trust Services EAB key that no other ACME account has used, both under kv/hosts/<host>/, which the host's
-    # policy host-<host> allows. A change of the variables needs a new secret name: Caddy waits only until the file
-    # exists, so under the old name it starts before the agent has written the new variables, and fails.
+    # a Google Trust Services EAB key that no other ACME account has used, both under kv/hosts/<host>/ or in
+    # secrets/<host>/. On a host with the OpenBao agent a change of the variables needs a new secret name: Caddy waits only
+    # until the file exists, so under the old name it starts before the agent has written the new variables, and fails.
     mySystem.secrets.caddy-desec-env = {
       values = {
         token = {
