@@ -91,7 +91,7 @@ every value. It has:
 One pull request, home-ops; the way in is a smaller one before the gateway's swap ([step 3, task 2](step-03-router.md#task-2-build-and-test-the-router)).
 
 - [ ] The way in: an HTTPRoute `victoria-logs-insert` on `envoy-internal`, host `logs-insert.greyrock.io`, **only** the exact path `/insert/jsonline`, to
-  `victoria-logs` port 9428. A SecurityPolicy on that route with `authorization.defaultAction: Deny` and `clientCIDRs` = the addresses of all three nodes, ns-02 and ns-03 already among them, and the gateway's, `/32` each (pattern:
+  `victoria-logs-server` port 9428. A SecurityPolicy on that route with `authorization.defaultAction: Deny` and `clientCIDRs` = the addresses of all three nodes, ns-02 and ns-03 already among them, and the gateway's, `/32` each (pattern:
   `crowdsec/app/securitypolicy.yaml`). The network policy `victoria-logs-ingress` already admits envoy-internal.
 - [ ] Checks: from ns-01 `POST /insert/jsonline` is 200 and `/select/logsql/query` 404; from k8s-01's, 403. A query from VLAN 10 to
   ns-01 is in Grafana within a minute with client, name, answer, reason and `node`, and so is a line of another unit's journal. No other path of `victoria-logs.greyrock.io` opened.

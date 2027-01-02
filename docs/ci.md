@@ -19,12 +19,12 @@ runner, and a second job would wait for the first. Its steps, in order:
 | Package hashes, DNS records | `ci-package-hashes.sh`, `ci-dns-records.sh` | A change is committed to the pull request and the rest is left to that commit's run ([package hashes](dependencies.md#package-hashes)) |
 | Lint | `flake-lint.sh` | The flake check `lint` (`nixos/tests/lint.nix`): `nixfmt`, `shellcheck`, `actionlint` and the tests of `ci-changes.sh`, the identity guard, `home-secrets-sync.sh`, the OpenBao agent's install hook, `kea-sync.py`, `dns-sync.py`, `static-records.py` (BIND), `compare-kea-leases.py`, `reservations.py`, `kea-config.py`, the router's `undo.py`, `blocked.py` and `prefix.py`, and `check-sops.py`; then `check-sops.py` itself on `secrets/` and `.sops.yaml` ([what it refuses](servers/secrets-plan.md#the-age-keys)) |
 | Evaluate and build | `ci-flake.sh` | Every host and package, pushed to the cache. When `flake.lock` or the comparison's scripts change, also each host's package changes, as a comment |
-| VM tests | `flake-vm-tests.sh` | `limine`, `limine-server`, `nas`, `knot`, `dhcp`, `dns`, `gateway` and `sops` (`nixos/tests/`), with `/dev/kvm` of the runner's node |
+| VM tests | `flake-vm-tests.sh` | `limine`, `limine-server`, `boot-fallback`, `installer`, `nas`, `knot`, `dhcp`, `dns`, `gateway` and `sops` (`nixos/tests/`), with `/dev/kvm` of the runner's node |
 
 The lint runs every time (6 s). Nix runs a VM test only when something in it changed: mostly `flake.lock`, the NAS, the boot
 modules, Kea, BIND, the DNS node and `nixos/modules/secrets.nix`. PRs 8 to 10 left both unchanged. They come last, so the hosts are in the cache even when one fails. Measured on
 todds-workstation on 2026-12-29, builds included: `limine` 83 s, `nas` 148 s, and 8 s for both when nothing changed. `dns` takes ten minutes
-(2027-01-01, five machines, about 7.5 GB of memory), `dhcp` six minutes and `sops` 20 seconds (2027-01-01), `gateway` eleven minutes (2027-01-02).
+(2027-01-01, five machines, about 7.5 GB of memory), `dhcp` six minutes and `sops` 20 seconds (2027-01-01), `gateway` eleven minutes, `boot-fallback` eight and `installer` three (2027-01-02).
 
 `fan.sh` (NAS), `openbao-install.sh`, `wait-for-config-and-address.sh` (Kea), `bind-zones.sh` (BIND), `shared-address.sh` and `probes.sh` (DNS node), `wait-for-interfaces.sh` (the router's Kea) and `home-secrets-sync.sh` are not in the lint's `shellcheck`: `writeShellApplication` runs `shellcheck` on them when it builds them. Not tested on a
 change to the script itself: `update-package-hashes.sh`, which does something only when a package's version or `flake.lock` changes.

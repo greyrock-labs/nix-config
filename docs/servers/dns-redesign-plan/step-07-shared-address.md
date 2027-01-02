@@ -1,6 +1,6 @@
 # Step 7: the shared address, from ns-01 alone
 
-Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "The shared address", "Router and cluster". Read also home-ops `docs/network/router-baseline.md` ("DNS", "BGP").
+Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md), "The shared address", "Router and cluster". Read also [gateway.md](../gateway.md) ("BGP").
 
 **Needs the owner's go**, for the router and for moving their workstation. The request states: the commands for `office-crs309`, the gateway's pull request, that todds-workstation moves, and that it then depends on ns-01 alone.
 
@@ -21,7 +21,7 @@ The workstation is the one to move (owner, 2027-01-01): it is filtered, in daily
 - [ ] Write the change from that: a connection to ns-01, AS 64517, from `10.1.20.1`, that accepts `10.1.25.22/32` and nothing else, and the same address in what the switch announces to the gateway. ns-01's only session is this one, as at zariel's. On the gateway, in one pull request: that address is accepted from the switch, and the address list below.
 - [ ] Address list `dns` on the gateway gets `10.1.25.22`. So the rule `dns to dns servers` lets every VLAN reach it, and the redirects leave it alone.
 - [ ] Owner's go for exactly these commands. Apply; the sessions stay down until ns-01 announces. All other sessions stay established and the count of routes is unchanged.
-- [ ] Record in home-ops: `docs/network/router-baseline.md`, `docs/network/tools/gen_crs309.py`.
+- [ ] Record: [gateway.md](../gateway.md), and home-ops `docs/network/office-l3.md` and `docs/network/tools/gen_crs309.py`.
 
 ## Task 2: ns-01 announces
 

@@ -1,10 +1,10 @@
 # Limine
 
 The owner's decision (2026-12-27): the desktops boot through [Limine](https://github.com/limine-bootloader/limine) with the Catppuccin theme.
-A server with [Secure Boot](migration/secure-boot.md) boots through Limine too, because nixpkgs cannot sign systemd-boot; so far that is
-dns-01 and dns-02. The other home server and the NAS have systemd-boot, the VPSs GRUB.
-`mySystem.boot.enable` gives a desktop, or a server with `mySystem.boot.secureBoot.enable`, Limine (`nixos/modules/limine.nix`), and any other
-server systemd-boot (`nixos/modules/boot.nix`).
+A server has systemd-boot (owner, 2027-01-02), which can count failed starts and go back to the system before; Limine cannot. With
+[Secure Boot](migration/secure-boot.md) lanzaboote signs it. dns-01 and dns-02 keep Limine until they are installed again or retired. The VPSs have GRUB.
+`mySystem.boot.enable` gives a desktop Limine (`nixos/modules/limine.nix`) and a server systemd-boot (`nixos/modules/boot.nix`, `secure-boot.nix`);
+`mySystem.boot.limine.enable` is for the two exceptions.
 
 - The menu lists the newest 10 generations of the system profile and, as a group of its own, those of comin's profile. The first entry is the
   system installed last. Generations are the only snapshots: the system disks are ext4.

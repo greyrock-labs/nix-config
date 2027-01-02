@@ -36,16 +36,16 @@ Part of the [plan](../dns-redesign-plan.md). What exists already is in its ["Whe
 - [ ] Pull request G: `hostnames` goes, so it is all of them.
 - [ ] A lease that ends (a phone with its Wi-Fi off, unreserved): its name goes.
 - [ ] A source for the alert on failed updates of `kea-dhcp-ddns`, and the alert.
-- [ ] Documents: home-ops `docs/network/{dns-dhcp,router-baseline}.md`, and a runbook for a replaced device (`lease4-del` with `update-ddns`) and for a name that stayed.
+- [ ] Documents: home-ops `docs/network/dns-dhcp.md`, and a runbook for a replaced device (`lease4-del` with `update-ddns`) and for a name that stayed.
 
 ## Task 3: The RB5009 retires
 
 When task 2 is done, with the owner's go.
 
-- [ ] home-ops, whose jobs have left `office-gw` alone since step 3, task 3: both users' credentials on it (`kv/cluster/mikrotik-cert-updater`, `kv/cluster/mikrotik-netbox-inbound`, as far as no switch uses them), `sync-office-pd`.
-  Revoked and soft-deleted in the same task.
+- [ ] home-ops, whose jobs have left `office-gw` alone since step 3, task 3: the two users on it and `sync-office-pd` are removed. In OpenBao only `kv/cluster/mikrotik-cert-updater` is soft-deleted, which nothing reads any more;
+  `kv/cluster/mikrotik-netbox-inbound` stays, because the switches use it.
 - [ ] `git grep office-gw` in this repository finds only history: the exception for it in `ssh-identity-guard.sh` and its test go first, because it lets the owner's login be used; then the peer's name and the comments in `wg-home.nix` and the VPSs' hosts.
-- [ ] `office-gw` out of the documents (the static list lost it in step 2), with `docs/network/tools/gen_office_gw.py`, which makes the RB5009's import file. The RB5009 is reset: it holds the WireGuard keys the gateway goes on using.
+- [ ] `office-gw` out of this repository's documents (the static list lost it in step 2, home-ops its pages at the swap). The RB5009 is reset: it holds the WireGuard keys the gateway goes on using.
 
 ## Task 4: Blocked addresses
 
@@ -62,12 +62,12 @@ A week after step 3, task 3, before or after step 4, task 3, so that a fault in 
 When the move is a week old, and before step 10. [Step 5](step-05-ns-01.md) does not wait for it: it starts after task 2.
 
 - [ ] nix-config H: trait `kea` off on dns-01 and dns-02; `kea-sync.py`, its module, its site and the parts of `scripts/test-netbox-sync.py` that test it; `mySystem.kea` of both and `addresses.dns-0x.kea` go. `kea-base.json` moves to `nixos/modules/dhcp-node/` (its path is also in `scripts/reservations.py`), with what `kea-config.nix` changes on it written in, and the VM test `dhcp` loses the old pair.
-- [ ] Trait `netboot`, its module and `pkgs/netbootxyz-snponly` go in the same pull request, UDP 69 closed on dns-01. home-ops `docs/network/dns-dhcp.md` and `router-baseline.md` ("Network boot") name the gateway.
+- [ ] Trait `netboot`, its module and `pkgs/netbootxyz-snponly` go in the same pull request, UDP 69 closed on dns-01. home-ops `docs/network/dns-dhcp.md` ("Network boot") names the gateway.
 - [ ] The secrets, now without a reader: in NetBox the webhooks `kea-sync dns-01` and `kea-sync dns-02`, out of the event rule too, and the tokens of those names; then `kv/hosts/dns-01/kea-sync` and `kv/hosts/dns-02/kea-sync` soft-deleted.
 - [ ] The owner removes `/var/lib/private/kea` on both: old leases and the reservations' MACs.
 - [ ] In pull request H both hosts keep what came with the module `kea` and their other services need: `waitForServer`, and `bao.greyrock.io` in `/etc/hosts` (`nixos/modules/kea/default.nix`). Without it `dns-sync`, Caddy and the backup give up five minutes after a power cut, because the NAS takes longer.
 - [ ] The Caddy credentials of both stay until step 10.
-- [ ] home-ops D: `docs/network/{dns-dhcp,netbox,router-baseline}.md`, `docs/overview.md`; `git grep -n -i kea` finds the rest.
+- [ ] home-ops D: `docs/network/{dns-dhcp,netbox}.md`, `docs/overview.md`; `git grep -n -i kea` finds the rest.
 
 ## Results
 

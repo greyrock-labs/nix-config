@@ -55,7 +55,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 - [ ] Owner's go. Merge; the owner confirms it on the gateway.
 - [ ] `dig @8.8.8.8 bao.greyrock.io` from VLAN 10, 50 and 60 answers `10.1.25.21`, UDP and TCP; from guest it has no address, and `nas.internal.greyrock.io` neither. In VictoriaLogs VLAN 10's such query comes from `10.255.0.1` and is filtered.
 - [ ] From VLAN 20 `dig @8.8.8.8 bao.greyrock.io` is still NXDOMAIN: servers are never captured.
-- [ ] Record in `router-baseline.md`.
+- [ ] Record in [gateway.md](../gateway.md).
 
 - [ ] When the last guest lease with the old servers is over (4 hours) and this redirect is live: a phone on guest opens a public site of ours over the VPS. Then the gateway loses `guest: public names`, and the owner takes `10.1.25.41` off the list in Unleashed. The phone still opens it, `https://10.1.25.41` does not
   answer, and a phone new to the guest Wi-Fi still gets on it with the voucher page (`10.1.25.42` stays on both lists). home-ops `docs/network/public-edge.md` says so.
@@ -63,7 +63,7 @@ Part of the [plan](../dns-redesign-plan.md); spec: [design](../dns-redesign.md),
 ## Task 5: fixed ones, documentation
 
 - [ ] Each device in the list of task 1, with its commands approved. Then its document.
-- [ ] home-ops, one pull request for the whole step: Talos, router record, `docs/network/{dns-dhcp,switch-baseline,wifi-baseline,router-baseline}.md`, `docs/overview.md`. The alert `HomeDnsDown` says that every client
+- [ ] home-ops, one pull request for the whole step: Talos, router record, `docs/network/{dns-dhcp,switch-baseline,wifi-baseline}.md`, `docs/overview.md`. The alert `HomeDnsDown` says that every client
   depends on dns-01; that is over: `DnsSharedAddressDown` has its role and severity, and `HomeDnsDown` becomes a warning until step 10.
 
 ## Task 6: a day of silence

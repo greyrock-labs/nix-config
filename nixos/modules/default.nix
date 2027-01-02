@@ -5,6 +5,7 @@
     ./boot.nix
     ./limine.nix
     ./secure-boot.nix
+    ./boot-fallback.nix
     ./disk-bios.nix
     ./server.nix
     ./users.nix
