@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Boot the VM tests (nixos/tests/limine.nix, nas.nix, knot.nix, dhcp.nix, dns.nix and sops.nix). It needs /dev/kvm. Nix runs a test again only when something in
 # it changed, so with nothing to test this takes seconds.
-# Not here: dhcp-move, a quarter of an hour of rehearsing a move that happens once (docs/ci.md).
 # NIX_BUILD_CORES and NIX_MAX_JOBS cap the parallelism as in scripts/flake-build.sh.
 set -euo pipefail
 

@@ -68,7 +68,7 @@ in
       asn = 64515;
       routerId = addresses.nas;
       networks = [ "${addresses.nasServices}/32" ];
-      neighbors = addresses.bgpNeighbors;
+      neighbors = with addresses.bgpNeighbors; office-crs309 // gateway;
     };
 
     # The other services add their own sites. CoolerControl has its own login.

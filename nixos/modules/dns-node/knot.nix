@@ -32,7 +32,7 @@ in
         };
         cache.size-max = "500M";
         # An answer up to a day old when no upstream answers. Knot first tries the upstreams, for two to four seconds each
-        # time, which is longer than Blocky and many clients wait. So on port 5305 it gives the old answer at once. That
+        # time, which is longer than many clients wait. So on port 5305 it gives the old answer at once. That
         # needs Lua, which Knot does not promise to keep stable; the test `dns` (internet-down) tells when it breaks.
         options.serve-stale = true;
         lua.script = ''
@@ -55,6 +55,12 @@ in
           {
             name = "knot-check.internal.greyrock.io";
             address = "192.0.2.54";
+            ttl = "5s";
+          }
+          # What comes when Blocky lets through what it has to block (shared-address.sh).
+          {
+            name = config.mySystem.dnsNode.blockedName;
+            address = "192.0.2.57";
             ttl = "5s";
           }
         ];

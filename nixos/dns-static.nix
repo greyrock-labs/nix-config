@@ -1,14 +1,15 @@
 # The names in internal.greyrock.io of everything that has a hard-coded address and so never asks Kea for a lease: the
 # complete list, reviewed in docs/servers/dns-redesign.md ("Static list"). All other names come from Kea. The addresses
-# that nixos/addresses.nix lacks are NetBox's. BIND on dhcp-01 gets them from static-records.nix, with their PTRs.
+# that nixos/addresses.nix lacks are NetBox's. BIND on the router gets them from static-records.nix, with their PTRs.
 { addresses }:
 {
+  # The servers of today, until steps 11 and 12 of docs/servers/dns-redesign-plan.md.
   dns-01 = addresses.dns-01.address;
   dns-02 = addresses.dns-02.address;
-  dns-03 = addresses.dns-03.address;
-  dhcp-01 = addresses.dhcp-01.address;
-  dhcp-02 = addresses.dhcp-02.address;
-  util-01 = addresses.util-01.address;
+
+  ns-01 = addresses.ns-01.address;
+  ns-02 = addresses.ns-02.address;
+  ns-03 = addresses.ns-03.address;
 
   # Pods with an address of their own (their HelmReleases in home-ops).
   bambuddy = "10.1.10.6";
@@ -16,7 +17,7 @@
   scrypted-video = "10.1.60.3";
 
   # The router and the switches.
-  office-gw = "10.1.99.1";
+  gateway = "10.1.99.1";
   office-crs309 = "10.255.255.10";
   gameroom-crs309 = "10.1.99.20";
   garage-crs309 = "10.1.99.30";

@@ -1,0 +1,17 @@
+--- a/resolver/upstream_resolver.go
++++ b/resolver/upstream_resolver.go
+@@ -232,10 +232,12 @@
+ 	case config.NetProtocolTcpUdp:
+ 		return &dnsUpstreamClient{
+ 			tcpClient: &dns.Client{
+-				Net: transportTCP,
++				Net:     transportTCP,
++				Timeout: cfg.Timeout.ToDuration(),
+ 			},
+ 			udpClient: &dns.Client{
+-				Net: transportUDP,
++				Net:     transportUDP,
++				Timeout: cfg.Timeout.ToDuration(),
+ 			},
+ 		}
+ 

@@ -16,6 +16,8 @@ check_sops = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check_sops)
 
 OWNER, HOST, OTHER = "age1pq1owner", "age1pq1host", "age1pq1other"
+GATEWAY, AGENT = "age1pq1gateway", "age1pq1agent"
+RESERVATIONS = "^secrets/gateway/reservations$"
 CLASSICAL = "age1classical"
 
 
@@ -31,6 +33,11 @@ def encrypted(*keys, value=sealed(), **other):
     enc = "-----BEGIN AGE ENCRYPTED FILE-----\neA==\n-----END AGE ENCRYPTED FILE-----\n"
     meta = {"mac": sealed(), "lastmodified": "2027-01-01T00:00:00Z", "unencrypted_suffix": "_unencrypted", "version": "3"}
     return {"token": value, "sops": {"age": [{"recipient": k, "enc": enc} for k in keys], **meta, **other}}
+
+
+def binary(*keys):
+    """A file in sops' binary form."""
+    return json.dumps({"data": sealed(), "sops": encrypted(*keys)["sops"]})
 
 
 class CheckSops(unittest.TestCase):
@@ -55,7 +62,7 @@ class CheckSops(unittest.TestCase):
 
     def test_good(self):
         good = encrypted(OWNER, HOST)
-        self.assertEqual(self.check({"host/a.yaml": good, "host/list": json.dumps(good)}), "")
+        self.assertEqual(self.check({"host/a.yaml": good, "host/b.json": json.dumps(good)}), "")
         self.assertEqual(self.check({}, rules=[]), "")
 
     def test_classical_recipient(self):
@@ -105,6 +112,57 @@ class CheckSops(unittest.TestCase):
     def test_number(self):
         number = encrypted(OWNER, HOST, value=sealed("int"))
         self.assertIn("quote a number", self.check({"host/a.yaml": number}))
+
+    def test_binary_form(self):
+        """A file without .yaml or .json is encrypted as a whole: otherwise the devices' names would be readable."""
+        self.assertEqual(self.check({"host/list": binary(OWNER, HOST)}), "")
+        sops = encrypted(OWNER, HOST)["sops"]
+        for content in (
+            json.dumps({"10": {"desktop-a": {"mac": sealed()}}, "sops": sops}),
+            json.dumps({"data": {"desktop-a": sealed()}, "sops": sops}),
+            json.dumps({"data": sealed(), "desktop-a": sealed(), "sops": sops}),
+            json.dumps({"sops": sops}),
+            {"data": sealed(), "sops": sops},
+        ):
+            self.assertIn("host/list: not in sops' binary form", self.check({"host/list": content}))
+        self.assertIn("/data is not encrypted", self.check({"host/list": json.dumps({"data": "desktop-a", "sops": sops})}))
+
+    def check_agent(self, rules, files=None, **keys):
+        return self.check(files or {}, rules, {"owner": OWNER, "gateway": GATEWAY, "host": HOST, "agent": AGENT, **keys})
+
+    def test_agent(self):
+        reservations, gateway = rule(RESERVATIONS, OWNER, GATEWAY, AGENT), rule("^secrets/gateway/", OWNER, GATEWAY)
+        files = {"gateway/reservations": binary(OWNER, GATEWAY, AGENT), "gateway/a.yaml": encrypted(OWNER, GATEWAY)}
+        self.assertEqual(self.check_agent([reservations, gateway], files), "")
+        self.assertIn("no rule ^secrets/gateway/reservations$", self.check_agent([gateway]))
+        in_yaml = json.dumps({"10": {"desktop-a": sealed()}, "sops": encrypted(OWNER, GATEWAY, AGENT)["sops"]})
+        self.assertIn("binary form", self.check_agent([reservations], {"gateway/reservations": in_yaml}))
+        plain = json.dumps({"10": {"desktop-a": "x"}, "sops": encrypted(OWNER, GATEWAY, AGENT)["sops"]})
+        out = self.check_agent([reservations], {"gateway/reservations": plain})
+        self.assertIn("binary form", out)
+        self.assertNotIn("desktop-a", out)
+
+    def test_reservations_without_the_agent(self):
+        files = {"gateway/reservations": binary(OWNER, GATEWAY)}
+        out = self.check(files, [rule("^secrets/gateway/", OWNER, GATEWAY)], {"owner": OWNER, "gateway": GATEWAY})
+        self.assertIn("no key `agent`", out)
+
+    def test_agent_in_another_rule(self):
+        for pattern in ("^secrets/host/", "^secrets/gateway/reservations", "secrets/gateway/reservations$"):
+            self.assertIn("which only ^secrets", self.check_agent([rule(pattern, OWNER, GATEWAY, AGENT)]))
+
+    def test_agent_on_another_file(self):
+        rules = [rule("^secrets/host/", OWNER, HOST)]
+        self.assertIn("agent's key opens it", self.check_agent(rules, {"host/a.yaml": encrypted(OWNER, HOST, AGENT)}))
+
+    def test_agent_rule_has_other_keys(self):
+        for keys in ((OWNER, AGENT), (OWNER, GATEWAY), (OWNER, GATEWAY, AGENT, HOST)):
+            self.assertIn("must have exactly", self.check_agent([rule(RESERVATIONS, *keys)]))
+        self.assertIn("must have exactly", self.check({}, [rule(RESERVATIONS, OWNER, AGENT)], {"owner": OWNER, "agent": AGENT}))
+
+    def test_agent_rule_comes_too_late(self):
+        rules = [rule("^secrets/gateway/", OWNER, GATEWAY), rule(RESERVATIONS, OWNER, GATEWAY, AGENT)]
+        self.assertIn("comes before", self.check_agent(rules))
 
     def test_rules(self):
         self.assertIn("lacks the owner", self.check({}, [rule("^secrets/host/", HOST)]))

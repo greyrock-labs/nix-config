@@ -61,14 +61,6 @@ in
               `address` (OpenBao binds each host's AppRole to it).
             '';
           };
-          probeExtraAddresses = lib.mkOption {
-            type = lib.types.bool;
-            default = false;
-            description = ''
-              Whether systemd-networkd asks the network first whether another machine has one of `extraAddresses`, and
-              leaves that address alone then (RFC 5227).
-            '';
-          };
           ntp = lib.mkOption {
             type = lib.types.listOf lib.types.str;
             default = [ ];
@@ -160,14 +152,10 @@ in
               { gateway = [ s.gateway ]; }
             else
               {
-                addresses = map (
-                  a:
-                  {
-                    Address = a;
-                    AddPrefixRoute = false;
-                  }
-                  // lib.optionalAttrs s.probeExtraAddresses { DuplicateAddressDetection = "ipv4"; }
-                ) s.extraAddresses;
+                addresses = map (a: {
+                  Address = a;
+                  AddPrefixRoute = false;
+                }) s.extraAddresses;
                 routes = [
                   {
                     Gateway = s.gateway;

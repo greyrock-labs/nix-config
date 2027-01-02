@@ -20,7 +20,7 @@ The owner's account is a Families plan with four vaults:
 |---|---|---|
 | Private | The owner's own logins | The owner |
 | Infrastructure | Infrastructure secrets, disk recovery keys, the hosts' age keys, Talos's secrets | The owner |
-| Kubernetes | Everything the cluster uses | Connect; whether the agent too, the owner decides when making its account |
+| Kubernetes | Everything the cluster uses | Connect, and the agent, which may write too (owner) |
 | Agent | The agent's GitHub token, SSH key and key for the reservations | The agent |
 
 - **Connect** has no limit on requests, except when it fetches something for the first time ([Connect](https://www.1password.dev/connect/)).
@@ -45,10 +45,10 @@ The repository is public, so an encrypted file can be kept today and opened when
 |---|---|---|
 | One per host | That host's files | On the host, `/var/lib/sops-nix/key.txt`, for root; and in the vault Infrastructure, so a reinstall gives the same one |
 | The owner's | Every file | 1Password only, item `sops - owner age key`, for a lost host key. Made by the owner with `age-keygen -pq` |
-| The agent's | `secrets/gateway/reservations` and nothing else | The vault Agent; in use on tmpfs only. |
+| The agent's | `secrets/gateway/reservations` and nothing else | OpenBao `kv/workstation/age-reservations`, field `age_key`; from [step 12](dns-redesign-plan/step-12-openbao-off.md) on the vault Agent. In use on tmpfs only |
 
 - **Not the SSH host keys**, which sops-nix and zariel use: they are not safe this way. `sops.age.sshKeyPaths` and `sops.gnupg.sshKeyPaths` are empty lists.
-- **One classical key among a file's recipients undoes it, and sops does not warn.** So CI refuses a recipient that does not begin with `age1pq1`, a file with another kind of key, a file whose recipients differ from its rule in `.sops.yaml`, and the agent's key on any other file than the reservations. `scripts/check-sops.py` does it, in the lint; the one for the agent's key comes with that key in [step 2](dns-redesign-plan/step-02-adapt.md).
+- **One classical key among a file's recipients undoes it, and sops does not warn.** So CI refuses a recipient that does not begin with `age1pq1`, a file with another kind of key, a file whose recipients differ from its rule in `.sops.yaml`, and the agent's key on any other file than the reservations. `scripts/check-sops.py` does it, in the lint; the key named `agent` in `.sops.yaml` is the agent's. The reservations have to be sops' `binary` form, or their names would be readable.
 - A host's key is made on tmpfs with `age-keygen -pq`. nixos-anywhere gets it with `--extra-files`.
 - The VPSs' disks are not encrypted, so their provider could read their key. A VPS's key opens only that VPS's files.
 - **A key that leaked** means that every secret it ever opened is replaced at its issuer, the ones in the history too.

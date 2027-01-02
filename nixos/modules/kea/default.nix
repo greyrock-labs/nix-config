@@ -17,14 +17,6 @@ let
   peers = lib.concatMap (
     hook: lib.concatMap (ha: ha.peers) (hook.parameters.high-availability or [ ])
   ) (lib.importJSON ./kea-base.json).Dhcp4.hooks-libraries;
-  # With `ddns`, Kea registers a name for each lease. Until a host sets it, Kea's configuration stays as it is.
-  keaBase =
-    if cfg.ddns then
-      pkgs.writeText "kea-base.json" (
-        builtins.toJSON (import ./ddns.nix { inherit lib; } (lib.importJSON ./kea-base.json))
-      )
-    else
-      ./kea-base.json;
   waitForConfigAndAddress = pkgs.writeShellApplication {
     name = "kea-wait-for-config-and-address";
     runtimeInputs = [
@@ -35,7 +27,8 @@ let
   };
 in
 {
-  # One server of the DHCP pair: Kea DHCPv4 in hot-standby, and kea-sync, which builds its configuration from NetBox.
+  # One server of the DHCP pair, dns-01 and dns-02 until Kea moves to the router (../dhcp-node; step 4 of
+  # docs/servers/dns-redesign-plan.md): Kea DHCPv4 in hot-standby, and kea-sync, which builds its configuration from NetBox.
   # Kea starts from what is on its own disk, so DHCP comes back after a power cut with OpenBao, NetBox and DNS away.
   options.mySystem.traits.kea = lib.mkEnableOption "one server of the DHCP pair: Kea DHCPv4 with kea-sync";
 
@@ -83,20 +76,6 @@ in
         current, so that Kea can start at once when the address comes here.
       '';
     };
-    ddns = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Whether Kea registers its clients' names in BIND on dhcp-01 (`mySystem.bind`), with this host's own TSIG key.
-        Reserved devices then keep their lease for 7 days.
-      '';
-    };
-    hostnames = lib.mkOption {
-      type = lib.types.str;
-      default = "all";
-      example = "k8s-03,office-tv";
-      description = "With `ddns`: which reserved devices get their NetBox name, `all` or a list of short names with commas.";
-    };
     haSources = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = lib.unique (
@@ -108,8 +87,6 @@ in
           [
             "dns-01"
             "dns-02"
-            "dhcp-01"
-            "dhcp-02"
           ]
       );
       defaultText = lib.literalMD "both addresses of every host in `nixos/addresses.nix` that can be a server of the pair";
@@ -141,15 +118,14 @@ in
           wants = [ "network-online.target" ];
           after = [ "network-online.target" ];
           environment = {
-            KEA_BASE = "${keaBase}";
+            KEA_BASE = "${./kea-base.json}";
             KEA_CONFIG = keaConfig;
             KEA_SOCKET = "/run/kea/kea4-ctrl-socket";
             KEA_INTERFACE = "${cfg.interface}/${cfg.keaAddress}";
             KEA_SERVER_NAME = cfg.serverName;
             LISTEN = "${cfg.syncListen}:${toString keaSyncPort}";
             PYTHONDONTWRITEBYTECODE = "1";
-          }
-          // lib.optionalAttrs cfg.ddns { KEA_HOSTNAMES = cfg.hostnames; };
+          };
           serviceConfig = {
             ExecStart = "${pkgs.python3}/bin/python3 ${./kea-sync.py}";
             EnvironmentFile = secrets.kea-sync-env.path;
@@ -230,66 +206,6 @@ in
             TimeoutStartSec = 90;
             RestartSec = 5;
           };
-        };
-
-        # Sends the names to BIND on dhcp-01, one update for each lease that Kea hands it.
-        services.kea.dhcp-ddns = lib.mkIf cfg.ddns {
-          enable = true;
-          settings =
-            let
-              domain = name: {
-                inherit name;
-                key-name = "kea-${host}";
-                dns-servers = [
-                  {
-                    ip-address = addresses.dhcp-01.address;
-                    port = 5301;
-                  }
-                ];
-              };
-            in
-            {
-              ip-address = "127.0.0.1";
-              port = 53001;
-              control-socket = {
-                socket-type = "unix";
-                socket-name = "kea-ddns-ctrl-socket";
-              };
-              tsig-keys = [
-                {
-                  name = "kea-${host}";
-                  algorithm = "HMAC-SHA256";
-                  secret-file = "/run/credentials/kea-dhcp-ddns-server.service/tsig";
-                }
-              ];
-              forward-ddns.ddns-domains = [ (domain "internal.greyrock.io.") ];
-              reverse-ddns.ddns-domains = [ (domain "1.10.in-addr.arpa.") ];
-              loggers = [
-                {
-                  name = "kea-dhcp-ddns";
-                  output-options = [ { output = "stdout"; } ];
-                  severity = "INFO";
-                }
-              ];
-            };
-        };
-        systemd.services.kea-dhcp-ddns-server = lib.mkIf cfg.ddns {
-          startLimitIntervalSec = 0;
-          serviceConfig = {
-            LoadCredential = "tsig:${secrets.kea-ddns-tsig.path}";
-            Restart = "on-failure";
-            RestartSec = 30;
-          };
-        };
-        # On the disk, as BIND's keys are, so names are written after a power cut without OpenBao.
-        mySystem.secrets.kea-ddns-tsig = lib.mkIf cfg.ddns {
-          onDisk = "/var/lib/dns-keys/kea-ddns";
-          values.secret = {
-            path = "hosts/${host}/kea-ddns-tsig";
-            key = "secret";
-          };
-          content = v: v.secret;
-          units = [ "kea-dhcp-ddns-server.service" ];
         };
 
         # This host reboots itself only while the other server can serve alone: Kea sees both in the normal state and in

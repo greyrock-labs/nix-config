@@ -78,7 +78,7 @@ The first rule that fits decides:
 - Names on the internet that point to a private address are refused, except for the unfiltered networks.
 - It waits 6 seconds for an answer, and dnsdist 7 for Blocky. Blocky needs zariel's patch for that, because it gives up after 2 whatever it is told. An update of Blocky fails the build until someone has checked the patch.
 - It has no cache; Knot has the only one.
-- **Query log:** every question that passes Blocky goes to VictoriaLogs in the cluster with client, name and result, and is kept 14 days. Servers' questions and names of the house are not logged. The rest of each node's log goes there too, and waits on the node's disk while the cluster is down.
+- **Query log:** every question that passes Blocky goes to VictoriaLogs in the cluster with client, name and result, and is kept 14 days. Servers' questions, names of the house and the node's own checks and probes are not logged. The rest of each node's log goes there too, and waits on the node's disk while the cluster is down.
 
 ### Knot Resolver
 
@@ -192,7 +192,7 @@ The NAS gets its address from Kea, and the cluster needs the NAS and DNS. So the
 - **Tests from outside:** each node and the shared address are asked for a name of the house, one of the cluster and a public one, and `10.1.25.45` over UDP and TCP.
 - **Tests by each node, once a minute:** a name that must be blocked for a filtered client, and one that must not.
 
-Prometheus reads one read-only port per DNS node, because the ports of Blocky and Knot can also change settings.
+Prometheus reads the four parts of a DNS node on one read-only port, because the ports of Blocky and Knot can also change settings. The node's own checks come from its node exporter.
 
 ## Secrets
 
@@ -203,7 +203,7 @@ Each has one consumer. Which secrets end with the old setup is in the [plan](dns
 | Kea's key for BIND | sops, `secrets/gateway/kea-ddns-tsig.yaml` | Kea and BIND on the gateway |
 | Each DNS node's key for copying | sops, `secrets/<host>/bind-transfer-tsig.yaml` | That node, and BIND on the gateway |
 | The reservations | sops, `secrets/gateway/reservations` | Kea |
-| The agent's key for the reservations | 1Password, vault Agent | The agent |
+| The agent's key for the reservations | [The age keys](secrets-plan.md#the-age-keys) | The agent |
 | One key for each external-dns | 1Password, vault Kubernetes | That external-dns, and the cluster's primary |
 | The cluster's key for copying | 1Password, vault Kubernetes | The cluster's three BINDs |
 
