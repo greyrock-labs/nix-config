@@ -61,6 +61,25 @@ in
     '';
   };
 
+  options.mySystem.comin.deployAt = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    example = "*-*-* 04:00:00";
+    description = ''
+      When comin may switch to what it has built (systemd calendar time), instead of at once or after a delay.
+      `comin confirmation accept` on the host does it at any time.
+    '';
+  };
+
+  options.mySystem.comin.acceptCondition = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = ''
+      A command that has to succeed at `deployAt`, or the switch waits for the next time. A switch that is refused only by its
+      own checks is not tried again by comin.
+    '';
+  };
+
   # The comin NixOS module itself comes from the comin flake input (flake.nix, mkSystem).
   config = lib.mkIf config.mySystem.traits.comin {
     # Pulls main of the repository on GitHub (public, so no token) every minute and switches to it: a merged pull
@@ -83,10 +102,14 @@ in
       ];
       postDeploymentCommand = bootEntry;
       # Applies to the testing branch too.
-      deployConfirmer = lib.mkIf (config.mySystem.comin.deployDelay > 0) {
-        mode = "auto";
-        autoconfirm_duration = config.mySystem.comin.deployDelay;
-      };
+      deployConfirmer =
+        if config.mySystem.comin.deployAt != null then
+          { mode = "manual"; }
+        else
+          lib.mkIf (config.mySystem.comin.deployDelay > 0) {
+            mode = "auto";
+            autoconfirm_duration = config.mySystem.comin.deployDelay;
+          };
       # Plasma keeps a notification in its history (the bell in the system tray) only when it names an installed
       # desktop entry; comin's notifications named none, so they were gone once the popup closed (tested on Plasma
       # 6.8.4: a test notification without the hint never reached the history, the same with a hidden desktop entry
@@ -124,6 +147,24 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = lib.getExe stuckMetric;
+      };
+    };
+    systemd.services.comin-accept = lib.mkIf (config.mySystem.comin.deployAt != null) {
+      description = "Switch to what comin has built";
+      restartIfChanged = false;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${lib.getExe config.services.comin.package} confirmation accept";
+        ExecCondition = lib.mkIf (
+          config.mySystem.comin.acceptCondition != null
+        ) config.mySystem.comin.acceptCondition;
+      };
+    };
+    systemd.timers.comin-accept = lib.mkIf (config.mySystem.comin.deployAt != null) {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = config.mySystem.comin.deployAt;
+        AccuracySec = "1min";
       };
     };
     systemd.timers.comin-stuck = {

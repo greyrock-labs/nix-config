@@ -121,7 +121,7 @@ Nothing is imported into the new BINDs: their zones start empty and are filled b
 - No address is ever on two machines, except the shared address `10.1.25.22`, which every healthy DNS node announces: the one that lets go is live, and the address seen to be gone, before the other's pull request is merged.
 - Every change is a pull request as `greyrock-agent-smith`, through `tgit` and `tgh`. One goal each, in its own worktree. Commits have no `Co-Authored-By`
   line (`AGENTS.md`).
-- No full builds on this machine; CI builds every host. Run `scripts/flake-lint.sh`, `scripts/flake-check.sh` and the VM tests `dhcp` and `dns`.
+- No full builds on this machine; CI builds every host. Run `scripts/flake-lint.sh`, `scripts/flake-check.sh` and the VM tests `dhcp`, `dns` and `gateway`.
 - The owner runs disk steps, installs and `sudo` steps on servers, unless they ask the agent. Hand them one fish block with the values filled in.
 - Watch a deployment with the metric `comin_deployment_info` in Prometheus. Never sit on SSH while a server switches.
 - From Kea's move on, `secrets/gateway/reservations` is what counts. Until step 10 a new or changed name is entered in NetBox too, because `dns-sync` makes Technitium's names from it.
@@ -151,7 +151,7 @@ Nothing is imported into the new BINDs: their zones start empty and are filled b
 | Check names | `blocky-check`, `knot-check` and `upstream-check`, each under `internal.greyrock.io`; held by Blocky, the node's Knot and the VPSs' Knot, in no zone; `bind-check`, a zone of its own on each node. And `dns-check.doubleclick.net`, which the Pro++ list blocks and Knot holds too |
 | TSIG key names | `kea-<host>`, `transfer-<host>`, `external-dns`, `external-dns-crd`, `cluster-transfer`; all `hmac-sha256` |
 | Field of a TSIG key | `secret` (base64), the only one in its file in sops or its path in OpenBao |
-| VM tests | `.#checks.x86_64-linux.dhcp`, `.dns`, `.nas` and `.sops` exist; `.gateway` comes in step 3. CI boots only those that `scripts/flake-vm-tests.sh` names |
+| VM tests | `.#checks.x86_64-linux.dhcp`, `.dns`, `.nas`, `.gateway` and `.sops`. CI boots only those that `scripts/flake-vm-tests.sh` names |
 
 ## Making a TSIG key
 

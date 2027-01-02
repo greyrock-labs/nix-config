@@ -41,17 +41,17 @@ in
   };
 
   config = lib.mkMerge [
-    # Run by the NixOS iptables firewall before its final refuse rule; the chain is rebuilt on every reload.
-    (lib.mkIf (cfg.ports != [ ]) {
-      networking.firewall.extraCommands = lib.concatMapStrings (
-        port:
-        lib.concatMapStrings (addr: ''
-          iptables -A nixos-fw ${
-            lib.optionalString (cfg.interface != null) "-i ${cfg.interface} "
-          }-p tcp -s ${addr} --dport ${toString port} -j nixos-fw-accept
-        '') cfg.scrapers
-      ) cfg.ports;
-    })
+    {
+      # Without a scraper nothing is opened; a rule without addresses would be for everybody.
+      mySystem.firewall.allow = lib.optionals (cfg.scrapers != [ ]) (
+        map (port: {
+          protocols = [ "tcp" ];
+          inherit port;
+          addresses = cfg.scrapers;
+          inherit (cfg) interface;
+        }) cfg.ports
+      );
+    }
 
     # Scraped as <host>:9100 (scrapeconfigs/node-exporter.yaml).
     (lib.mkIf config.mySystem.traits.nodeExporter {

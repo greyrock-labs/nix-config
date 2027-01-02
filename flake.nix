@@ -199,6 +199,13 @@
           modules = baseModules;
           specialArgs = { inherit inputs; };
         };
+        # The router's links, firewall, routes and IPv6 (scripts/flake-vm-tests.sh).
+        gateway = import ./nixos/tests/gateway.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          inherit (nixpkgs-stable) lib;
+          modules = baseModules;
+          specialArgs = { inherit inputs; };
+        };
         # The DNS nodes (scripts/flake-vm-tests.sh).
         dns = import ./nixos/tests/dns.nix {
           pkgs = nixpkgs-stable.legacyPackages.${system};
