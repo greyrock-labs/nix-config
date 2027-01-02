@@ -48,6 +48,7 @@ pkgs.runCommand "lint"
       )
     } python3 scripts/test-reservations.py
     python3 scripts/test-kea-config.py
+    python3 scripts/test-gateway-undo.py
 
     echo "sops files"
     python3 scripts/check-sops.py

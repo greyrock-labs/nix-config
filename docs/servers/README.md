@@ -317,6 +317,26 @@ Replacing the static key takes two deployments. Store the new key in 1Password f
 
 `nixos/tests/dhcp.nix` (check `dhcp`) moves the leases from the old pair to the router and goes on to a power cut, with a relay, a DNS node's BIND and a machine without a disk that boots the installer.
 
+### The router
+
+`nixos/modules/gateway/` (trait `gateway`) is the router of [gateway.md](gateway.md). No host has it yet. Who may reach what is in `policy.nix`, which [gateway-rules.md](gateway-rules.md) puts in words: change both.
+
+| File | What |
+|---|---|
+| `networks.nix`, `network.nix` | Each network once; links, VLANs, tunnels and the provider's port, by systemd-networkd |
+| `policy.nix`, `firewall.nix` | The rules, and the guard that stands in for them. Ports of a service come from `mySystem.firewall` |
+| `bgp.nix` | FRR with a filter for each peer, and the watch that takes the default route back when the provider's router is silent |
+| `ipv6.nix`, `prefix.py` | `office-crs309`'s /59 |
+| `relay.nix` | DHCP to the old pair, until step 4 |
+| `blocked.nix`, `shaping.nix`, `services.nix` | Block lists; line speed; clock, log, public name, netconsole |
+| `safeguards.nix`, `undo.py` | Watchdog, memory, and taking back a change that cuts the house off |
+
+- **A switch is refused** while the last one is still being tried (about two minutes, at most five after it ended), while the provider, `office-crs309`, a BGP session or every VPS is away, and for a system that was taken back before (`/var/lib/gateway-undo/bad`). `NIXOS_NO_CHECK=1` passes.
+- `journalctl -u gateway-undo` says what was missing; the metric is `gateway_change_undone`.
+- `mySystem.comin.deployAt` is for updates at a fixed time. When something is away then, the update waits for the next night. `sudo comin confirmation accept` does one at once.
+
+`nixos/tests/gateway.nix` (check `gateway`) asks from a device in each network for every other one, on twelve ports, and compares with the table written a second time in `gateway.py`. Then it breaks things: rules that do not load, a silent provider, a changed prefix, a change that cuts only the tunnels, a restart through a real boot loader into the last system that worked, a start without the trunk. What takes longer to show is in `scripts/test-gateway-undo.py`.
+
 ### DNS nodes
 
 `nixos/modules/dns-node/`, trait `dnsNode`: dnsdist, Blocky, Knot Resolver and BIND. **No host has it yet**; ns-01 is the first, in

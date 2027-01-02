@@ -37,6 +37,7 @@
     ./kea
     ./bind
     ./dhcp-node
+    ./gateway
     ./matchbox.nix
     ./dns-node
     ./dns/dns-sync.nix

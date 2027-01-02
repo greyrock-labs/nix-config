@@ -41,7 +41,7 @@ Supermicro A2SDV-16C-TLN5F, Atom C3958, 16 slow cores.
 | DHCP and the names of the house | Kea, `kea-dhcp-ddns`, BIND | [DNS design](dns-redesign.md#the-gateway) |
 | Network boot for VLANs 10 and 20 | Matchbox, and iPXE over TFTP | It offers the NixOS installer and never installs or wipes by itself |
 | The house's public name | `ddclient` | [Below](#the-wans-name) |
-| Blocked addresses | Spamhaus DROP for every network; China's and Russia's ranges between the internet and the cluster | The list is updated daily; the last good one stays on disk |
+| Blocked addresses | Spamhaus DROP for every network; China's and Russia's IPv4 ranges between the internet and the cluster | The list is updated daily; the last good one stays on disk |
 | Its own DNS | `1.1.1.1` | It never needs the DNS nodes, which need it. The log store and the binary cache `niks3.greyrock.io` are in `/etc/hosts` |
 | Time | chrony | For itself; clients keep `time1` to `time4` |
 | Logs and metrics | Vector to VictoriaLogs; the metrics every host has | The prefixes `cam-block`, `guest-lan` and `guest-cam` stay, because searches use them. The kernel's last words go over the network to a receiver in the cluster (netconsole) |
@@ -49,7 +49,7 @@ Supermicro A2SDV-16C-TLN5F, Atom C3958, 16 slow cores.
 ### The firewall
 
 - **Input, forward and output drop what no rule names.** A new network reaches nothing until it has a rule.
-- **Who may reach what stays as it is now.** The trusted networks reach each other; guests, Work and cameras keep their limits.
+- **Who may reach what stays as it is now**, as [the table](gateway-rules.md) lists it. The trusted networks reach each other; guests, Work and cameras keep their limits.
 - **Guests** get the internet, DNS, DHCP and the voucher page (TCP 443 to `10.1.25.42`), nothing else at home. Every other name on that ingress answers them 403.
 - **VLAN 50** has one device, the SolarEdge inverter, because its mDNS announcements break things. mDNS is never passed on from there. All other IoT is trusted and on VLAN 10.
 - VLANs 10 and 20 and the cluster all come in over the transit, because `office-crs309` routes them. So rules for them go by address, each interface accepts only the addresses that belong behind it, and nothing is accepted for being "within one network".
@@ -78,7 +78,11 @@ Every peer has a filter for what is taken and what is sent.
 ### IPv6
 
 - The provider's /56 stays, because the gateway uses the same MAC on its internet port, the same DUID (type 3), and the same DHCP client id and IAID as the RB5009. The two are never connected to the modem together.
-- `office-crs309` gets a /59 of it for VLANs 10 and 20. This is ours: zariel's IPv6 is off.
+- `office-crs309` gets a /59 of it for VLANs 10 and 20. This is ours: zariel's IPv6 is off. The switch asks for it over DHCPv6 on the transit, as it does now, so nothing changes there.
+  - Kea's DHCPv6 server answers it, for this alone: one prefix, for the switch's DUID, with a lifetime of five minutes. systemd-networkd can take a prefix from the provider, but not hand one on.
+  - Kea does not know the provider's prefix, which can change. A small service reads it from networkd's lease, gives Kea its configuration and sets the route to the /59 by way of the switch. It looks every 30 seconds. Without a prefix that is good for two minutes more, it hands out none.
+  - After a change the switch has the new /59 at its next renewal, two and a half minutes at most, and the old one runs out within five.
+  - Proven in the VM test `gateway`, with systemd-networkd in the switch's place.
 - Router advertisements name no DNS server, or clients would go around the blocking.
 
 ### The WAN's name
@@ -91,11 +95,11 @@ All four VPSs dial `home-wan.greyrock.io`, and CrowdSec looks it up so that it n
 
 - **A way in that needs nothing else:** a laptop on `rescue0` gets SSH, with its own fixed address, while the trunk, the switch or the firewall is broken. And the console over the BMC, with a password for `root` that works when sops does not.
 - **Updates at 04:00** (owner), or at once when the owner confirms one on the gateway. It reboots then if the update needs it, before the other hosts' reboots, and not on a night when another of them is down. A build that fails never arrives.
-- **A bad change undoes itself.** After every switch and reboot a check wants the provider's gateway, `office-crs309`, every BGP session that was up before, and a fresh handshake with a VPS. If they are missing after five minutes, the previous system comes back; if that does not help, the gateway reboots into it. An alert says so, and that change is not tried again. A change that only breaks forwarding for a network fails the VM test in CI, which asks from a client in each.
+- **A bad change undoes itself.** After every switch and reboot a check wants the provider's gateway, `office-crs309`, every BGP session that was up before, and a VPS that answers through its tunnel. It counts from the end of the switch, and nothing is found good in the first 90 seconds, because a dead session takes a while to show. If they are missing after five minutes, the previous system comes back; if that does not help, the gateway reboots into it. An alert says so, and that change is not tried again. A change that only breaks forwarding for a network fails the VM test in CI, which asks from a client in each.
   If the internet was away before, nothing is switched. A system that fails to boot three times falls back to the last one.
 - **It starts with nothing else running.** Its secrets and Kea's last good configuration are on its own encrypted disk. Firewall, links and FRR wait for no secret, name or service.
 - **A hang ends in a reboot:** the watchdog after 30 seconds, a kernel panic after 10.
-- **What the router needs never gives up and is the last to go:** no start limit, protected memory, limits for Nix builds, everything else sandboxed. A check in CI covers every unit it needs.
+- **What the router needs never gives up and is the last to go:** no start limit, protected memory, limits for comin and Nix builds, everything else sandboxed. A check in CI covers every unit it needs.
 
 ### What differs from zariel's
 

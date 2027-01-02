@@ -177,7 +177,10 @@ def apply(text, what):
         accepted = None
     if not accepted:
         # Always, whatever Kea's hash says: after a hook that did not load the hash is the old one, and Kea answers no client.
-        metric(False)
+        try:
+            metric(False)
+        except OSError as error:
+            log(f"the metric cannot be written: {type(error).__name__}")
         restored = current and restore(current)
         if not restored:
             raise Refused("Kea does not accept it, nor its last configuration again")

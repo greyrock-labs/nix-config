@@ -104,8 +104,12 @@ in
     systemd.network.config.networkConfig.ManageForeignRoutes = false;
 
     # Either side may open the session.
-    networking.firewall.extraCommands = lib.concatMapStrings (address: ''
-      iptables -A nixos-fw -p tcp -s ${address} --dport 179 -j nixos-fw-accept
-    '') (lib.attrNames cfg.neighbors);
+    mySystem.firewall = lib.genAttrs [ "allow" "connect" ] (_: [
+      {
+        protocols = [ "tcp" ];
+        port = 179;
+        addresses = lib.attrNames cfg.neighbors;
+      }
+    ]);
   };
 }

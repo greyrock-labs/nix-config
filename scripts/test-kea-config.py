@@ -104,6 +104,12 @@ class Test(unittest.TestCase):
             self.assertEqual(self.apply(lost, "old", wanted=1), ([1, 1], None, '{"v": 1}'))
             self.assertEqual((self.dir / "out.hash").read_text(), "old")
 
+    def test_the_metric_cannot_be_written(self):
+        """Kea gets its last configuration all the same."""
+        (self.dir / "metric").mkdir()
+        taken, error, _ = self.apply(None, "old")
+        self.assertEqual((taken, error.running), ([2, 1], "old"))
+
     def test_it_does_not_come_back(self):
         taken, error, out = self.apply(*[None] * 13)
         self.assertEqual((taken, error.running, out), ([2] + [1] * 12, None, '{"v": 1}'))
