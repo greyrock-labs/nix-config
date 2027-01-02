@@ -419,7 +419,7 @@ with subtest("rules that do not load leave the guard in place"):
     gateway.wait_until_succeeds("nft list counter inet gateway policy_loaded", timeout=90)
     house.wait_until_succeeds(f"ip netns exec inverter ping -c1 -W1 {INTERNET}", timeout=30)
 
-with subtest("a restart of networkd keeps the lease, the routes and the connections"):
+with subtest("a restart of networkd keeps the lease, the routes, the tunnels and the connections"):
     routes_before = gateway.succeed("ip route show proto bgp | sort")
     provider.succeed("journalctl --rotate; journalctl --vacuum-time=1s")
     gateway.succeed("systemctl restart systemd-networkd")
@@ -428,6 +428,9 @@ with subtest("a restart of networkd keeps the lease, the routes and the connecti
     assert gateway.succeed("ip route show proto bgp | sort") == routes_before
     house.succeed(f"ip netns exec inverter ping -c1 -W1 {INTERNET}")
     provider.fail("journalctl -u dnsmasq | grep -i DHCPRELEASE")
+    gateway.succeed("systemctl restart 'gateway-tunnel-*'")
+    for _, _, inside, _ in VPS.values():
+        gateway.succeed(f"ping -c1 -W1 {inside}")
 
 with subtest("the provider's router goes silent with the link up, and the default route is taken back"):
     def has_default():

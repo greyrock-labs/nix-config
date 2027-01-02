@@ -141,7 +141,6 @@ pkgs.testers.runNixOSTest {
       n: _:
       lib.nameValuePair "wireguard/${n}.key" {
         source = "${keys}/router-${n}.key";
-        user = "systemd-network";
         mode = "0400";
       }
     ) (lib.genAttrs [ "public-edge" "resolver-01" "resolver-02" "fluxer" ] (_: null));

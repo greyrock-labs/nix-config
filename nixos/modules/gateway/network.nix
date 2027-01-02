@@ -1,5 +1,5 @@
-# The router's links: the trunk with its VLANs, the provider's port, the four tunnels and the port for repairs, all by
-# systemd-networkd. Modelled on zariel's network.nix (docs/servers/gateway.md).
+# The router's links: the trunk with its VLANs, the provider's port and the port for repairs, all by systemd-networkd, and the
+# addresses of the four tunnels (tunnels.nix). Modelled on zariel's network.nix (docs/servers/gateway.md).
 {
   config,
   lib,
@@ -45,25 +45,9 @@ in
           description = "The DHCPv6 IAID the RB5009 uses. The DUID is type 3, from `macAddress`.";
         };
       };
-      tunnelPeers = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        default = import ./tunnel-keys.nix;
-        defaultText = lib.literalMD "the keys in `tunnel-keys.nix`";
-        description = "The public key of each VPS.";
-      };
-      tunnelKeyFiles = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        description = "The file with the private key of each tunnel.";
-      };
     };
 
   config = lib.mkIf config.mySystem.traits.gateway {
-    assertions = [
-      {
-        assertion = lib.attrNames cfg.tunnelKeyFiles == lib.attrNames tunnels;
-        message = "mySystem.gateway.tunnelKeyFiles needs exactly ${toString (lib.attrNames tunnels)}.";
-      }
-    ];
 
     networking.nameservers = [ "1.1.1.1" ];
 
@@ -128,26 +112,6 @@ in
             vlanConfig.Id = v.id;
           }
         ) networks.vlans
-        // lib.mapAttrs' (
-          name: t:
-          lib.nameValuePair "30-wg-${name}" {
-            netdevConfig = {
-              Name = "wg-${name}";
-              Kind = "wireguard";
-              MTUBytes = "1420";
-            };
-            wireguardConfig = {
-              ListenPort = t.port;
-              PrivateKeyFile = cfg.tunnelKeyFiles.${name};
-            };
-            wireguardPeers = [
-              {
-                PublicKey = cfg.tunnelPeers.${name};
-                AllowedIPs = [ "${t.peer}/32" ];
-              }
-            ];
-          }
-        ) tunnels
         // {
           # Keeps the routes of rescue0 out of everybody else's.
           "20-vrf-rescue" = {

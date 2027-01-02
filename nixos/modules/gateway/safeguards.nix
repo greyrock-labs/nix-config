@@ -18,6 +18,7 @@ let
     "gateway-prefix"
     "gateway-prefix-server"
   ]
+  ++ map (name: "gateway-tunnel-${name}") (lib.attrNames networks.tunnels)
   ++ lib.optional cfg.undo.enable "gateway-undo"
   ++ lib.optional cfg.dhcpRelay "gateway-dhcp-relay"
   ++ lib.optionals (config.mySystem.traits.dhcpNode or false) [

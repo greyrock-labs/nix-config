@@ -34,7 +34,7 @@ Supermicro A2SDV-16C-TLN5F, Atom C3958, 16 slow cores.
 
 | Part | With | Notes |
 |---|---|---|
-| Links, VLANs, WireGuard, address from the provider, router advertisements | systemd-networkd | VLANs 1, 30, 50, 60, 99, 4000, 4001 and the transit 4090, all on the trunk. Every network is set up without a link too, because all of them lose it when `office-crs309` restarts. A restart of networkd keeps the lease |
+| Links, VLANs, address from the provider, router advertisements; the tunnels' addresses | systemd-networkd. The tunnels themselves are services of their own, because a restart of networkd would cut them for up to two minutes | VLANs 1, 30, 50, 60, 99, 4000, 4001 and the transit 4090, all on the trunk. Every network is set up without a link too, because all of them lose it when `office-crs309` restarts. A restart of networkd keeps the lease |
 | Firewall, NAT | nftables | [Below](#the-firewall) |
 | Line speed | CAKE, both ways, fair between devices | Each limit just below what the line measures, because the gateway sends at 10G into a 2.5G port |
 | Routes | FRR, AS 64513 | [Below](#bgp) |

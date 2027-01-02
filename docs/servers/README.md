@@ -323,7 +323,8 @@ Replacing the static key takes two deployments. Store the new key in 1Password f
 
 | File | What |
 |---|---|
-| `networks.nix`, `network.nix` | Each network once; links, VLANs, tunnels and the provider's port, by systemd-networkd |
+| `networks.nix`, `network.nix` | Each network once; links, VLANs and the provider's port, by systemd-networkd |
+| `tunnels.nix` | The four tunnels, which a restart of networkd leaves alone |
 | `policy.nix`, `firewall.nix` | The rules, and the guard that stands in for them. Ports of a service come from `mySystem.firewall` |
 | `bgp.nix` | FRR with a filter for each peer, and the watch that takes the default route back when the provider's router is silent |
 | `ipv6.nix`, `prefix.py` | `office-crs309`'s /59 |

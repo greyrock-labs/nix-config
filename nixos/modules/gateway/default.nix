@@ -4,6 +4,7 @@
   # docs/servers/gateway-rules.md. DHCP and names are the module `dhcp-node`, which the host turns on itself.
   imports = [
     ./network.nix
+    ./tunnels.nix
     ./firewall.nix
     ./bgp.nix
     ./ipv6.nix
