@@ -22,7 +22,7 @@ in
     };
     tunnelKeyFiles = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
-      description = "The file with the private key of each tunnel. Root reads it.";
+      description = "The file with the private key of each tunnel. Only root has to be able to read it.";
     };
   };
 
@@ -53,22 +53,20 @@ in
         ];
         script = ''
           ip link show dev ${device} >/dev/null 2>&1 || ip link add dev ${device} mtu 1420 type wireguard
+          wg set ${device} listen-port ${toString t.port} private-key "$CREDENTIALS_DIRECTORY/private-key" \
+            peer ${lib.escapeShellArg peer} allowed-ips ${t.peer}/32
+          # Only now, so a tunnel that works stays when the new one cannot be set.
           for other in $(wg show ${device} peers); do
             [ "$other" = ${lib.escapeShellArg peer} ] || wg set ${device} peer "$other" remove
           done
-          wg set ${device} listen-port ${toString t.port} private-key ${cfg.tunnelKeyFiles.${name}} \
-            peer ${lib.escapeShellArg peer} allowed-ips ${t.peer}/32
         '';
         serviceConfig = sandbox // {
           Type = "oneshot";
           RemainAfterExit = true;
           Restart = "on-failure";
           RestartSec = "5s";
-          # Its key is one of the host's secrets.
-          InaccessiblePaths = lib.subtractLists [
-            "-/run/secrets"
-            "-/run/secrets.d"
-          ] sandbox.InaccessiblePaths;
+          # The only secret it sees.
+          LoadCredential = "private-key:${cfg.tunnelKeyFiles.${name}}";
           CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
           RestrictAddressFamilies = [
             "AF_UNIX"

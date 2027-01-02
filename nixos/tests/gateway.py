@@ -431,6 +431,12 @@ with subtest("a restart of networkd keeps the lease, the routes, the tunnels and
     gateway.succeed("systemctl restart 'gateway-tunnel-*'")
     for _, _, inside, _ in VPS.values():
         gateway.succeed(f"ping -c1 -W1 {inside}")
+    # A peer that is no longer configured goes, and one that works stays when the key is missing.
+    tunnel, key, old = "gateway-tunnel-resolver-02", "/etc/wireguard/resolver-02.key", "$(wg genkey | wg pubkey)"
+    gateway.succeed(f"wg set wg-resolver-02 peer {old}", f"mv {key} {key}.away")
+    gateway.fail(f"systemctl restart {tunnel}")
+    gateway.succeed("ping -c1 -W1 10.254.53.6", f"mv {key}.away {key}", f"systemctl restart {tunnel}")
+    gateway.succeed("ping -c1 -W1 10.254.53.6", "test $(wg show wg-resolver-02 peers | wc -l) = 1")
 
 with subtest("the provider's router goes silent with the link up, and the default route is taken back"):
     def has_default():
