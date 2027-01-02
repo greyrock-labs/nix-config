@@ -23,7 +23,8 @@ let
 
   camBlock = "${log "cam-block"} counter drop";
 
-  everywhere = lib.genAttrs [ "trusted" "cameras" "work" "setup" "vps" ] (_: [ any ]);
+  # Not guest and not Work: they are on their own (owner, 2027-01-02).
+  everywhere = lib.genAttrs [ "trusted" "cameras" "setup" "vps" ] (_: [ any ]);
   # A device that asks an outside DNS server is sent to ours, also where it is on the client's own side of the router.
   names = [
     dns

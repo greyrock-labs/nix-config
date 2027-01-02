@@ -155,7 +155,8 @@ in
                 sleep 5
                 continue
               fi
-              if [ "$mac" != "$set" ]; then
+              # The kernel turns it off when the VLAN goes, and not on again when it is back.
+              if [ "$mac" != "$set" ] || [ ! -r $target/enabled ] || [ "$(cat $target/enabled)" != 1 ]; then
                 if [ -d $target ]; then echo 0 >$target/enabled || true; else mkdir $target; fi
                 echo ${networks.transit.interface} >$target/dev_name
                 echo ${addresses.gateway.address} >$target/local_ip

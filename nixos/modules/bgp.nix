@@ -104,12 +104,13 @@ in
     systemd.network.config.networkConfig.ManageForeignRoutes = false;
 
     # Either side may open the session.
-    mySystem.firewall = lib.genAttrs [ "allow" "connect" ] (_: [
-      {
+    mySystem.firewall = lib.genAttrs [ "allow" "connect" ] (
+      _:
+      lib.optional (cfg.neighbors != { }) {
         protocols = [ "tcp" ];
         port = 179;
         addresses = lib.attrNames cfg.neighbors;
       }
-    ]);
+    );
   };
 }

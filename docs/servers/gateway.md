@@ -6,7 +6,7 @@ How the router works once [the plan](dns-redesign-plan.md#the-steps) is done; th
 ## At a glance
 
 - One machine routes, is the firewall, gives out addresses (Kea) and holds the names of the house (BIND). It is configured in this repository and tested in a VM.
-- It has every address the RB5009 has now, and each network reaches what it reaches now.
+- It has every address the RB5009 has now, and each network reaches what it reaches now, with [few exceptions](gateway-rules.md#what-is-different-on-purpose).
 - `office-crs309` stays the router between VLANs 10 and 20. Those two, the cluster and the NAS keep each other when the gateway is off. What stops then: the internet, guest, Work, cameras, management, and new leases.
 - It updates itself at 04:00 and takes back a change that cuts the house off.
 
@@ -49,7 +49,7 @@ Supermicro A2SDV-16C-TLN5F, Atom C3958, 16 slow cores.
 ### The firewall
 
 - **Input, forward and output drop what no rule names.** A new network reaches nothing until it has a rule.
-- **Who may reach what stays as it is now**, as [the table](gateway-rules.md) lists it. The trusted networks reach each other; guests, Work and cameras keep their limits.
+- **Who may reach what stays as it is now**, except that the trusted networks no longer reach Work, as [the table](gateway-rules.md) lists it. The trusted networks reach each other; guests, Work and cameras keep their limits.
 - **Guests** get the internet, DNS, DHCP and the voucher page (TCP 443 to `10.1.25.42`), nothing else at home. Every other name on that ingress answers them 403.
 - **VLAN 50** has one device, the SolarEdge inverter, because its mDNS announcements break things. mDNS is never passed on from there. All other IoT is trusted and on VLAN 10.
 - VLANs 10 and 20 and the cluster all come in over the transit, because `office-crs309` routes them. So rules for them go by address, each interface accepts only the addresses that belong behind it, and nothing is accepted for being "within one network".
@@ -81,7 +81,7 @@ Every peer has a filter for what is taken and what is sent.
 - `office-crs309` gets a /59 of it for VLANs 10 and 20. This is ours: zariel's IPv6 is off. The switch asks for it over DHCPv6 on the transit, as it does now, so nothing changes there.
   - Kea's DHCPv6 server answers it, for this alone: one prefix, for the switch's DUID, with a lifetime of five minutes. systemd-networkd can take a prefix from the provider, but not hand one on.
   - Kea does not know the provider's prefix, which can change. A small service reads it from networkd's lease, gives Kea its configuration and sets the route to the /59 by way of the switch. It looks every 30 seconds. Without a prefix that is good for two minutes more, it hands out none.
-  - After a change the switch has the new /59 at its next renewal, two and a half minutes at most, and the old one runs out within five.
+  - After a change the switch has the new /59 at its next renewal once Kea has it. It renews every two and a half minutes, so a renewal just before the 30 seconds are over still gets the old one, and the next brings the new one. The old one runs out within five minutes of its last renewal.
   - Proven in the VM test `gateway`, with systemd-networkd in the switch's place.
 - Router advertisements name no DNS server, or clients would go around the blocking.
 
@@ -95,7 +95,7 @@ All four VPSs dial `home-wan.greyrock.io`, and CrowdSec looks it up so that it n
 
 - **A way in that needs nothing else:** a laptop on `rescue0` gets SSH, with its own fixed address, while the trunk, the switch or the firewall is broken. And the console over the BMC, with a password for `root` that works when sops does not.
 - **Updates at 04:00** (owner), or at once when the owner confirms one on the gateway. It reboots then if the update needs it, before the other hosts' reboots, and not on a night when another of them is down. A build that fails never arrives.
-- **A bad change undoes itself.** After every switch and reboot a check wants the provider's gateway, `office-crs309`, every BGP session that was up before, and a VPS that answers through its tunnel. It counts from the end of the switch, and nothing is found good in the first 90 seconds, because a dead session takes a while to show. If they are missing after five minutes, the previous system comes back; if that does not help, the gateway reboots into it. An alert says so, and that change is not tried again. A change that only breaks forwarding for a network fails the VM test in CI, which asks from a client in each.
+- **A bad change undoes itself.** After every switch and reboot a check wants the provider's gateway, `office-crs309`, every BGP session that was up before, and a VPS that answers through its tunnel. It counts from the end of the switch, and nothing is found good in the first 90 seconds, because a dead session takes a while to show. If they are missing after five minutes, the previous system comes back; if that does not help, the gateway reboots into it. The first boot of a system is tried in the same way, since only then its kernel runs; until it has passed, the last system that did is kept to go back to. When only the internet is missing then, the gateway waits, because that can be the provider. An alert says so, and that change is not tried again. A change that only breaks forwarding for a network fails the VM test in CI, which asks from a client in each.
   If the internet was away before, nothing is switched. A system that fails to boot three times falls back to the last one.
 - **It starts with nothing else running.** Its secrets and Kea's last good configuration are on its own encrypted disk. Firewall, links and FRR wait for no secret, name or service.
 - **A hang ends in a reboot:** the watchdog after 30 seconds, a kernel panic after 10.

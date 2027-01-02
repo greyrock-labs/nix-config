@@ -42,12 +42,15 @@ in
 
   config = lib.mkMerge [
     {
-      mySystem.firewall.allow = map (port: {
-        protocols = [ "tcp" ];
-        inherit port;
-        addresses = cfg.scrapers;
-        inherit (cfg) interface;
-      }) cfg.ports;
+      # Without a scraper nothing is opened; a rule without addresses would be for everybody.
+      mySystem.firewall.allow = lib.optionals (cfg.scrapers != [ ]) (
+        map (port: {
+          protocols = [ "tcp" ];
+          inherit port;
+          addresses = cfg.scrapers;
+          inherit (cfg) interface;
+        }) cfg.ports
+      );
     }
 
     # Scraped as <host>:9100 (scrapeconfigs/node-exporter.yaml).

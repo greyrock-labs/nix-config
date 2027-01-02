@@ -24,15 +24,23 @@ MARGIN = 120
 PROTOCOL = "251"
 
 
-def delegated(status, now_usec):
-    """The provider's prefix and the seconds it is valid for, or None. `status` is `networkctl --json` of the WAN."""
-    best = None
+def delegated(status):
+    """The provider's prefix, and until when it is valid and preferred (CLOCK_BOOTTIME, seconds), or None. `status` is
+    `networkctl --json` of the WAN. While the provider changes the prefix there are two, and the old one is not preferred."""
+    found = []
     for entry in (status.get("DHCPv6Client") or {}).get("Prefixes") or []:
         network = ipaddress.ip_network((bytes(entry["Prefix"]), entry["PrefixLength"]))
-        left = (entry["ValidLifetimeUSec"] - now_usec) // 1_000_000
-        if network.prefixlen <= 59 and left > MARGIN and (best is None or left > best[1]):
-            best = (network, left)
-    return best
+        valid, preferred = (entry[f"{kind}LifetimeUSec"] // 1_000_000 for kind in ("Valid", "Preferred"))
+        if network.prefixlen <= 59 and valid > now() + MARGIN:
+            found.append((preferred > now(), valid, preferred, network))
+    if not found:
+        return None
+    _, valid, preferred, network = max(found, key=lambda f: f[:3])
+    return network, valid, preferred
+
+
+def now():
+    return int(time.clock_gettime(time.CLOCK_BOOTTIME))
 
 
 def part(network):
@@ -40,7 +48,7 @@ def part(network):
     return next(network.subnets(new_prefix=59)) if network.prefixlen < 59 else network
 
 
-def kea(prefix, left):
+def kea(prefix, valid=0, preferred=0):
     """Kea's configuration: one prefix, for the switch alone, or none at all."""
     subnet = {
         "id": 4090,
@@ -48,16 +56,17 @@ def kea(prefix, left):
         "interface": TRANSIT,
         "reservations": [],
     }
-    lifetime = LIFETIME
+    lifetime = preferred_lifetime = LIFETIME
     if prefix is not None:
-        lifetime = max(60, min(LIFETIME, left - 60))
+        lifetime = max(60, min(LIFETIME, valid - now() - 60))
+        preferred_lifetime = max(0, min(lifetime, preferred - now()))
         subnet["reservations"] = [{"duid": DUID, "prefixes": [str(prefix)]}]
     return {
         "Dhcp6": {
             "interfaces-config": {"interfaces": [TRANSIT], "service-sockets-max-retries": 1000000},
             "lease-database": {"type": "memfile", "persist": False},
             "valid-lifetime": lifetime,
-            "preferred-lifetime": lifetime,
+            "preferred-lifetime": preferred_lifetime,
             "renew-timer": lifetime // 2,
             "rebind-timer": lifetime * 4 // 5,
             "subnet6": [subnet],
@@ -97,30 +106,46 @@ def write(config):
     return True
 
 
-def step(due):
-    """One round. `due` is whether Kea still has to take the file; the answer is the same for the next round."""
-    status = json.loads(run("networkctl", "--json=short", "status", WAN))
-    found = delegated(status, time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000)
-    prefix, left = (part(found[0]), found[1]) if found else (None, 0)
-    set_route(prefix)
-    if write(kea(prefix, left)):
-        # Never the prefix itself: it is the house's address on the internet.
-        print("office-crs309's prefix:", "set" if prefix else "none", flush=True)
-        due = True
-    if due:
+class Delegation:
+    def __init__(self):
+        # Whether Kea still has to take the file; after a start nobody knows.
+        self.due = True
+        self.last = None
+
+    def find(self):
+        """As `delegated`. When networkd does not answer or the WAN is gone, the last answer stands until it runs out."""
         try:
-            run("systemctl", "restart", "--no-block", "gateway-prefix-server.service")
-        except subprocess.CalledProcessError as error:
-            print("Kea did not restart:", error.stderr, file=sys.stderr, flush=True)
-            return True
-    return False
+            status = json.loads(run("networkctl", "--json=short", "status", WAN))
+            # Just after a start networkd has no lease yet, which says nothing about the prefix.
+            if "DHCPv6Client" in status:
+                self.last = delegated(status)
+        except (subprocess.CalledProcessError, OSError, KeyError, ValueError) as error:
+            print("no answer about the WAN:", type(error).__name__, file=sys.stderr, flush=True)
+        if self.last and self.last[1] <= now() + MARGIN:
+            self.last = None
+        return self.last
+
+    def step(self):
+        found = self.find()
+        prefix = part(found[0]) if found else None
+        # Kea first: it has to stop promising a prefix even when the route cannot be changed.
+        if write(kea(prefix, *found[1:]) if found else kea(None)):
+            # Never the prefix itself: it is the house's address on the internet.
+            print("office-crs309's prefix:", "set" if prefix else "none", flush=True)
+            self.due = True
+        try:
+            if self.due:
+                run("systemctl", "restart", "--no-block", "gateway-prefix-server.service")
+                self.due = False
+        finally:
+            set_route(prefix)
 
 
 def main():
-    due = True
+    delegation = Delegation()
     while True:
         try:
-            due = step(due)
+            delegation.step()
         except (subprocess.CalledProcessError, OSError, KeyError, ValueError) as error:
             print("failed:", type(error).__name__, getattr(error, "stderr", ""), file=sys.stderr, flush=True)
         time.sleep(int(os.environ.get("INTERVAL", "30")))

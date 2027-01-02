@@ -17,14 +17,16 @@ let
     "gateway-provider-watch"
     "gateway-prefix"
     "gateway-prefix-server"
-    "gateway-undo"
   ]
+  ++ lib.optional cfg.undo.enable "gateway-undo"
   ++ lib.optional cfg.dhcpRelay "gateway-dhcp-relay"
   ++ lib.optionals (config.mySystem.traits.dhcpNode or false) [
     "kea-dhcp4-server"
-    "kea-dhcp-ddns-server"
     "bind"
-  ];
+  ]
+  ++ lib.optional (
+    (config.mySystem.traits.dhcpNode or false) && config.mySystem.dhcpNode.ddns
+  ) "kea-dhcp-ddns-server";
 
   # Before a switch: not to a system that was taken back, and not while the house is cut off already, because then nobody could
   # tell whether the new one works. NIXOS_NO_CHECK=1 passes, for the owner.
@@ -40,7 +42,7 @@ let
       exit 1
     fi
     if [ -e /var/lib/gateway-undo/good ] && [ ! -e /run/gateway-undo/healthy ]; then
-      echo "the provider, office-crs309, a BGP session or every VPS is away; nothing is switched until they are back" >&2
+      echo "the provider, office-crs309, a BGP session or every VPS is away, or the first boot of this system is still being tried; nothing is switched until they are back" >&2
       exit 1
     fi
   '';
@@ -91,7 +93,12 @@ in
             };
           });
         assertions = map (name: {
-          assertion = config.systemd.services ? ${name};
+          # The settings above make an entry for each, so the entry alone says nothing.
+          assertion =
+            if name == "systemd-networkd" then
+              config.systemd.network.enable
+            else
+              (config.systemd.services.${name}.serviceConfig.ExecStart or null) != null;
           message = "The router needs the unit ${name}, which does not exist (nixos/modules/gateway/safeguards.nix).";
         }) critical;
 

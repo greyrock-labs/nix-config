@@ -1,19 +1,19 @@
 # The router's rules: from the RB5009 to the gateway
 
 What `office-gw` (the RB5009) has, and where each part goes on [the gateway](gateway.md). Read on 2027-01-02 with `/export` and the rules' counters, over SSH as the agent. For step 3 of
-[the plan](dns-redesign-plan/step-03-router.md), task 2; the owner reads "Who may reach what" once. `nixos/modules/gateway/policy.nix` is this table as rules, and the VM test `gateway` asks from a device in every network, through two of the four tunnels, and not for the log prefixes.
+[the plan](dns-redesign-plan/step-03-router.md), task 2; the owner looked through it on 2027-01-02 and changed one thing: the trusted networks do not reach Work. `nixos/modules/gateway/policy.nix` is this table as rules, and the VM test `gateway` asks from a device in every network, through two of the four tunnels, and not for the log prefixes.
 
 The RB5009 forwards every IPv4 packet that no rule forbids. The gateway drops what no rule names, so what was silently allowed is written out here. The first packet of a connection is meant; answers always pass.
 
 ## Who may reach what
 
-"Trusted" is VLANs 10, 20, 30, 50 and 99, the interface list `LAN` of today. VLANs 10 and 20 talk to each other through `office-crs309` and never come by here. The cluster's addresses, `10.1.25.0/24`, are behind VLAN 20 and only answer.
+"Trusted" is VLANs 10, 20, 30, 50 and 99, the interface list `LAN` of today. VLANs 10 and 20 talk to each other through `office-crs309` and never come by here. The cluster's addresses, `10.1.25.0/24`, are behind VLAN 20 and only answer. What the cluster opens itself comes from its nodes' addresses in VLAN 20 and has VLAN 20's rights, the internet too, except China's and Russia's IPv4 ranges.
 
 | From | To | IPv4 | IPv6 |
 |---|---|---|---|
-| Trusted | Trusted, cameras, Work, VLAN 1, the four tunnels | Everything | Everything, where the other side has IPv6 |
+| Trusted | Trusted, cameras, VLAN 1, the four tunnels | Everything | Everything, where the other side has IPv6 |
 | Trusted | Internet | Everything, but no DNS over TLS (853), which VLANs 20 and 30 may use | Everything |
-| Trusted | Guest | Nothing | Nothing |
+| Trusted | Guest, Work | Nothing | Nothing |
 | Cameras (60) | DNS servers (53), time servers (123) | Yes | None there |
 | Cameras | Anything else | Nothing; what would go through the router logged as `cam-block` | |
 | Guest (4000) | Internet | Everything but 853 | Everything |
@@ -83,6 +83,7 @@ The RB5009 has no rule for this. The gateway drops here too, so this is the whol
 |---|---|---|
 | Guests may ping devices of the house over IPv6, because ICMPv6 is accepted above their drops | They may not | Guests get nothing at home |
 | The internet may ping devices of the house over IPv6 | The error messages that IPv6 needs, and ping at a limited rate | RFC 4890 |
+| The trusted networks reach Work | They do not, as with guest | The owner's decision of 2027-01-02 |
 | Every trusted device reaches every port of the router | The list above | Input drops what no rule names |
 | Any source reaches the DNS and time servers, also one on the provider's side | Only the networks in the table | The rule names no interface |
 | | The Spamhaus list; China's and Russia's IPv4 ranges between the internet and the cluster; a source address that does not belong to its interface | [The firewall](gateway.md#the-firewall) |

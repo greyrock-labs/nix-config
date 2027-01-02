@@ -17,7 +17,7 @@ runner, and a second job would wait for the first. Its steps, in order:
 | Step | Script | Notes |
 | --- | --- | --- |
 | Package hashes, DNS records | `ci-package-hashes.sh`, `ci-dns-records.sh` | A change is committed to the pull request and the rest is left to that commit's run ([package hashes](dependencies.md#package-hashes)) |
-| Lint | `flake-lint.sh` | The flake check `lint` (`nixos/tests/lint.nix`): `nixfmt`, `shellcheck`, `actionlint` and the tests of `ci-changes.sh`, the identity guard, `home-secrets-sync.sh`, the OpenBao agent's install hook, `kea-sync.py`, `dns-sync.py`, `static-records.py` (BIND), `compare-kea-leases.py`, `reservations.py`, `kea-config.py`, the router's `undo.py` and `check-sops.py`; then `check-sops.py` itself on `secrets/` and `.sops.yaml` ([what it refuses](servers/secrets-plan.md#the-age-keys)) |
+| Lint | `flake-lint.sh` | The flake check `lint` (`nixos/tests/lint.nix`): `nixfmt`, `shellcheck`, `actionlint` and the tests of `ci-changes.sh`, the identity guard, `home-secrets-sync.sh`, the OpenBao agent's install hook, `kea-sync.py`, `dns-sync.py`, `static-records.py` (BIND), `compare-kea-leases.py`, `reservations.py`, `kea-config.py`, the router's `undo.py`, `blocked.py` and `prefix.py`, and `check-sops.py`; then `check-sops.py` itself on `secrets/` and `.sops.yaml` ([what it refuses](servers/secrets-plan.md#the-age-keys)) |
 | Evaluate and build | `ci-flake.sh` | Every host and package, pushed to the cache. When `flake.lock` or the comparison's scripts change, also each host's package changes, as a comment |
 | VM tests | `flake-vm-tests.sh` | `limine`, `limine-server`, `nas`, `knot`, `dhcp`, `dns`, `gateway` and `sops` (`nixos/tests/`), with `/dev/kvm` of the runner's node |
 

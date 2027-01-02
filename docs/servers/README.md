@@ -332,10 +332,10 @@ Replacing the static key takes two deployments. Store the new key in 1Password f
 | `safeguards.nix`, `undo.py` | Watchdog, memory, and taking back a change that cuts the house off |
 
 - **A switch is refused** while the last one is still being tried (about two minutes, at most five after it ended), while the provider, `office-crs309`, a BGP session or every VPS is away, and for a system that was taken back before (`/var/lib/gateway-undo/bad`). `NIXOS_NO_CHECK=1` passes.
-- `journalctl -u gateway-undo` says what was missing; the metric is `gateway_change_undone`.
+- `journalctl -u gateway-undo` says what was missing. When only the internet is missing at the first boot of a system, it waits and takes nothing back; the metric is `gateway_change_undone`.
 - `mySystem.comin.deployAt` is for updates at a fixed time. When something is away then, the update waits for the next night. `sudo comin confirmation accept` does one at once.
 
-`nixos/tests/gateway.nix` (check `gateway`) asks from a device in each network for every other one, on twelve ports, and compares with the table written a second time in `gateway.py`. Then it breaks things: rules that do not load, a silent provider, a changed prefix, a change that cuts only the tunnels, a restart through a real boot loader into the last system that worked, a start without the trunk. What takes longer to show is in `scripts/test-gateway-undo.py`.
+`nixos/tests/gateway.nix` (check `gateway`) asks from a device in each network for every other one, on twelve ports, and compares with the table written a second time in `gateway.py`. Then it breaks things: rules that do not load, a silent provider, a changed prefix, a change that cuts only the tunnels, a restart through a real boot loader into the last system that worked, a start without the trunk. What takes longer to show is in `scripts/test-gateway-undo.py`, and broken lists and prefixes in `scripts/test-gateway-feeds.py`.
 
 ### DNS nodes
 

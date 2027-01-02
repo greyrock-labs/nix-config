@@ -32,6 +32,14 @@ let
     done
   '';
 
+  # The VPSs' halves of them, written out: read from `keys`, they would have to be built to evaluate the test, and CI evaluates first.
+  tunnelPeers = {
+    public-edge = "5IF7nYNpqnUSKjp87+p5Y1UYOfjsw7tmM+PA+0zyQAU=";
+    resolver-01 = "UT5zeIfXuj+NQosGnaRA8DUZ/y+/5DBzWuYSZtMa7FU=";
+    resolver-02 = "X7zQyNUFKNBKexx37ggKgxe07wMYwRP0216FDo8JyDQ=";
+    fluxer = "Vm8zlgFT1KDfOkY8Qa8JrAaZCmK9c+W6ziz1LHlNkWw=";
+  };
+
   common = {
     environment.systemPackages = [
       pkgs.python3
@@ -123,9 +131,7 @@ pkgs.testers.runNixOSTest {
           upload = 900;
           download = 900;
         };
-        tunnelPeers = lib.genAttrs [ "public-edge" "resolver-01" "resolver-02" "fluxer" ] (
-          n: lib.readFile "${keys}/vps-${n}.pub"
-        );
+        inherit tunnelPeers;
         tunnelKeyFiles = lib.genAttrs [ "public-edge" "resolver-01" "resolver-02" "fluxer" ] (
           n: "/etc/wireguard/${n}.key"
         );

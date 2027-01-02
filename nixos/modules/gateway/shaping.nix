@@ -68,8 +68,12 @@ in
           "AF_NETLINK"
         ];
         ExecStart = apply;
-        # Or what comes in would go to a device that is gone.
-        ExecStopPost = "-${tc} qdisc del dev ${wan} ingress";
+        # Or what comes in would go to a device that is gone, and what goes out would keep its limit.
+        ExecStopPost = [
+          "-${tc} qdisc del dev ${wan} ingress"
+          "-${tc} qdisc del dev ${wan} root"
+          "-${tc} qdisc del dev ifb0 root"
+        ];
       };
     };
   };

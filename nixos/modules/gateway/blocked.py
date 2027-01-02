@@ -5,6 +5,7 @@ house needs is refused, and the last good one stays. The nftables table is this 
 The checks are those of zariel's spamhaus-drop.py.
 """
 
+import http.client
 import ipaddress
 import json
 import os
@@ -47,7 +48,9 @@ def checked(entries, version):
 
 def spamhaus(text, version):
     records = [json.loads(line) for line in text.splitlines() if line.strip()]
-    if not records or records[-1].get("type") != "metadata" or records[-1]["records"] != len(records) - 1:
+    if not records or not all(isinstance(r, dict) for r in records):
+        raise ValueError("no such list")
+    if records[-1].get("type") != "metadata" or records[-1].get("records") != len(records) - 1:
         raise ValueError("the list is not complete")
     return checked([r["cidr"] for r in records[:-1]], version)
 
@@ -56,9 +59,25 @@ def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": "blocklist-update"})
     with urllib.request.urlopen(request, timeout=30) as response:
         data = response.read(MAX_BYTES + 1)
+        length = response.headers.get("Content-Length")
     if len(data) > MAX_BYTES:
         raise ValueError("too long")
+    # read() with a limit says nothing when the connection ends early.
+    if length is not None and len(data) != int(length):
+        raise ValueError(f"{len(data)} of {length} bytes")
     return data.decode()
+
+
+def still_fine(lists):
+    """The stored lists without what the house has come to need since, such as a tunnel's new address."""
+    return {
+        name: [e for e in entries if not any(n.overlaps(ipaddress.ip_network(e)) for n in NEEDED if n.version == version(e))]
+        for name, entries in lists.items()
+    }
+
+
+def version(entry):
+    return 6 if ":" in entry else 4
 
 
 def rules(lists):
@@ -104,7 +123,7 @@ table inet blocked {{
 def main():
     cache = STATE / "lists.json"
     try:
-        lists = json.loads(cache.read_text())
+        lists = still_fine(json.loads(cache.read_text()))
     except (FileNotFoundError, ValueError):
         lists = {}
     failed = False
@@ -123,9 +142,9 @@ def main():
             try:
                 lists[name] = read(fetch(url))
                 print(f"{name}: {len(lists[name])} networks")
-            except (OSError, ValueError, KeyError, TypeError) as error:
+            except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
                 failed = True
-                print(f"{name}: {error}; the last list stays", file=sys.stderr)
+                print(f"{name}: {type(error).__name__} {error}; the last list stays", file=sys.stderr)
     subprocess.run(["nft", "-f", "-"], input=rules(lists), text=True, check=True)
     new = cache.with_suffix(".new")
     with open(new, "w") as f:

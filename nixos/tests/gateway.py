@@ -83,7 +83,7 @@ def expected(source, target, protocol, port):
     if source in TRUSTED:
         if target == "internet":
             return "refused" if port == 853 and source not in ("server", "container") else answer
-        return "silent" if target == "guest" else answer
+        return "silent" if target in ("guest", "worker") else answer
     if source == "guest":
         if target == "internet":
             return "refused" if port == 853 else answer
@@ -247,6 +247,10 @@ with subtest("BGP: each peer's routes are filtered both ways"):
     print(learned)
     for refused in ("172.31.0.0", "198.51.100.1", "10.1.25.22"):
         assert refused not in learned, refused
+    # What was taken from each peer, and not only which route won.
+    for peer, own, other in (("10.1.20.10", "10.1.25.42", "10.1.25.21"), ("10.1.20.12", "10.1.25.21", "10.1.25.42")):
+        taken = gateway.succeed(f"vtysh -c 'show bgp ipv4 unicast neighbors {peer} routes'")
+        assert own in taken and other not in taken, taken
     house.wait_until_succeeds("vtysh -c 'show bgp ipv4 unicast neighbors 10.255.0.1 routes' | grep -q '0.0.0.0/0'", timeout=60)
     sent = house.succeed("vtysh -c 'show bgp ipv4 unicast neighbors 10.255.0.1 routes'")
     print(sent)
@@ -273,7 +277,11 @@ with subtest("the internet reaches nothing, and no source address that does not 
     provider.succeed(f"ip route add 10.1.0.0/16 via {wan_address}; ip route add 192.168.0.0/16 via {wan_address}")
     assert ask("internet", "inverter") == "silent"
     house.succeed("ip netns exec inverter ip address add 10.1.99.77/32 dev lo")
+    # The answer would go to VLAN 99 anyway, so the router's counter has to say that the question was dropped.
+    dropped = "nft list chain inet gateway sources | grep 'iifname \"vlan50\"' | sed 's/.*packets \\([0-9]*\\).*/\\1/'"
+    before = int(gateway.succeed(dropped))
     house.fail("ip netns exec inverter ping -c2 -W1 -I 10.1.99.77 10.1.30.50")
+    assert int(gateway.succeed(dropped)) >= before + 2
     house.succeed("ip netns exec inverter ping -c2 -W1 10.1.30.50")
 
 with subtest("a network without rules reaches nothing"):
@@ -305,9 +313,10 @@ with subtest("DHCP is relayed"):
         "--user=root --dhcp-range=10.1.50.100,10.1.50.110,255.255.255.0,1h --dhcp-range=192.168.23.100,192.168.23.110,255.255.255.0,1h"
     )
     for network, prefix in (("inverter", "10.1.50.1"), ("guest", "192.168.23.1")):
-        out = house.wait_until_succeeds(f"ip netns exec {network} busybox udhcpc -i eth0 -n -q -t 5 -s /bin/sh 2>&1 || true")
-        print(out)
-        assert f"lease of {prefix}" in out, out
+        house.wait_until_succeeds(
+            f"{{ ip netns exec {network} busybox udhcpc -i eth0 -n -q -t 5 -s /bin/sh 2>&1 || true; }} | grep -F 'lease of {prefix}'",
+            timeout=60,
+        )
 
 with subtest("blocked addresses, and a broken list that changes nothing"):
     feed = '{"cidr":"198.51.100.0/24"}\n{"type":"metadata","records":1}\n'
@@ -427,7 +436,9 @@ with subtest("the provider's router goes silent with the link up, and the defaul
     provider.succeed("ip link set eth1 arp off")
     retry(lambda _: not has_default(), timeout_seconds=60)
     gateway.succeed("grep 1 /sys/class/net/wan0/carrier")
-    print(gateway.fail("/run/booted-system/specialisation/changed/bin/switch-to-configuration switch 2>&1"))
+    gateway.wait_until_succeeds("test ! -e /run/gateway-undo/healthy", timeout=60)
+    out = gateway.fail("/run/booted-system/specialisation/changed/bin/switch-to-configuration switch 2>&1")
+    assert "nothing is switched until they are back" in out, out
     provider.succeed("ip link set eth1 arp on")
     retry(lambda _: has_default(), timeout_seconds=60)
     gateway.wait_until_succeeds("test -e /run/gateway-undo/healthy", timeout=60)

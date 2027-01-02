@@ -3,6 +3,7 @@
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,15 +30,22 @@ class Undo(unittest.TestCase):
             spec.loader.exec_module(self.undo)
         self.d, self.now, self.end = d, 0, 1000
         self.system, self.peers, self.tunnels, self.busy = "old", {"a": True}, lambda: True, lambda: False
+        self.trunk = lambda: True
         self.undo.GCROOT, self.undo.PEERS = d / "gcroot", d / "peers"
         self.undo.PEERS.write_text("a\n")
+        # The system that the machine was started with, which start it is, and what no command may do yet.
+        self.booted, self.boot, self.broken, self.ran = "old", "1", set(), []
         self.undo.write("good", "old")
+        self.undo.write("booted", "old")
         self.undo.write("sessions", "a")
         for name, fake in {
             "say": lambda text: None,
             "running": lambda: self.system,
-            "provider": lambda: True,
-            "switch": lambda: True,
+            "booted": lambda: self.booted,
+            "boot_id": lambda: self.boot,
+            "port": lambda: True,
+            "provider": lambda: self.tunnels(),
+            "switch": lambda: self.trunk(),
             "vps": lambda: self.tunnels(),
             "peers": lambda: self.peers,
             "switching": lambda: self.busy(),
@@ -58,13 +66,21 @@ class Undo(unittest.TestCase):
             raise Enough
 
     def output(self, *command, timeout=10):
+        self.ran.append(command)
+        if command[-1] in self.broken:
+            raise subprocess.CalledProcessError(1, command)
         if command[0] == "systemd-run":
-            self.system = "old"
+            self.system = self.undo.read("good")
+        if command[-1] == "reboot":
+            raise Enough
         return ""
+
+    def reboots(self):
+        return sum(c[-1] == "reboot" for c in self.ran)
 
     def run_main(self, seconds=1000):
         self.end = self.now + seconds
-        with self.assertRaises((Enough, SystemExit)) as stopped:
+        with self.assertRaises((Enough, SystemExit, subprocess.CalledProcessError)) as stopped:
             self.undo.main()
         return stopped.exception
 
@@ -115,6 +131,76 @@ class Undo(unittest.TestCase):
         self.run_main(30)
         self.assertEqual(self.metric(), "0")
         self.assertEqual(self.undo.read("bad"), "new")
+
+
+    def test_the_good_systems_own_watcher_takes_over_after_going_back(self):
+        self.booted = self.system = "new"
+        self.trunk = lambda: self.system == "old"
+        self.assertIsInstance(self.run_main(), SystemExit)
+        self.assertEqual(self.system, "old")
+        self.run_main(30)
+        self.assertEqual(self.metric(), "1")
+        self.assertEqual(self.reboots(), 0)
+
+    def test_a_restart_that_could_not_be_prepared_is_tried_again_and_only_done_once(self):
+        self.system, self.tunnels, self.broken = "new", lambda: False, {"boot"}
+        self.assertIsInstance(self.run_main(), subprocess.CalledProcessError)
+        self.assertEqual((self.system, self.reboots()), ("old", 0))
+        self.broken = set()
+        self.run_main()
+        self.assertEqual(self.reboots(), 1)
+        self.boot = "2"
+        self.run_main(3000)
+        self.assertEqual(self.reboots(), 1)
+
+    def test_a_first_boot_that_fails_goes_back_to_the_last_one_that_passed(self):
+        self.system = "new"
+        self.run_main()
+        self.assertEqual((self.undo.read("good"), self.undo.read("booted")), ("new", "old"))
+        (self.d / "old").touch()
+        self.undo.write("booted", str(self.d / "old"))
+        # The fault is the new kernel's, so switching back does not help, and the restart does.
+        self.booted, self.boot, self.trunk = "new", "2", lambda: self.booted != "new"
+        self.run_main()
+        self.assertEqual((self.system, self.reboots()), (str(self.d / "old"), 1))
+        self.booted, self.boot = self.system, "3"
+        self.assertIsInstance(self.run_main(), SystemExit)
+        self.assertEqual((self.undo.read("good"), self.undo.read("bad"), self.reboots()), (self.system, "new", 1))
+
+    def test_a_first_boot_that_works_is_kept(self):
+        self.undo.write("good", "new")
+        self.system = self.booted = "new"
+        self.run_main(200)
+        self.assertEqual(self.undo.read("booted"), "new")
+        self.assertTrue((self.d / "healthy").exists())
+
+    def test_an_outage_at_a_first_boot_is_waited_for(self):
+        (self.d / "old").touch()
+        self.undo.write("booted", str(self.d / "old"))
+        self.undo.write("good", "new")
+        self.system = self.booted = "new"
+        self.tunnels = lambda: self.now > 2000
+        self.run_main(3000)
+        self.assertEqual((self.system, self.undo.read("bad"), self.reboots()), ("new", "", 0))
+        self.assertEqual(self.undo.read("booted"), "new")
+
+    def test_a_repair_by_hand_ends_the_going_back(self):
+        self.system, self.trunk = "new", lambda: self.system == "repaired"
+        sleep = self.undo.time.sleep
+
+        def repair(seconds):
+            sleep(seconds)
+            if self.now > 400:
+                self.system = "repaired"
+
+        with mock.patch.object(self.undo.time, "sleep", repair):
+            self.run_main()
+        self.assertEqual((self.undo.read("good"), self.reboots()), ("repaired", 0))
+
+    def test_an_outage_later_changes_nothing(self):
+        self.tunnels = lambda: False
+        self.run_main(3000)
+        self.assertEqual((self.system, self.undo.read("bad"), self.reboots()), ("old", "", 0))
 
 
 if __name__ == "__main__":
