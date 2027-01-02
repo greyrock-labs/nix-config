@@ -15,7 +15,7 @@ in
   # keepalive, and a route through the tunnel for every allowed prefix. office-gw drops new connections from the tunnel
   # except to the destinations it names (docs/servers/gateway-rules.md).
   #
-  # The private key cannot come from OpenBao: OpenBao is reached through this tunnel. It is a file placed at install
+  # The private key is a file placed at install
   # (nixos-anywhere --extra-files), root-only; systemd-networkd reads it through LoadCredential. The value is the one in
   # OpenBao `kv/ansible/<host>/wireguard-mikrotik` (`private_key`), whose public key office-gw's peer has.
   options.mySystem.traits.wgHome = lib.mkEnableOption "the WireGuard tunnel home (wg-home) of a VPS";
@@ -44,8 +44,8 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = ''
-        Home prefixes reached through the tunnel, beside office-gw's tunnel address, the NAS OpenBao and envoy-internal,
-        which every tunnel has. Each gets a route through the tunnel; packets from other sources are dropped.
+        Home prefixes reached through the tunnel, beside office-gw's tunnel address and envoy-internal, which
+        every tunnel has. Each gets a route through the tunnel; packets from other sources are dropped.
       '';
     };
     privateKeyFile = lib.mkOption {
@@ -58,19 +58,13 @@ in
   config = lib.mkIf config.mySystem.traits.wgHome {
     mySystem.wgHome.allowedIPs = [
       "${cfg.routerAddress}/32"
-      # The NAS OpenBao (bao.greyrock.io): the OpenBao agent logs in with the host's AppRole, which is bound to the
-      # tunnel address (docs/servers/README.md, "Secrets").
-      "${addresses.nasServices}/32"
       # envoy-internal, which serves the binary cache niks3.greyrock.io
       # (docs/servers/README.md, "Builds and the binary cache"; office-gw rule `… to niks3 on envoy-internal`).
       "${addresses.envoyInternal}/32"
     ];
 
-    # These names are only in the internal zone, and a VPS resolves through Quad9.
-    networking.hosts = {
-      ${addresses.nasServices} = [ "bao.greyrock.io" ];
-      ${addresses.envoyInternal} = [ "niks3.greyrock.io" ];
-    };
+    # This name is only in the internal zone, and a VPS resolves through Quad9.
+    networking.hosts.${addresses.envoyInternal} = [ "niks3.greyrock.io" ];
 
     # Take from niks3 only what cache.nixos.org (priority 40) does not have: niks3 announces 30 and would be asked first, but
     # through the tunnel it is about 70 times slower (docs/cache.md).

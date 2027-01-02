@@ -31,12 +31,11 @@
 
     traits = {
       server = true;
+      sops = true;
       # sshd on port 22, as on Fedora (`sshd -T`: port 22).
       sshServer = true;
       comin = true;
       nodeExporter = true;
-      # AppRole fluxer, policy host-fluxer, bound to the tunnel address 10.254.46.2.
-      openbaoAgent = true;
       wgHome = true;
       fluxer = true;
       crowdsec = true;

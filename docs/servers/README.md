@@ -87,8 +87,8 @@ options) and the images in home-ops `docker/<host>/`.
 | smartctl-exporter | dns, tailscale-exit-01 | `services.prometheus.exporters.smartctl` | |
 | zfs_exporter | nas | `services.prometheus.exporters.zfs` (`nixos/modules/monitoring.nix`, trait `zfsExporter`) | new with NixOS; [NAS](nas.md) |
 | Tailscale | tailscale-exit-01 | `services.tailscale` | |
-| OpenBao agent | every host with a secret but nas | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
-| sops | nas; ns-01 to ns-03 and the router next | sops-nix (`nixos/modules/secrets.nix`, trait `sops`) | the same files from `secrets/`, without OpenBao ([secrets](secrets-plan.md)) |
+| OpenBao agent | dns-01, dns-02 | `services.openbao-agent` (`nixos/modules/openbao-agent.nix`, trait `openbaoAgent`) | renders each service's secrets; replaces doco-cd's token sidecar |
+| sops | nas, resolver-01, resolver-02, public-edge, fluxer; ns-01 to ns-03 and the router next | sops-nix (`nixos/modules/secrets.nix`, trait `sops`) | the same files from `secrets/`, without OpenBao ([secrets](secrets-plan.md)) |
 | OpenBao unseal server (the NAS OpenBao's transit key) | dns-01 | `services.openbao` (`nixos/modules/dns/openbao-unseal.nix`, trait `openbaoUnseal`) | its static key and TLS key are encrypted to dns-01's TPM ([OpenBao unlocker keys](#openbao-unlocker-keys)) |
 | `dns-sync.py`, `kea-sync.py` | dns-sync on dns-01 only, kea-sync on both | systemd services with `python3`: `nixos/modules/dns/dns-sync.nix` (trait `dnsSync`) and `nixos/modules/kea` (trait `kea`) | the scripts are beside their modules, `kea-base.json` in `nixos/modules/kea/` |
 | rclone backup | dns-01 | systemd timer with `rclone` (`nixos/modules/dns/technitium-backup.nix`, trait `technitiumBackup`) | |
@@ -194,8 +194,8 @@ Fedora greenboot health check are host configuration, written as modules.
 
 ### Secrets
 
-- The NAS reads sops files in this repository. The router and the DNS nodes will do so too, and the other hosts, which read OpenBao today, follow
-  ([secrets](secrets-plan.md)). Each host on OpenBao has its own AppRole (one credential per host,
+- Every host with secrets reads sops files in this repository ([secrets](secrets-plan.md)), but dns-01 and dns-02, which read OpenBao until they are
+  replaced; the router and the DNS nodes will start with sops. Each host on OpenBao has its own AppRole (one credential per host,
   never shared), the one home-ops made for its doco-cd agent (home-ops `scripts/openbao/roles/approle/<host>.json`,
   applied by `scripts/openbao/apply.py`; README "Auth and policies"):
 
@@ -203,11 +203,6 @@ Fedora greenboot health check are host configuration, written as modules.
   |---|---|---|---|
   | dns-01 | `dns-01` | `host-dns-01` | `10.1.20.23/32` |
   | dns-02 | `dns-02` | `host-dns-02` | `10.1.20.25/32` |
-  | resolver-01 | `resolver-01` | `host-resolver-01` | `10.254.53.2/32` (its tunnel address) |
-  | resolver-02 | `resolver-02` | `host-resolver-02` | `10.254.53.6/32` |
-  | public-edge | `public-edge` | `host-public-edge` | `10.254.45.2/32` |
-  | fluxer | `fluxer` | `host-fluxer` | `10.254.46.2/32` |
-  | tailscale-exit-01 | none while it has no secret; it would be `tailscale-exit-01`, policy `host-tailscale-exit-01` | | |
 
   Each policy reads `kv/hosts/<host>/*` plus the shared paths the host's stacks use. Once a host runs NixOS, home-ops
   takes those shared paths from its entry in `scripts/openbao/nixos_hosts.yaml` (the ones its secrets here read
@@ -243,6 +238,28 @@ Fedora greenboot health check are host configuration, written as modules.
   a step the owner runs ([Install (step 23)](#install-step-23), step 1). Until it is back, the NAS OpenBao cannot
   unseal itself after a restart, so dns-01 is converted while the NAS stays up.
 
+#### What the VPSs read
+
+Each file is in `secrets/<host>/`, for that host's key and the owner's. What is the other end of a key in the cluster is in 1Password there, and both are changed
+together. `<host_>` is the host's name with underscores, as in `resolver_02_machine_password`.
+
+| File and keys | Hosts | Name at the issuer | Issuer | Used by |
+|---|---|---|---|---|
+| `crowdsec.yaml`: `bouncer_key_<host_>`, `<host_>_machine_password` | all four | the key's name | generated; the other end is the cluster's CrowdSec, `op://Kubernetes/crowdsec` | the firewall bouncer, the CrowdSec agent |
+| `gatus.yaml`: `<host_>_home_heartbeat_token` | resolver-01, resolver-02, public-edge | the key's name | generated; the other end is Alertmanager, `op://Kubernetes/gatus` | Gatus |
+| `pushover-gatus.yaml`: `password` | the same three | the application of every Gatus (accepted exception) | Pushover; the cluster's is `op://Kubernetes/pushover-gatus` | Gatus |
+| `pushover.yaml`: `userkey_todd` | the same three | the owner's user key, which names a receiver and is not a login | Pushover | Gatus |
+| `google-trust-services-eab-caddy.yaml` (resolvers), `google-trust-services-eab.yaml` (public-edge, fluxer): `kid`, `hmac` | all four | the key ID `kid` | Google Trust Services (`gcloud publicca external-account-keys create`) | Caddy |
+| `desec-caddy.yaml`: `token` | resolver-01, resolver-02 | `caddy - <host>` | deSEC ([below](#caddys-desec-tokens)) | Caddy |
+| `public-edge-acme.yaml`: `username` | public-edge, fluxer | none: the e-mail address of the ACME accounts | | Caddy |
+| `smtp2go.yaml`: `password` | fluxer | the SMTP user `cadshosting-fluxer` | SMTP2GO, Sending > SMTP Users | Fluxer |
+| `backblaze-b2-backups.yaml`: `access_key_id`, `secret_access_key`, `endpoint`, `region` | fluxer | `bonk-squad-fluxer` | Backblaze, application keys | `fluxer-backup-sweep` |
+| `gatus-fluxer-backup-heartbeat.yaml`: `token` | fluxer | the key's name | generated; the other end is `gatus-cadshosting`, `op://Kubernetes/gatus-fluxer-backup-heartbeat` | `fluxer-backup-sweep` |
+
+The hosts' own keys are `sops - <host> age key` in the owner's 1Password, vault Infrastructure, and `/var/lib/sops-nix/key.txt` on each host (made and placed
+2027-01-02). An install has to bring that file: in the install steps below it takes the place of the AppRole's two files in the `--extra-files` tree
+(`var/lib/sops-nix/key.txt`, root, 0400), and no AppRole is minted. The tunnel's key stays as it is there.
+
 #### Caddy's deSEC tokens
 
 `greyrock.io` is hosted at deSEC. Caddy on nas, dns-01, dns-02, resolver-01 and resolver-02 gets its certificate with a DNS challenge
@@ -251,7 +268,9 @@ that the install steps below and in [nas](nas.md) name, and the secret `caddy-de
 
 | Name at the issuer | Issuer | Stored at | Used by |
 |---|---|---|---|
-| `caddy - <host>`, one per host | deSEC, Token Management | `kv/hosts/<host>/desec-caddy#token`, for nas `secrets/nas/desec-caddy.yaml` | that host's Caddy (`nixos/modules/internal-caddy.nix`) |
+| `caddy - <host>`, one per host | deSEC, Token Management | `secrets/<host>/desec-caddy.yaml`, `token`; for dns-01 and dns-02 `kv/hosts/<host>/desec-caddy#token` | that host's Caddy (`nixos/modules/internal-caddy.nix`) |
+
+A new token for a host with sops goes into its file as [the NAS's](nas.md#credentials) does.
 
 A token may write only the TXT records at `_acme-challenge.greyrock.io`. deSEC cannot limit reading, so it can read every zone of the
 account. The hosts share that one record set, and the plugin reads and rewrites it whole: two hosts that renew at the same moment

@@ -33,11 +33,10 @@
 
     traits = {
       server = true;
+      sops = true;
       sshServer = true;
       comin = true;
       nodeExporter = true;
-      # AppRole public-edge, policy host-public-edge, bound to the tunnel address 10.254.45.2.
-      openbaoAgent = true;
       wgHome = true;
       publicEdge = true;
       crowdsec = true;

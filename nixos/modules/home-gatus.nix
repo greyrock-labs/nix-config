@@ -5,7 +5,7 @@
 }:
 let
   cfg = config.mySystem.homeGatus;
-  # The cluster's keys in OpenBao name each host with underscores (resolver_02_home_heartbeat_token).
+  # The keys name each host with underscores (resolver_02_home_heartbeat_token).
   key = lib.replaceStrings [ "-" ] [ "_" ] config.networking.hostName;
 in
 {
@@ -74,8 +74,7 @@ in
     };
 
     # Read by systemd (EnvironmentFile), so root-only. Pushover's application token is the Gatus app's, which every Gatus
-    # uses. The three paths are the cluster's: a host's policy allows them through its entry in home-ops
-    # scripts/openbao/nixos_hosts.yaml.
+    # uses. The cluster has the same three values, in 1Password.
     mySystem.secrets.gatus-env = {
       values = {
         heartbeat = {

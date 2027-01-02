@@ -2,7 +2,7 @@
 let
   cfg = config.mySystem.crowdsec;
   secrets = config.mySystem.secrets;
-  # The cluster's keys in kv/cluster/crowdsec name each host with underscores (resolver_02_machine_password).
+  # The keys of the file `crowdsec` name each host with underscores (resolver_02_machine_password).
   key = lib.replaceStrings [ "-" ] [ "_" ] config.networking.hostName;
 in
 {
@@ -10,7 +10,7 @@ in
   # containers on the VPSs (docker/<host>/01-crowdsec and 06-crowdsec-bouncer). The agent has no local API of its own:
   # its alerts go to the cluster, which holds every decision, and the bouncer drops the addresses the cluster bans. The
   # machine and the bouncer key are registered on the LAPI already (home-ops kubernetes/apps/crowdsec); their
-  # credentials come from OpenBao, so no state carries over: the hub and the GeoIP data download again.
+  # credentials are secrets of the host, so no state carries over: the hub and the GeoIP data download again.
   options.mySystem.traits.crowdsec = lib.mkEnableOption "a CrowdSec agent and firewall bouncer reporting to the cluster LAPI";
 
   options.mySystem.crowdsec = {
@@ -23,13 +23,13 @@ in
       type = lib.types.str;
       default = "${key}_machine_password";
       defaultText = lib.literalExpression ''"<host, with underscores>_machine_password"'';
-      description = "Key in OpenBao kv/cluster/crowdsec with the password of this host's machine on the LAPI.";
+      description = "Key in the file `crowdsec` with the password of this host's machine on the LAPI.";
     };
     bouncerKeyKey = lib.mkOption {
       type = lib.types.str;
       default = "bouncer_key_${key}";
       defaultText = lib.literalExpression ''"bouncer_key_<host, with underscores>"'';
-      description = "Key in OpenBao kv/cluster/crowdsec with this host's bouncer API key.";
+      description = "Key in the file `crowdsec` with this host's bouncer API key.";
     };
   };
 

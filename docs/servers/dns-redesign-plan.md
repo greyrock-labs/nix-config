@@ -28,7 +28,7 @@ On 2027-01-02.
 | Names of the cluster's apps | external-dns writes them into Technitium, and since 2026-12-31 into the cluster's BIND too | The cluster's BIND only |
 | Router | RB5009 (`office-gw`) | `gateway`, on the machine that ran Home Assistant |
 | Network boot | netboot.xyz on dns-01 | Matchbox on the router |
-| Secrets | 1Password for the cluster and Talos, sops for the NAS; OpenBao on the NAS, unlocked by dns-01, for the other hosts, the workstations and the agent | sops and 1Password |
+| Secrets | 1Password for the cluster and Talos, sops for the NAS and the four VPSs; OpenBao on the NAS, unlocked by dns-01, for dns-01, dns-02, the workstations and the agent | sops and 1Password |
 | The NAS's address | hard-coded | from Kea |
 
 ### What is built already, and what has to change on it
@@ -43,7 +43,7 @@ All of it but sops (2027-01-01, step 1) was built on 2026-12-31 for an earlier p
 | The cluster's BIND, and two external-dns that write to it | Running; nobody asks it. Two addresses, `10.1.25.45` and `.46`, both by way of k8s-01 | One address, `10.1.25.45`, over all three pods and from all three cluster nodes | Step 3, task 4 |
 | The module for a DNS node, with its VM test | Merged; no host uses it | The hosts come; `cadshosting.com` in dnsdist's rules | Steps 5 and 8; step 11, task 5 |
 | The modules for the router's DHCP with names, BIND and network boot, with their VM test | Merged; no host uses them | The router itself, with its firewall | Step 3, task 2 |
-| sops for a host, beside OpenBao, with its VM test | In use on the NAS | Each other host's key and files; the gateway has its age key and its Kea key | Steps 4, 5 and 8; step 12 |
+| sops for a host, beside OpenBao, with its VM test | In use on the NAS and the four VPSs | The new hosts' keys and files; the gateway has its age key and its Kea key | Steps 4, 5 and 8; step 12 |
 | The static list | Merged; no host uses it | The five services outside the cluster; without dns-01 and dns-02 | Steps 11 and 12 |
 | `10.1.25.22`, AS 64517 and the nodes' addresses in NetBox | Reserved | Nothing | |
 

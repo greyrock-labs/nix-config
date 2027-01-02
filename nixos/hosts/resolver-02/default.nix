@@ -34,11 +34,10 @@ in
 
     traits = {
       server = true;
+      sops = true;
       sshServer = true;
       comin = true;
       nodeExporter = true;
-      # AppRole resolver-02, policy host-resolver-02, bound to the tunnel address 10.254.53.6.
-      openbaoAgent = true;
       wgHome = true;
       resolver = true;
       crowdsec = true;

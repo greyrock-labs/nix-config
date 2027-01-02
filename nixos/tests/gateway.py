@@ -99,7 +99,7 @@ def expected(source, target, protocol, port):
     if source == "factory-new" and target == "unleashed":
         return answer
     if source in TUNNELS and protocol == "tcp":
-        if port == 443 and target in ("nas", "internal-names"):
+        if port == 443 and target == "internal-names":
             return answer
         if source == "public-edge" and target == "public-names" and port in (8080, 8443):
             return answer
@@ -348,14 +348,14 @@ with subtest("DHCP is relayed"):
 
 with subtest("blocked addresses, and a broken list that changes nothing"):
     feed = '{"cidr":"198.51.100.0/24"}\n{"type":"metadata","records":1}\n'
-    provider.succeed("mkdir /run/lists")
-    for name, text in (
-        ("drop_v4.json", feed),
-        ("drop_v6.json", feed.replace("198.51.100.0/24", "2001:db8:dead::/48")),
-        ("cn.zone", "203.0.113.11/32\n"),
-        ("ru.zone", "198.51.101.0/24\n"),
-    ):
-        provider.succeed(f"cat >/run/lists/{name} <<'END'\n{text}END")
+    lists = {
+        "drop_v4.json": feed,
+        "drop_v6.json": feed.replace("198.51.100.0/24", "2001:db8:dead::/48"),
+        "cn.zone": "203.0.113.11/32\n",
+        "ru.zone": "198.51.101.0/24\n",
+    }
+    write_lists = [f"cat >/run/lists/{name} <<'END'\n{text}END" for name, text in lists.items()]
+    provider.succeed("mkdir /run/lists", *write_lists)
     provider.succeed(
         "ip netns exec internet ip address add 198.51.100.7/32 dev lo; ip route add 198.51.100.7 via 203.0.113.10",
         "ip netns exec internet ip address add 203.0.113.11/24 dev eth0",
@@ -371,6 +371,9 @@ with subtest("blocked addresses, and a broken list that changes nothing"):
     gateway.fail("systemctl start gateway-blocked-update")
     gateway.succeed("systemctl restart gateway-blocked")
     assert probe("k8s-01", blocked) == ["silent", "silent"]
+    # The timer fetches them again 5 to 15 minutes after the start. If that fails during a switch below, the switch fails too.
+    provider.succeed(*write_lists)
+    gateway.succeed("systemctl start gateway-blocked-update")
     assert ask("desktop", "internet").startswith("internet")
 
 with subtest("the line's speed is limited both ways"):

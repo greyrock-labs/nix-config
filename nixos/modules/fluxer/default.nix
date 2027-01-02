@@ -116,8 +116,8 @@ in
       }
     ];
 
-    # Through the tunnel: k8s-01, whose Prometheus scrapes the exporters (beside office-gw, the NAS OpenBao and
-    # envoy-internal, which wg-home.nix adds). Nothing public goes home: Fluxer answers on this host.
+    # Through the tunnel: k8s-01, whose Prometheus scrapes the exporters (beside office-gw and envoy-internal,
+    # which wg-home.nix adds). Nothing public goes home: Fluxer answers on this host.
     mySystem.wgHome.allowedIPs = [ "${addresses.k8s-01}/32" ];
     mySystem.monitoring = {
       scrapers = [ addresses.k8s-01 ];
@@ -280,8 +280,6 @@ in
       };
     };
 
-    # What docker/fluxer/.doco-cd.yaml and the playbook's backup tag read. The host's policy host-fluxer allows
-    # kv/hosts/fluxer/*; the shared paths are in its entry in home-ops scripts/openbao/nixos_hosts.yaml.
     mySystem.secrets = {
       # Read by systemd (EnvironmentFile), so root-only. The e-mail address of the ACME account (also public-edge's) and
       # the Google Trust Services EAB key it registered with; the account itself is carried over.
