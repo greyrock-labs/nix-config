@@ -153,7 +153,7 @@ All new; none of Garage's values is used again.
 | none (random values) | generated, not issued | `secrets/nas/rustfs.yaml`, `access_key` and `secret_key` | RustFS root |
 | OIDC client `rustfs` | Pocket ID | `secrets/nas/pocket-id-rustfs.yaml`, `client_id` and `client_secret` | RustFS |
 | `kopiur`, `cnpg`, `offsite-sync-cnpg`, `niks3`, `kritika`, `nextcloud`, `offsite-sync-nextcloud`, `silo` | RustFS on `nas` | `op://Kubernetes/rustfs-s3-<name>` | the consumer of that name |
-| `restic-todds-desktop`, `restic-todds-workstation`, `restic-andys-desktop` | RustFS on `nas` | `kv/workstation/rustfs-s3-<name>` | restic on that desktop |
+| `restic-todds-desktop`, `restic-todds-workstation`, `restic-andys-desktop` | RustFS on `nas` | `op://Infrastructure/rustfs-s3-<name>` | restic on that desktop |
 
 Two more exist only for the move, one on each side, because no consumer's key and not the root key may do it: `migration-rustfs` on Garage (only reads the seven buckets that are copied; the way back would first give it writing)
 at `kv/hosts/nas/garage-s3-migration-rustfs`, and `migration-rustfs` on RustFS (reads and writes every bucket) at `kv/hosts/nas/rustfs-s3-migration`. Both are revoked in step 11.

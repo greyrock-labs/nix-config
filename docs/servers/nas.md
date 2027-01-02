@@ -194,7 +194,7 @@ Answers `s3.greyrock.io`, with its Console at `rustfs.greyrock.io` (`nixos/modul
   when a disk is away; each filesystem's root belongs to `rustfs`, mode `0750`, set once when it was formatted. No ZFS snapshots and no disko for them.
 - **Old versions:** kept for 7 days on every bucket but `niks3-cache` and `kritika-cache`, so a deleted object frees its space only after that. No consumer's key may delete
   an old version or change versioning.
-- **Consumers:** one RustFS user, key and policy each. `scripts/rustfs-setup.sh` has the list and makes them, straight into 1Password for the cluster's and OpenBao for the desktops'; after a restore or a copy its `protect` turns
+- **Consumers:** one RustFS user, key and policy each. `scripts/rustfs-setup.sh` has the list and makes them, straight into 1Password, the cluster's in the vault Kubernetes and the desktops' in Infrastructure; after a restore or a copy its `protect` turns
   the old versions on again.
 - **Login:** Pocket ID, for the group `rustfs-admins`, which has `consoleAdmin` inside RustFS. The root key is for setup and for when Pocket ID is down; no consumer uses it.
 - **No copy elsewhere:** `silo-assets`, `silo-private` and the two caches. `kopiur`, `cnpg` and `nextcloud` are mirrored to B2.

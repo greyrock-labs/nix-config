@@ -31,35 +31,34 @@ home-manager writes itself (fish plugin snippets, generated completions, font an
 ## Personal data and secrets
 
 This repository is public, so no name, email address, key or secret is in it. The files that hold
-them are written by one command, `home-secrets-sync`, which the owner runs after logging in to OpenBao
-(`bao-login`; `BAO_ADDR` is set for every shell, so plain `bao` commands reach the server). It reads these paths (each has one consumer), writes
-the files only when every value is there, and prints no value:
+them are written by one command, `home-secrets-sync`, which the owner runs; the 1Password app asks for the login. It reads these items of the
+vault Infrastructure (each has one consumer) in one call, writes the files only when every value is there, and prints no value:
 
-| Path | Fields | Becomes |
+| Item | Fields | Becomes |
 | --- | --- | --- |
-| `kv/workstation/dotfiles-private` | `git_name`, `git_email`, `ssh_public_key`, `ssh_config`, `tank_kv_path` | `~/.config/git/private` (included by the git config), `~/.ssh/allowed_signers`, `~/.ssh/config`, the tank path file |
-| `kv/admin/sops-age-keys` | `age_keys.txt` | `~/.config/sops/age/keys.txt` |
-| `kv/workstation/github-mise` | `password` | `~/.config/mise/secrets.env.toml` |
+| `workstation-dotfiles` | `git_name`, `git_email`, `ssh_public_key`, `ssh_config` | `~/.config/git/private` (included by the git config), `~/.ssh/allowed_signers`, `~/.ssh/config` |
+| `sops-age-keys` | `age_keys` | `~/.config/sops/age/keys.txt` |
+| `github-mise` | `token` | `~/.config/mise/github_tokens.toml`, which mise reads by itself |
 
-`claude-tank-setup` reads Claude Code's own credentials with its AppRole login, not the owner's. Its GitHub one:
+They are the same on every machine, written with mode 600 and replaced atomically. The script is checked with ShellCheck at build time.
 
-| | |
-| --- | --- |
-| Name at the issuer | `claude-code-local`, a fine-grained token of the GitHub account `greyrock-agent-smith` |
-| Issuer | GitHub: that account's fine-grained tokens, or `greyrock-labs` → Settings → Personal access tokens |
-| Stored at | `kv/workstation/github-agent-smith#token` |
-| Used by | Claude Code's local sessions on the owner's machines (`tgit` and `tgh`) |
-| Expires | 2027-12-28. The owner regenerates it and stores it at the same path; the next session picks it up |
+`claude-tank-setup` reads Claude Code's own credentials from the vault Agent, with its own service account and not the owner's login:
 
-`kv/workstation/dotfiles-private` is new and the same on every machine. Secret files are
-written with mode 600, replaced atomically. The script is checked with ShellCheck at build time.
+| Name at the issuer | Issuer | Stored at | Used by |
+| --- | --- | --- | --- |
+| `claude-code`, a service account that opens the vaults Agent (read) and Kubernetes (read and write) | 1Password, Developer > Service accounts | each machine's keyring (`service onepassword account claude-code`), and the vault Infrastructure | Claude Code's local sessions on the owner's machines |
+| `claude-code-local`, a fine-grained token of the GitHub account `greyrock-agent-smith`. Expires 2027-12-28: the owner regenerates it and stores it in the same field | GitHub: that account's fine-grained tokens, or `greyrock-labs` → Settings → Personal access tokens | `op://Agent/agent-github/token` | the same (`tgit` and `tgh`) |
+| none, an SSH key; the public part is `nixos/keys/tank.pub` | | `op://Agent/agent-ssh/private_key` | the same (`tssh` and `tscp`) |
+
+The script keeps both on tmpfs and reads them again after 12 hours, because the account has 1,000 requests a day for all machines. A new value is there at once after
+`rm $XDG_RUNTIME_DIR/bao-claude-code/github_token` and `claude-tank-setup`. It also logs in to OpenBao with the agent's AppRole, for what is still there, until OpenBao goes.
 
 ## Status per slice
 
 | Slice | State |
 | --- | --- |
 | Shell and terminal: fish, starship, atuin, bat, ghostty, curl, nvim, k9s (now sofka, below), krewfile, yamllint, rtk | ported (this page's first slice) |
-| git, gh, mise, ssh, sops, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from OpenBao (below) |
+| git, gh, mise, ssh, sops, 1Password agent, Claude hook and tank setup | ported; personal data and secrets come from 1Password (above) |
 | KWin window rules, OpenRGB user service, autostart entries (`nixos/home/desktop.nix`) | ported |
 | VS Code settings and extensions (`nixos/home/vscode.nix`) | ported |
 | The Plasma weather widget (`nixos/home/plasma.nix`) | ported |
@@ -70,10 +69,8 @@ written with mode 600, replaced atomically. The script is checked with ShellChec
   `config.fish` is its `shellInit`, extended with the shell defaults CachyOS's fish package used to supply
   (aliases, `!!` and `!$`, man pages in bat, timestamped history), minus its pacman, mirror and GRUB aliases.
 - `git/config`: identical except that the `[user]` section is replaced by an `[include]` of `~/.config/git/private`.
-- `local/bin/claude-tank-setup`: the template picked the OpenBao path from the host name; the script now reads it
-  from `~/.config/home-private/tank-kv-path`, written from `tank_kv_path` above. Every machine shares one tank
-  path (the owner's decision, 2026-12-20; the per-machine path of the desktop was deleted). The script reads the
-  AppRole login from the keyring with `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
+- `local/bin/claude-tank-setup`: reads 1Password ([above](#personal-data-and-secrets)). The service account's token comes from the keyring with
+  `secret-tool`, which `libsecret` in `nixos/home/packages.nix` provides.
 - `local/bin/claude-tank-setup` and `claude/ssh-identity-guard.sh`: GitHub only since 2026-12-28, when Forgejo was removed.
   `tgit` is git as `greyrock-agent-smith`: commits are unsigned, and every `greyrock-labs` remote goes over HTTPS with the
   token, also when its URL is an ssh one. `tgh` is `gh` as the same account. The `tank` key only logs in to the hosts. The guard

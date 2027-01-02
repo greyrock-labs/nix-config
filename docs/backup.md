@@ -22,7 +22,7 @@ the bucket's URL are not recorded here.
 - **Check.** After each run `restic check --read-data-subset=1%` reads back a random 1% of the stored data, so a
   damaged repository fails the unit.
 - **Secrets.** `/etc/restic/home.env`, owned by root with mode 600, holds `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`,
-  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It is written once from the machine's two OpenBao paths (table below:
+  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It is written once from the machine's two items in the owner's 1Password, vault Infrastructure (table below:
   one holds the repository URL and the restic password, the other the S3 key that RustFS issued), the same way as
   `/etc/ssh/agent-auth-keys` ([install](migration/install.md#4-after-the-first-boot)), because the backup runs as
   root and the user's `home-secrets-sync` writes only the user's files. Until the file exists the unit fails at each
@@ -30,22 +30,22 @@ the bucket's URL are not recorded here.
 
 | Machine | Bucket | Repository URL and password | S3 key |
 | --- | --- | --- | --- |
-| andys-desktop (not installed yet) | `restic-andys-desktop` | `kv/workstation/backup-andys-desktop` | `kv/workstation/rustfs-s3-restic-andys-desktop` |
-| todds-desktop | `restic-todds-desktop` | `kv/workstation/backup-todds-desktop` | `kv/workstation/rustfs-s3-restic-todds-desktop` |
-| todds-workstation | `restic-todds-workstation` | `kv/workstation/backup-todds-workstation` | `kv/workstation/rustfs-s3-restic-todds-workstation` |
+| andys-desktop (not installed yet) | `restic-andys-desktop` | `restic-andys-desktop` | `rustfs-s3-restic-andys-desktop` |
+| todds-desktop | `restic-todds-desktop` | `restic-todds-desktop` | `rustfs-s3-restic-todds-desktop` |
+| todds-workstation | `restic-todds-workstation` | `restic-todds-workstation` | `rustfs-s3-restic-todds-workstation` |
 
 A machine whose S3 key changed, as at the switch from Garage to RustFS, keeps its restic password: write `/etc/restic/home.env` again with step 4 below, then do
 step 5. Until then the unit goes on with the old key and fails.
 
-The fields are `repository` and `password` in the first path, `access_key_id` and `secret_access_key` in the second. The first
-path is never deleted, because the restic password is in it.
+The fields are `repository` and `password` in the first item, `access_key_id` and `secret_access_key` in the second. The first
+item is never deleted, because the restic password is in it.
 
 No off-site copy of these buckets, by the owner's decision (2026-12-20), unlike the cluster's buckets, which home-ops
 mirrors to Backblaze B2. Not done: a failed run is only visible as a failed unit, with no alert.
 
 ## Setting up a machine
 
-Every machine gets its own bucket, S3 key, restic password and OpenBao paths, named after the machine (table above);
+Every machine gets its own bucket, S3 key, restic password and 1Password items, named after the machine (table above);
 nothing is copied from another machine. The commands set `m` to the machine's name first, so they are the same for
 every machine.
 
@@ -54,8 +54,8 @@ every machine.
    exclusions sets `mySystem.backup.home.extraExclude`.
 2. In the same pull request, add `restic-<machine>` to `consumers` in `scripts/rustfs-setup.sh`, and record the key in the table of home-ops
    `docs/nas/README.md`.
-3. Owner, or the agent when asked, in a checkout of this repository: create the bucket and a user that can use only that bucket. The script stores the new key in
-   OpenBao with its metadata, prints no secret and touches no other consumer. Then generate the restic password. RustFS's root key is in a sops file, which the
+3. Owner, in a checkout of this repository: create the bucket and a user that can use only that bucket. The script stores the new key in
+   1Password with its record, prints no secret and touches no other consumer. RustFS's root key is in a sops file, which the
    owner's age key opens:
 
    ```fish
@@ -68,26 +68,36 @@ every machine.
        and set -lx RC_HOST_root https://$a:$b@rustfs.greyrock.io
        and nix shell nixpkgs#rustfs-cli nixpkgs#jq nixpkgs#openssl nixpkgs#curl -c scripts/rustfs-setup.sh create restic-$m
        and nix shell nixpkgs#rustfs-cli nixpkgs#jq -c scripts/rustfs-setup.sh protect restic-$m
-       and bao kv put kv/workstation/backup-$m repository=s3:https://s3.greyrock.io/restic-$m password=(head -c 32 /dev/urandom | od -An -tx1 | string join '' | string replace -a ' ' '')
        or echo 'FAILED: stop here'
    end
    ```
 
-   The agent cannot open that file. It runs the script on the workstation too, because its AppRole works only from there, with the root key read over SSH from the NAS's `/run/secrets/rendered/rustfs-env` into a variable. It uses its own AppRole token as `BAO_TOKEN`, never `bao-login` or the owner's token, and passes the restic password on stdin.
+   The agent cannot do this step: it opens neither that file nor the vault Infrastructure.
 
-4. Owner, on the machine: write the environment file. This works before or after the configuration is applied. A failed
-   OpenBao lookup leaves an existing file as it is; the `stat` should show `root 600` and a size above zero:
+   Then the restic password, **once per machine**: a second item of the same name makes both unreadable by name. All three machines in the table have
+   theirs, andys-desktop too, so this is only for a new one:
 
    ```fish
-   set m todds-workstation; set p kv/workstation/backup-$m; set k kv/workstation/rustfs-s3-restic-$m
+   set m <machine>
+   nix shell nixpkgs#openssl -c openssl rand -hex 32 | jq -R --arg m $m '{title: "restic-\($m)", category: "SERVER", fields: [
+       {label: "repository", type: "CONCEALED", value: "s3:https://s3.greyrock.io/restic-\($m)"}, {label: "password", type: "CONCEALED", value: .}]}' | op item create --vault Infrastructure --format json - >/dev/null
+   ```
+
+4. Owner, on the machine: write the environment file. This works before or after the configuration is applied. A failed
+   1Password lookup leaves an existing file as it is; the `stat` should show `root 600` and a size above zero:
+
+   ```fish
+   set m todds-workstation; set p op://Infrastructure/restic-$m; set k op://Infrastructure/rustfs-s3-restic-$m
    begin
-       set -l url (bao kv get -field=repository $p); and set -l pw (bao kv get -field=password $p)
-       and set -l ak (bao kv get -field=access_key_id $k); and set -l sk (bao kv get -field=secret_access_key $k)
-       and printf '%s\n' RESTIC_REPOSITORY=$url RESTIC_PASSWORD=$pw AWS_ACCESS_KEY_ID=$ak AWS_SECRET_ACCESS_KEY=$sk | sudo install -D -m 600 -o root -g root /dev/stdin /etc/restic/home.env
+       set -l lines (printf '%s\n' "RESTIC_REPOSITORY={{ $p/repository }}" "RESTIC_PASSWORD={{ $p/password }}" "AWS_ACCESS_KEY_ID={{ $k/access_key_id }}" "AWS_SECRET_ACCESS_KEY={{ $k/secret_access_key }}" | op inject)
+       and printf '%s\n' $lines | sudo install -D -m 600 -o root -g root /dev/stdin /etc/restic/home.env
        and sudo stat -c '%U %a %s' /etc/restic/home.env
        or echo 'FAILED: home.env not written'
    end
    ```
+
+   On andys-desktop the 1Password app is Andy's. Run it for that machine on one of your own desktops, with
+   `| ssh andys-desktop.internal.greyrock.io sudo install …` in place of `| sudo install …`, and the `stat` over SSH too (not tried yet).
 
 5. Apply the merged configuration (with the comin trait it arrives within minutes of the merge; `comin status` shows
    the deployed commit), then run the first backup instead of waiting for the timer, and follow it. It

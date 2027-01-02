@@ -100,8 +100,8 @@ in
       };
       ageRecipient = lib.mkOption {
         type = lib.types.str;
-        # ansible/fluxer/playbook.yaml `fluxer_backup_age_recipient`; the private key is OpenBao
-        # kv/workstation/fluxer-backups-age and never on the host.
+        # ansible/fluxer/playbook.yaml `fluxer_backup_age_recipient`; the private key is
+        # op://Infrastructure/fluxer-backups-age/password and never on the host.
         default = "age14nzfz6wnmk58et9e5zspdp87x2uzw24s7nr3248s982as6jt83aqlcx05f";
         description = "The age public key each backup is encrypted to.";
       };

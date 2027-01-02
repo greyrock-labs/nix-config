@@ -78,6 +78,6 @@ What is built differs from zariel's in the points below. One pull request in nix
 
 | Secret | Made | Stored at | Used by |
 |---|---|---|---|
-| `sops - agent age key (reservations)` | `age-keygen -pq`, by the agent, 2027-01-01 | OpenBao `kv/workstation/age-reservations`, field `age_key` | The agent on both workstations, for `secrets/gateway/reservations` |
+| `sops - agent age key (reservations)` | `age-keygen -pq`, by the agent, 2027-01-01 | `op://Agent/agent-age-reservations/age_key` (until 2027-01-02 OpenBao `kv/workstation/age-reservations`) | The agent on both workstations, for `secrets/gateway/reservations` |
 | `sops - gateway age key` | `age-keygen -pq`, by the owner, 2027-01-01 | 1Password, vault Infrastructure, the document of that name; from its install on also on the gateway | The gateway, for `secrets/gateway/` |
 | `kea-gateway` (TSIG, `hmac-sha256`) | `openssl rand -base64 32`, by the agent, 2027-01-01; revoked by removing it from BIND's configuration | `secrets/gateway/kea-ddns-tsig.yaml`, field `secret` | Kea on the gateway, which writes names, and BIND there, which checks it |

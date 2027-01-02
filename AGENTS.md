@@ -19,12 +19,13 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
 
 - The repository is public: never commit credentials, keys, tokens, resolved secrets or personal data. Internal hostnames and
   private addresses are fine. Servers get their secrets from sops files in `secrets/`
-  ([how](docs/servers/secrets-plan.md#files-in-this-repository)); only dns-01, dns-02 ([servers](docs/servers/README.md#secrets)) and the
-  [desktops](docs/migration/decisions.md) still read OpenBao.
+  ([how](docs/servers/secrets-plan.md#files-in-this-repository)); only dns-01 and dns-02
+  ([servers](docs/servers/README.md#secrets)) still read OpenBao. The desktops' and the agent's are in 1Password ([home](docs/migration/home.md#personal-data-and-secrets)).
 - One credential, one consumer: a token, API key or other credential has exactly one app, host or purpose, unless the owner says
   otherwise for that case. The pull request that starts using one records its name at the issuer, the issuer, where it is stored and
   what uses it; never the value, a hash or a prefix. Accepted exception: every Gatus is one Pushover application, so they all have
   the same token, from `pushover-gatus` in the vault Kubernetes or in `secrets/<host>/`; never mint one per host.
+  The other one: the agent has one 1Password service account, `claude-code`, and one of each credential in its vault, for all of the owner's machines.
 - No stale secrets: when a change leaves a secret without a reader, the same task revokes it where it was issued (Cloudflare
   tokens by the owner in the dashboard, Technitium tokens in its sessions), soft-deletes the OpenBao path (mandatory), checks that
   what used it stays healthy and records it. Never leave it as a leftover to mention. No hard delete: home-ops' CronJob
@@ -50,7 +51,7 @@ Nothing has to be read before starting. [docs/README.md](docs/README.md) is the 
   destination, and that is recorded first: `docs/migration/README.md` (desktop), `docs/servers/README.md` (server) or
   `docs/servers/nas.md` (NAS).
 - For an approved task, the agent runs the `sudo` steps that touch no disk on todds-desktop and todds-workstation itself, and creates the
-  S3 buckets and keys the owner asked for on the NAS (`scripts/rustfs-setup.sh`). The owner runs every disk step, every other step on the NAS and every other
+  S3 buckets and keys the owner asked for on the NAS (`scripts/rustfs-setup.sh`; the desktops' are the owner's, whose vault the agent cannot open). The owner runs every disk step, every other step on the NAS and every other
   `sudo` step, unless he asks the agent for that step. Give him the exact commands in one fish code block, without commentary around them.
 - Rendering and evaluation can resolve real credentials: keep the output out of logs, responses and commits. Never dump
   environment or config wholesale; query only needed fields.

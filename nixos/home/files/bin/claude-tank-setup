@@ -6,10 +6,11 @@
 # a Claude Code SessionStart hook runs it, and then it also puts gh-bin, where `git` is tgit, first on that session's PATH.
 # The identity hook (~/.claude/hooks/ssh-identity-guard.sh) blocks plain gh and ssh, and plain git that writes.
 #
-# Credentials: the AppRole role_id and secret_id of this machine are in the keyring (Secret Service, `secret-tool`,
-# service=openbao, account=claude-code-role-id / claude-code-secret-id), minted by the owner. The tank key
-# comes from the OpenBao path below, one path shared by all of the owner's machines (the owner's decision). Values are
-# never printed. The GitHub token is read from OpenBao on every run, so a renewed one is picked up by the next session.
+# Credentials: both are in the 1Password vault Agent, read with the agent's own service account, whose token the owner put in
+# this machine's keyring (Secret Service, `secret-tool`, service=onepassword, account=claude-code). One account serves all of
+# the owner's machines (the owner's decision), with 1,000 requests a day for all of them: so what is here is read again only
+# after 12 hours, which is also when a renewed GitHub token is picked up (at once: remove github_token first). Values are
+# never printed. OpenBao's login, for what is still there, goes with OpenBao.
 # ---------------------------------------------------------------------------------------------------------------------
 set -Eeuo pipefail
 umask 077
@@ -18,13 +19,8 @@ declare -r BAO_ADDRESS=https://bao.greyrock.io
 declare -r GITHUB_USER=greyrock-agent-smith
 declare -r GITHUB_EMAIL=374776082+greyrock-agent-smith@users.noreply.github.com
 declare -r GITHUB_ORG=greyrock-labs
-declare -r GITHUB_KV_PATH=kv/workstation/github-agent-smith
-# The OpenBao path of the tank key (one path for every machine) is written by home-secrets-sync, so it is not
-# recorded in this repository.
-declare -r KV_PATH_FILE="${XDG_CONFIG_HOME:-${HOME}/.config}/home-private/tank-kv-path"
-[ -r "${KV_PATH_FILE}" ] || { echo "claude-tank-setup: ${KV_PATH_FILE} is missing; run home-secrets-sync" >&2; exit 1; }
-KV_PATH="$(<"${KV_PATH_FILE}")"
-declare -r KV_PATH
+declare -r SSH_KEY_REF=op://Agent/agent-ssh/private_key
+declare -r GITHUB_TOKEN_REF=op://Agent/agent-github/token
 
 dir="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set (run this inside your login session)}/bao-claude-code"
 install -d -m 700 "${dir}"
@@ -35,42 +31,57 @@ while [[ ${PATH} == *":${dir}/gh-bin:"* ]]; do PATH="${PATH/":${dir}/gh-bin:"/:}
 PATH="${PATH#:}"
 PATH="${PATH%:}"
 
-for tool in bao secret-tool ssh-keygen; do
+for tool in flock op secret-tool ssh-keygen; do
   command -v "${tool}" &>/dev/null || { echo "claude-tank-setup: ${tool} is not on PATH" >&2; exit 1; }
 done
 
-# 1. AppRole token, only when the current one is missing or expired. Never call bao without BAO_TOKEN afterwards:
-#    ~/.vault-token is the owner's login.
-if ! { [[ -s ${dir}/token ]] && BAO_TOKEN="$(<"${dir}/token")" bao token lookup -address="${BAO_ADDRESS}" &>/dev/null; }; then
-  role_id=$(secret-tool lookup service openbao account claude-code-role-id) || true
-  [[ -n ${role_id} ]] || { echo "claude-tank-setup: no claude-code-role-id in the keyring (is it unlocked?)" >&2; exit 1; }
-  secret-tool lookup service openbao account claude-code-secret-id |
-    bao write -address="${BAO_ADDRESS}" -field=token auth/approle/login role_id="${role_id}" secret_id=- >"${dir}/token.new"
-  mv "${dir}/token.new" "${dir}/token"
-fi
-
-field() {
-  BAO_TOKEN="$(<"${dir}/token")" bao kv get -address="${BAO_ADDRESS}" -field="$1" "${KV_PATH}"
+# 1. The SSH key for the hosts and the GitHub token, in one call. If that fails, what is here stays in use.
+read_1password() {
+  local account
+  # op without this token would take the owner's login.
+  account=$(secret-tool lookup service onepassword account claude-code) || true
+  if [[ -z ${account} ]]; then
+    echo "claude-tank-setup: no token of the service account claude-code in the keyring (is it unlocked?)" >&2
+    return 1
+  fi
+  # $(…) takes the line breaks at the end away, and ssh wants one. The inner bash has the values.
+  # shellcheck disable=SC2016
+  OP_SERVICE_ACCOUNT_TOKEN="${account}" DIR="${dir}" SSH_KEY="${SSH_KEY_REF}" GITHUB_TOKEN="${GITHUB_TOKEN_REF}" op run -- bash -c '
+    set -euo pipefail
+    [[ -n ${SSH_KEY} && -n ${GITHUB_TOKEN} ]]
+    printf "%s\n" "$(printf "%s" "${SSH_KEY}")" >"${DIR}/tank_key.new"
+    printf "%s\n" "${GITHUB_TOKEN}" >"${DIR}/github_token.new"
+  ' || return 1
+  ssh-keygen -y -P '' -f "${dir}/tank_key.new" >"${dir}/tank_key.pub.new" || return 1
+  mv "${dir}/tank_key.new" "${dir}/tank_key" && mv "${dir}/tank_key.pub.new" "${dir}/tank_key.pub" &&
+    mv "${dir}/github_token.new" "${dir}/github_token"
 }
-
-# 2. The SSH key for the hosts
-if [[ ! -s ${dir}/tank_key ]]; then
-  field ssh_private_key >"${dir}/tank_key"
-  chmod 600 "${dir}/tank_key"
-  ssh-keygen -y -f "${dir}/tank_key" >"${dir}/tank_key.pub"
+# Sessions that start together wait for the first, which reads for all of them.
+exec 9>"${dir}/lock"
+flock 9
+if [[ ! -s ${dir}/tank_key || ! -s ${dir}/github_token || -n $(find "${dir}/github_token" -mmin +720) ]]; then
+  read_1password || echo "claude-tank-setup: cannot read ${SSH_KEY_REF} and ${GITHUB_TOKEN_REF}" >&2
+  rm -f "${dir}"/{tank_key,tank_key.pub,github_token}.new
 fi
-
-# 3. The GitHub token. Without it SSH to the hosts still works, so a failure is only reported here.
+[[ -s ${dir}/tank_key ]] || exit 1
+exec 9>&-
 github_ready=1
-if BAO_TOKEN="$(<"${dir}/token")" bao kv get -address="${BAO_ADDRESS}" -field=token "${GITHUB_KV_PATH}" \
-  >"${dir}/github_token.new" && [[ -s ${dir}/github_token.new ]]; then
-  mv "${dir}/github_token.new" "${dir}/github_token"
-else
-  rm -f "${dir}/github_token.new"
-  [[ -s ${dir}/github_token ]] || github_ready=0
+[[ -s ${dir}/github_token ]] || github_ready=0
+
+# 2. OpenBao's token, only when the current one is missing or expired, and not needed for anything below, so each call gets 5 seconds. Never call bao
+#    without BAO_TOKEN afterwards: ~/.vault-token is the owner's login.
+bao_login() {
+  local role_id
+  role_id=$(secret-tool lookup service openbao account claude-code-role-id) || return 1
+  secret-tool lookup service openbao account claude-code-secret-id |
+    timeout 5 bao write -address="${BAO_ADDRESS}" -field=token auth/approle/login role_id="${role_id}" secret_id=- >"${dir}/token.new" || return 1
+  mv "${dir}/token.new" "${dir}/token"
+}
+if ! { [[ -s ${dir}/token ]] && BAO_TOKEN="$(<"${dir}/token")" timeout 5 bao token lookup -address="${BAO_ADDRESS}" &>/dev/null; }; then
+  bao_login || echo "claude-tank-setup: no login to OpenBao" >&2
 fi
 
-# 4. tgit: git as greyrock-agent-smith
+# 3. tgit: git as greyrock-agent-smith
 git_bin=$(command -v git)
 cat >"${dir}/github-credential" <<EOF
 #!/bin/sh
@@ -90,7 +101,7 @@ exec ${git_bin} -c user.name=${GITHUB_USER} -c user.email=${GITHUB_EMAIL} -c com
 EOF
 chmod 700 "${dir}/tgit" "${dir}/github-credential"
 
-# 5. tssh and tscp: ssh and scp with tank's key only, and without the owner's ssh config. Options that would bring in another
+# 4. tssh and tscp: ssh and scp with tank's key only, and without the owner's ssh config. Options that would bring in another
 #    identity, connection or jump host are refused, and so is scp -R, where the first host logs in to the second itself. ssh also reads options after the host name, so the check goes on until the remote command starts.
 cat >"${dir}/tssh" <<'EOF'
 #!/bin/sh
@@ -141,7 +152,7 @@ EOF
 chmod 700 "${dir}/tssh"
 ln -sfn tssh "${dir}/tscp"
 
-# 6. tgh: gh as greyrock-agent-smith, with its own config directory (the owner's gh login is never read) and tgit as
+# 5. tgh: gh as greyrock-agent-smith, with its own config directory (the owner's gh login is never read) and tgit as
 #    the git it calls
 install -d -m 700 "${dir}/gh-config" "${dir}/gh-bin"
 ln -sfn "${dir}/tgit" "${dir}/gh-bin/git"
@@ -155,7 +166,7 @@ GH_TOKEN=\$(cat "\$D/github_token") GH_CONFIG_DIR=\$D/gh-config GH_PROMPT_DISABL
 EOF
 chmod 700 "${dir}/tgh"
 
-# 7. In a Claude Code session, plain `git` is tgit. The identity hook looks for this line before it lets a plain fetch,
+# 6. In a Claude Code session, plain `git` is tgit. The identity hook looks for this line before it lets a plain fetch,
 #    ls-remote or clone through.
 if [[ -n ${CLAUDE_ENV_FILE:-} ]]; then
   path_line="export PATH=\"${dir}/gh-bin:\$PATH\""
@@ -166,5 +177,5 @@ echo "claude-tank-setup: tank identity ready in ${dir}"
 if ((github_ready)); then
   echo "claude-tank-setup: ${GITHUB_USER} identity ready in ${dir}"
 else
-  echo "claude-tank-setup: no GitHub token from ${GITHUB_KV_PATH}; tgh and GitHub remotes will not work" >&2
+  echo "claude-tank-setup: no GitHub token from ${GITHUB_TOKEN_REF}; tgh and GitHub remotes will not work" >&2
 fi

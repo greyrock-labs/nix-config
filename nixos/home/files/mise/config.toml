@@ -9,20 +9,14 @@ all_compile = false
 
 idiomatic_version_file_enable_tools = ["node"]
 
-[settings.github]
-credential_command = "bao kv get -address=https://bao.greyrock.io -field=password kv/workstation/github-mise"
-
-[env]
-_.file = [
-  { path="~/.config/mise/secrets.env.toml", redact=true},
-]
+# The GitHub token is in github_tokens.toml beside this file, written by home-secrets-sync.
 
 [tools]
 fnox = "latest"
 go = "latest"
 gh = "latest"
 node = "latest"
-# bao: chezmoi's secret command; home-ops pins openbao in mise, whose shim shadows a pacman one
+# bao: home-ops pins openbao in mise, whose shim shadows a pacman one
 openbao = "latest"
 pi = "latest"
 rust = "latest"

@@ -9,6 +9,7 @@ Where secrets are once [the plan](dns-redesign-plan.md) is done. The owner decid
 | The NixOS hosts | Files in this repository, encrypted with [sops](https://github.com/getsops/sops) for the hosts that need them |
 | The cluster | 1Password, through a Connect server in the cluster |
 | The agent, on both workstations | 1Password, its own vault |
+| The desktops | 1Password, with the owner's login ([home](../migration/home.md#personal-data-and-secrets), [backup](../backup.md)) |
 
 As zariel has it. There is no secret server at home that everything waits for, so no unlocker and no backup of it.
 
@@ -19,9 +20,9 @@ The owner's account is a Families plan with four vaults:
 | Vault | Holds | Who reads it |
 |---|---|---|
 | Private | The owner's own logins | The owner |
-| Infrastructure | Infrastructure secrets, disk recovery keys, the hosts' age keys, Talos's secrets | The owner |
+| Infrastructure | Infrastructure secrets, disk recovery keys, the hosts' age keys, Talos's secrets, what the desktops read | The owner |
 | Kubernetes | Everything the cluster uses | Connect, and the agent, which may write too (owner) |
-| Agent | The agent's GitHub token, SSH key and key for the reservations | The agent |
+| Agent | The agent's GitHub token, SSH key and key for the reservations | The agent, which cannot write there: the owner stores what changes |
 
 - **Connect** has no limit on requests, except when it fetches something for the first time ([Connect](https://www.1password.dev/connect/)).
 - **Only the agent has a service account.** A Families plan allows 1,000 requests a day for all service accounts together ([limits](https://www.1password.dev/service-accounts/rate-limits/)), so no host, CI job or cluster gets one, and the agent reads in batches.
@@ -46,7 +47,7 @@ The repository is public, so an encrypted file can be kept today and opened when
 |---|---|---|
 | One per host | That host's files | On the host, `/var/lib/sops-nix/key.txt`, for root; and in the vault Infrastructure, so a reinstall gives the same one |
 | The owner's | Every file | 1Password only, item `sops - owner age key`, for a lost host key. Made by the owner with `age-keygen -pq` |
-| The agent's | `secrets/gateway/reservations` and nothing else | OpenBao `kv/workstation/age-reservations`, field `age_key`; from [step 12](dns-redesign-plan/step-12-openbao-off.md) on the vault Agent. In use on tmpfs only |
+| The agent's | `secrets/gateway/reservations` and nothing else | 1Password, `op://Agent/agent-age-reservations/age_key`. In use on tmpfs only |
 
 - **Not the SSH host keys**, which sops-nix and zariel use: they are not safe this way. `sops.age.sshKeyPaths` and `sops.gnupg.sshKeyPaths` are empty lists.
 - **One classical key among a file's recipients undoes it, and sops does not warn.** So CI refuses a recipient that does not begin with `age1pq1`, a file with another kind of key, a file whose recipients differ from its rule in `.sops.yaml`, and the agent's key on any other file than the reservations. `scripts/check-sops.py` does it, in the lint; the key named `agent` in `.sops.yaml` is the agent's. The reservations have to be sops' `binary` form, or their names would be readable.

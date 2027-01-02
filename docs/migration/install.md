@@ -132,13 +132,19 @@ machine boots the installer from the network again. Then `reboot`.
 2. Secrets and tools, in a terminal after logging in (the login is yours; nothing here prints a value):
 
    ```fish
-   bao-login
    home-secrets-sync
    mise install
    ```
 
-   `home-secrets-sync` writes the git, ssh, sops and mise files from OpenBao, `mise install` installs
-   the tools that stay with mise (`rcp` and others, using the GitHub token the sync wrote). After that, compare the six synced
+   On a machine where Claude Code runs, also put the token of its service account into the keyring. The command asks for it; copy it from the
+   vault Infrastructure:
+
+   ```fish
+   secret-tool store --label='1Password claude-code' service onepassword account claude-code
+   ```
+
+   `home-secrets-sync` writes the git, ssh, sops and mise files from 1Password, so the app has to be signed in, with Settings > Developer > "Integrate with 1Password CLI" on; `mise install` installs
+   the tools that stay with mise (`rcp` and others, using the GitHub token the sync wrote). After that, compare the synced
    files with the old system's ([home](home.md)), as the status list says.
 3. On a machine with the `faceUnlock` trait, enrol a face: `gaze add-face default`, then `gaze test`; `gaze doctor` checks the
    camera, the TPM and the PAM wiring. `gaze keyring --kwallet` stores the wallet's password, encrypted with the TPM, so a face at the
@@ -148,7 +154,7 @@ machine boots the installer from the network again. Then `reboot`.
    Install the sudo approval key (root-owned on purpose: a file the user can write would let any process of the user
    approve sudo). sudo is passwordless on the desktops, so it is only used if that is turned off
    ([decisions](decisions.md#open)):
-   `bao kv get -field=ssh_public_key kv/workstation/dotfiles-private | sudo install -D -m 644 -o root -g root /dev/stdin /etc/ssh/agent-auth-keys`.
+   `op read op://Infrastructure/workstation-dotfiles/ssh_public_key | sudo install -D -m 644 -o root -g root /dev/stdin /etc/ssh/agent-auth-keys`.
 4. Test what could not be tested before, and tick it in the [status list](README.md#status) with the result:
    sudo without a prompt (`sudo -k; sudo -n true`) and polkit with the face; time servers from the DHCP lease (`timedatectl timesync-status`); a Plasma
    Wayland session. The desktop also: the `it87` fan sensors in CoolerControl; OpenRGB after a suspend and resume;
