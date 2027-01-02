@@ -29,6 +29,7 @@ pkgs.testers.runNixOSTest {
         };
         mySystem.boot = {
           enable = true;
+          limine.enable = true;
           limine.windowsEsp = "62bed647-8ec0-4cf1-afa5-5283f4406fa7";
         };
         boot.loader.timeout = lib.mkForce 8;

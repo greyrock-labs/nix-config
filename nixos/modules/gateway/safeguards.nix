@@ -103,14 +103,13 @@ in
           message = "The router needs the unit ${name}, which does not exist (nixos/modules/gateway/safeguards.nix).";
         }) critical;
 
-        # A hang ends in a restart.
-        systemd.settings.Manager = {
-          RuntimeWatchdogSec = "30s";
-          RebootWatchdogSec = "5min";
-        };
-        boot.kernel.sysctl = {
-          "kernel.panic" = 10;
-          "kernel.panic_on_oops" = 1;
+        mySystem.consolePasswordFile = lib.mkDefault "/var/lib/console-password";
+
+        # A hang ends in a restart, and a system that does not start in the one before it. BIND does not count: after a reinstall
+        # it waits for a DNS node that has its zones, and the router routes meanwhile.
+        mySystem.boot.fallback = {
+          enable = true;
+          units = map (name: "${name}.service") (lib.remove "bind" critical);
         };
 
         nix.settings = {

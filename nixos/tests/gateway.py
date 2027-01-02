@@ -14,6 +14,7 @@ DEVICES = {
     "dns-01": ("vlan20", ["10.1.20.23/24"], "10.1.20.1"),
     "dns-02": ("vlan20", ["10.1.20.25/24"], "10.1.20.1"),
     "kea": ("vlan20", ["10.1.20.29/24"], "10.1.20.1"),
+    "ns-01": ("vlan20", ["10.1.20.34/24"], "10.1.20.1"),
     "time": ("vlan20", ["10.1.20.16/24"], "10.1.20.1"),
     "k8s-01": ("vlan20", ["10.1.20.10/24", "10.1.25.41/32", "10.1.25.42/32"], "10.1.20.1"),
     "nas": ("vlan20", ["10.1.20.12/24", "10.1.25.21/32"], "10.1.20.1"),
@@ -262,7 +263,7 @@ with subtest("BGP: each peer's routes are filtered both ways"):
         assert "0 imported" in house.succeed(f"birdc -s /run/{name}.ctl show protocols all | grep -A99 '10.255.0.1' | grep Routes")
 
 with subtest("who may reach what"):
-    sources = [n for n in DEVICES if n not in ("dns-01", "dns-02", "kea", "time", "k8s-01", "nas")] + list(VPS)
+    sources = [n for n in DEVICES if n not in ("dns-01", "dns-02", "ns-01", "kea", "time", "k8s-01", "nas")] + list(VPS)
     check_everything(sources)
     # A question that is redirected: VLAN 10 is seen with the router's address, a guest with its own.
     assert probe("desktop", [[INTERNET, "udp", 53]])[0] == "dns-01 10.255.0.1"
@@ -306,6 +307,33 @@ with subtest("the router's own services"):
     ):
         answer = gateway.execute(command)[1]
         assert bool(answer) == works, (command, answer)
+
+with subtest("installed again: BIND takes its zones back from a DNS node, and hands on what changes"):
+    zone = "internal.greyrock.io"
+
+    def asked(source, server, question):
+        where = f"ip netns exec {source} " if source else ""
+        return (house if source else gateway).execute(f"{where}dig @{server} -p 5301 +time=2 +tries=1 +short {question}")[1].strip()
+
+    # It has started without one, and waits.
+    gateway.fail("pgrep -x named")
+    gateway.fail("ls /var/lib/named/*.zone")
+    house.succeed(
+        "mkdir /run/dns-node; cp -L /etc/dns-node/zones/* /run/dns-node/; chmod 644 /run/dns-node/*",
+        "systemd-run --setenv=PATH=/run/current-system/sw/bin --unit=dns-node ip netns exec ns-01 named -f -c /etc/dns-node/named.conf",
+    )
+    gateway.wait_until_succeeds("pgrep -x named", timeout=90)
+    gateway.wait_for_unit("bind")
+    assert asked(None, "127.0.0.1", f"old-device.{zone} A") == "10.1.10.77"
+    gateway.succeed(
+        f"printf 'server 127.0.0.1 5301\\nzone {zone}\\nupdate add new-device.{zone} 300 A 10.1.10.78\\nsend\\n' | runuser -u named -- nsupdate -k /run/named/session.key"
+    )
+    # Long before it would ask by itself.
+    house.wait_until_succeeds(f"ip netns exec ns-01 dig @10.1.20.34 -p 5301 +short new-device.{zone} A | grep -Fx 10.1.10.78", timeout=30)
+    # Nobody else gets to it, not even to be refused.
+    for source in ("server", "desktop", "dns-01", "guest"):
+        for protocol in ("+notcp", "+tcp"):
+            assert "timed out" in asked(source, "10.255.0.1", f"{protocol} {zone} SOA"), (source, protocol)
 
 with subtest("DHCP is relayed"):
     house.succeed(

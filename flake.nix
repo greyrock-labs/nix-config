@@ -28,6 +28,12 @@
       flake = false;
     };
 
+    # systemd-boot with Secure Boot, for servers (nixos/modules/secure-boot.nix); not in nixpkgs. It builds with their nixpkgs.
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.2.0";
+      inputs.nixpkgs.follows = "nixpkgs-stable";
+    };
+
     # Pull deployment of main (nixos/modules/comin.nix); not in nixpkgs.
     comin = {
       url = "github:nlewo/comin/v0.15.0";
@@ -86,6 +92,7 @@
         inputs.disko.nixosModules.disko
         inputs.comin.nixosModules.default
         inputs.sops-nix.nixosModules.sops
+        inputs.lanzaboote.nixosModules.lanzaboote
       ];
       host = hostname: [
         ./nixos/hosts/${hostname}
@@ -228,6 +235,7 @@
           inherit (nixpkgs) lib;
           modules = [
             ./nixos/modules/secure-boot.nix
+            inputs.lanzaboote.nixosModules.lanzaboote
           ];
           specialArgs = { inherit inputs; };
         };
@@ -238,7 +246,20 @@
           desktop = false;
           modules = [
             ./nixos/modules/secure-boot.nix
+            inputs.lanzaboote.nixosModules.lanzaboote
           ];
+          specialArgs = { inherit inputs; };
+        };
+        # The installer that needs no network, for the router.
+        installer = import ./nixos/tests/installer.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
+          inherit (nixpkgs-stable) lib;
+          modules = baseModules;
+          specialArgs = { inherit inputs; };
+        };
+        # Systems that do not start, and a machine that hangs, as on the router.
+        boot-fallback = import ./nixos/tests/boot-fallback.nix {
+          pkgs = nixpkgs-stable.legacyPackages.${system};
           specialArgs = { inherit inputs; };
         };
       };

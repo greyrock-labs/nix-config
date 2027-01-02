@@ -8,7 +8,7 @@ the branch prefix `renovate-`, labels and the timezone.
 
 | Dependency | Where | How |
 | --- | --- | --- |
-| Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, comin, gaze, catppuccin-limine, sops-nix) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
+| Flake inputs (nixpkgs, nixpkgs-stable, home-manager, plasma-manager, disko, lanzaboote, comin, gaze, catppuccin-limine, sops-nix) | `flake.nix`, `flake.lock` | Nix manager, enabled in `.renovaterc.json5` because it is off by default |
 | Claude Code (flake input `claude-code`, [sadjow/claude-code-nix](https://github.com/sadjow/claude-code-nix)) | the commit in its `url` in `flake.nix`, and `flake.lock` | Nix manager, in its own pull request that automerges (below) |
 | Discord Phoenix, Discord's Rust client (`pkgs/discord-phoenix`) | `tag` and `sha256` in its `package.nix` | zot's regex manager with a custom datasource (`customDatasources` in `.renovaterc.json5`) that reads version and hash from Discord's update feed; automerges ([below](#discord-phoenix)) |
 | Its recipe (flake input `nixpkgs-master`, temporary: [below](#discord-phoenix)) | `flake.lock` | lock file maintenance |
@@ -26,7 +26,7 @@ the branch prefix `renovate-`, labels and the timezone.
 | zot, the container registry, for the NAS (`pkgs/zot`) | `tag` and `sha256` in its `package.nix` | a regex manager of its own: datasource `github-release-attachments` (`project-zot/zot`) reads the release's `checksums.sha256.txt` and updates the hash with the tag, so nothing is filled in by hand |
 | Fluxer's server image (`ghcr.io/fluxerapp/fluxer`), run on fluxer in `virtualisation.oci-containers` | `image` in `nixos/modules/fluxer/default.nix` | a regex manager that reads the `# renovate:` comment above the pinned tag and digest in `nixos/**/*.nix`; never automerges (`.renovate/autoMerge.json5`) |
 
-A flake input whose `url` names a tag (`comin`, `gaze`) gets no updates: Renovate reads a version only for nixpkgs and a commit only when the `url` has one
+A flake input whose `url` names a tag (`comin`, `gaze`, `lanzaboote`) gets no updates: Renovate reads a version only for nixpkgs and a commit only when the `url` has one
 (`lib/modules/manager/nix/extract.ts`), and lock file maintenance stays on the tag. Move those by hand. `catppuccin-limine` (Limine's colours) and `sops-nix` have no tag, so lock file maintenance moves them. A package that is only a flake input elsewhere and
 should follow its releases goes in `pkgs/`. A package that only fetches a file of a GitHub release can have its hash updated too, as zot's is: write `tag` as GitHub has it and
 `sha256` in hex under the `# renovate:` comment.

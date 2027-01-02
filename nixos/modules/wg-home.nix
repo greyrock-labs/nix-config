@@ -13,7 +13,7 @@ in
   # ansible/dns-upstream/templates/wg-home.conf.j2, removed in home-ops #1870): the VPS dials office-gw at home-wan.greyrock.io (the router's
   # MikroTik cloud name, which follows its WAN address; office-gw has no endpoint for the peer), MTU 1420, a 25 s
   # keepalive, and a route through the tunnel for every allowed prefix. office-gw drops new connections from the tunnel
-  # except to the destinations it names (home-ops docs/network/router-baseline.md).
+  # except to the destinations it names (docs/servers/gateway-rules.md).
   #
   # The private key cannot come from OpenBao: OpenBao is reached through this tunnel. It is a file placed at install
   # (nixos-anywhere --extra-files), root-only; systemd-networkd reads it through LoadCredential. The value is the one in

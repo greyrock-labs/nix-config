@@ -21,6 +21,50 @@ let
   providerMac = "02:00:00:00:53:01";
   switchDuid = "00:03:00:01:02:00:00:00:53:02";
 
+  secrets = import ./dns-secrets.nix {
+    inherit pkgs lib;
+    secondaries = [ "ns-01" ];
+    reservations.first = { };
+  };
+  zones = import ../modules/bind/internal-zones.nix;
+  allZones = [ zones.internal ] ++ zones.reverse;
+  # BIND of a DNS node that has the zones from before the router was installed again. The module that makes the real one is in the
+  # test `dhcp`; here it is about the router's firewall.
+  dnsNode = pkgs.writeText "named.conf" ''
+    options {
+      directory "/run/dns-node";
+      pid-file none;
+      session-keyfile none;
+      listen-on port 5301 { any; };
+      listen-on-v6 { none; };
+      recursion no;
+      dnssec-validation no;
+    };
+    controls { };
+    key "transfer-ns-01" { algorithm hmac-sha256; secret "${secrets.keys.transfer-ns-01}"; };
+    ${lib.concatMapStrings (zone: ''
+      zone "${zone}" {
+        type secondary;
+        file "${zone}.zone";
+        masterfile-format text;
+        primaries { 10.255.0.1 port 5301 key "transfer-ns-01"; };
+        allow-transfer { key "transfer-ns-01"; };
+        allow-notify { key "transfer-ns-01"; };
+      };
+    '') allZones}
+  '';
+  oldZones = pkgs.linkFarm "old-zones" (
+    map (zone: {
+      name = "${zone}.zone";
+      path = pkgs.writeText "${zone}.zone" ''
+        $TTL 300
+        @ IN SOA gateway.internal.greyrock.io. hostmaster.greyrock.io. 4711 900 60 2419200 60
+        @ IN NS gateway.internal.greyrock.io.
+        ${lib.optionalString (zone == zones.internal) "gateway IN A 10.255.0.1\nold-device IN A 10.1.10.77"}
+      '';
+    }) allZones
+  );
+
   # Made for the test.
   keys = pkgs.runCommand "gateway-test-keys" { nativeBuildInputs = [ pkgs.wireguard-tools ]; } ''
     mkdir $out; cd $out
@@ -52,6 +96,7 @@ let
       pkgs.bird3
       pkgs.dnsmasq
       pkgs.ndisc6
+      pkgs.dig
     ];
     environment.etc."net.py".source = ./gateway-net.py;
     documentation.enable = false;
@@ -82,7 +127,10 @@ pkgs.testers.runNixOSTest {
   };
 
   nodes.gateway = {
-    imports = modules ++ [ common ];
+    imports = modules ++ [
+      common
+      (secrets.host "gateway" "first")
+    ];
     virtualisation.vlans = [
       trunk
       wan
@@ -108,6 +156,15 @@ pkgs.testers.runNixOSTest {
         sshServer = true;
         nodeExporter = true;
         gateway = true;
+      };
+      # No zone may start empty, as after the first install.
+      bind = {
+        enable = true;
+        address = "10.255.0.1";
+        internal = {
+          role = "primary";
+          secondaries = [ "ns-01" ];
+        };
       };
       gateway = {
         ports = {
@@ -193,6 +250,9 @@ pkgs.testers.runNixOSTest {
       ipv6.addresses = lib.mkForce [ ];
     });
     environment.etc."keys".source = keys;
+    environment.etc."dns-node/named.conf".source = dnsNode;
+    environment.etc."dns-node/zones".source = oldZones;
+    environment.systemPackages = [ pkgs.bind ];
     systemd.network = {
       config.networkConfig.ManageForeignRoutes = false;
       netdevs."10-transit" = {
@@ -330,7 +390,9 @@ pkgs.testers.runNixOSTest {
         valid-lifetime = 600;
         preferred-lifetime = 600;
         renew-timer = 20;
-        rebind-timer = 480;
+        # Below what is left of a lease that Kea hands out again (450 s and more): else it leaves the timers out, and networkd asks
+        # again only after half the lease.
+        rebind-timer = 300;
         subnet6 = [
           {
             id = 1;

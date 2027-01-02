@@ -1,13 +1,14 @@
 # Secure Boot
 
 Secure Boot is on where `mySystem.boot.secureBoot.enable` is (`nixos/modules/secure-boot.nix`): todds-desktop, todds-workstation and dns-02, dns-01 once its
-[steps](disk-encryption.md#dns-01) are done, and andys-desktop once it is installed. Of [Limine](../limine.md) only `EFI/limine/BOOTX64.EFI` is signed, with the owner's keys in `/var/lib/sbctl`. It carries the
+[steps](disk-encryption.md#dns-01) are done, and andys-desktop once it is installed. These have [Limine](../limine.md); a new server has
+[systemd-boot](#a-server-with-systemd-boot). Of [Limine](../limine.md) only `EFI/limine/BOOTX64.EFI` is signed, with the owner's keys in `/var/lib/sbctl`. It carries the
 checksum of `limine.conf`, which has the checksums of the kernels and initrds, and refuses to boot when one does not match. `sbctl verify`
 therefore lists the kernels as not signed. A deployment that cannot sign it fails before it changes the boot files.
 
 The keys are made on the machine and never leave it; they are not in this repository or in OpenBao. Microsoft's keys
 are enrolled beside them, so Windows and option ROMs (the desktop's graphics card, network boot) still start. Each machine
-has its own keys. A machine is installed with the option off and turned on afterwards with the steps below.
+has its own keys. A machine is installed with the option off, except by the router's installer, and turned on afterwards with the steps below.
 
 Both desktops turned it on with lanzaboote and systemd-boot, which Limine replaced on 2026-12-27 with the same keys.
 
@@ -20,6 +21,17 @@ Done on the workstation (2026-12-21; it has no Windows, so the Windows section d
 `kernel-*` file unsigned), `sbctl status` showed setup mode after the firmware's keys were cleared,
 `sbctl enroll-keys --microsoft` ran, and with Secure Boot switched on `bootctl status` shows `Secure Boot: enabled
 (user)`. Microsoft's keys are enrolled there too, for the option ROMs of network boot and Thunderbolt devices.
+
+## A server with systemd-boot
+
+lanzaboote puts each generation into one signed image, `EFI/Linux/nixos-generation-<n>-….efi`, and signs systemd-boot. `sbctl verify` lists them all as
+signed, and only the kernels and initrds beside them as not signed: the images have their checksums. The keys and the steps below are the same, with
+two differences:
+
+- The router has the option on from the start, and its [installer](../servers/README.md#the-router) makes the keys and installs the signed files. Skip step 1 and the rebuild in step 2, look at the files, and go on with step 3.
+- In step 2 the files to look for are `EFI/systemd/systemd-bootx64.efi` and the images.
+
+Proven in the VM test `boot-fallback`: with such keys enrolled, `bootctl status` shows `Secure Boot: enabled (user)`.
 
 ## dns-02
 

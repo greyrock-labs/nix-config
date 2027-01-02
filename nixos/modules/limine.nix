@@ -8,6 +8,12 @@ let
   cfg = config.mySystem.boot;
 in
 {
+  options.mySystem.boot.limine.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = config.mySystem.traits.desktop;
+    defaultText = lib.literalExpression "config.mySystem.traits.desktop";
+    description = "Limine instead of systemd-boot, for its looks.";
+  };
   options.mySystem.boot.limine.windowsEsp = lib.mkOption {
     type = lib.types.nullOr lib.types.str;
     default = null;
@@ -18,10 +24,9 @@ in
     '';
   };
 
-  # Every desktop, and a server with Secure Boot: nixpkgs cannot sign systemd-boot.
   # Limine lists the generations of the system profile and those of comin's own profile, the second as a group of its own.
   # The first entry is always the system installed last. Secure Boot for it is in ./secure-boot.nix.
-  config = lib.mkIf (cfg.enable && (config.mySystem.traits.desktop || cfg.secureBoot.enable)) {
+  config = lib.mkIf (cfg.enable && cfg.limine.enable) {
     boot.loader.limine = {
       enable = true;
       # comin adds a generation for every deployment (nixos/modules/comin.nix); each brings its kernel and initrd to the ESP

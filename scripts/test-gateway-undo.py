@@ -2,6 +2,7 @@
 """Tests of nixos/modules/gateway/undo.py that would take the VM test `gateway` too long, with a clock and a house made up here."""
 
 import importlib.util
+import itertools
 import os
 import subprocess
 import sys
@@ -35,7 +36,6 @@ class Undo(unittest.TestCase):
         self.undo.PEERS.write_text("a\n")
         # The system that the machine was started with, which start it is, and what no command may do yet.
         self.booted, self.boot, self.broken, self.ran = "old", "1", set(), []
-        self.undo.write("good", "old")
         self.undo.write("booted", "old")
         self.undo.write("sessions", "a")
         for name, fake in {
@@ -55,6 +55,7 @@ class Undo(unittest.TestCase):
             self.patch(self.undo, name, fake)
         self.patch(self.undo.time, "monotonic", lambda: self.now)
         self.patch(self.undo.time, "sleep", self.sleep)
+        self.undo.write("good", "old")
 
     def patch(self, *what):
         patcher = mock.patch.object(*what)
@@ -208,6 +209,58 @@ class Undo(unittest.TestCase):
         with mock.patch.object(self.undo.time, "sleep", repair):
             self.run_main()
         self.assertEqual((self.undo.read("good"), self.reboots()), ("repaired", 0))
+
+    def gives_up_on(self, system, number):
+        """systemd-boot has no try left for this generation."""
+        (self.d / "images").mkdir(exist_ok=True)
+        (self.d / "images" / f"nixos-generation-{number}-abc+0-3.efi").touch()
+        (self.d / system).touch()
+        (self.d / f"system-{number}-link").symlink_to(self.d / system)
+        self.undo.IMAGES, self.undo.PROFILE = self.d / "images", str(self.d / "system")
+        return str(self.d / system)
+
+    def test_a_system_that_did_not_start_is_rejected_and_not_gone_back_to(self):
+        # The one that started instead: the last that passed a boot, or one that was only installed.
+        # And with the failed one as the last that passed a boot, because it lacked only what this does not look at.
+        for system, trunk, passed in itertools.product(("old", "staged"), (True, False), (True, False)):
+            with self.subTest(system=system, trunk=trunk, passed=passed):
+                self.setUp()
+                new = self.gives_up_on("new", 2)
+                if passed:
+                    self.undo.write("booted", new)
+                self.undo.write("good", new)
+                self.system = self.booted = system
+                self.trunk = lambda: trunk
+                self.run_main(3000)
+                self.assertEqual((self.system, self.undo.read("good"), self.undo.read("bad")), (system, system, new))
+                self.assertEqual((self.metric(), self.reboots()), ("1", 0))
+                self.assertNotIn(new, [c[-1] for c in self.ran])
+
+    def test_a_system_that_was_only_installed_and_did_not_start_is_rejected(self):
+        new = self.gives_up_on("new", 2)
+        self.run_main(30)
+        self.assertEqual((self.undo.read("good"), self.undo.read("bad"), self.metric()), ("old", new, "1"))
+
+    def test_the_last_try_is_not_a_failed_start(self):
+        new = self.gives_up_on("new", 2)
+        self.undo.write("good", new)
+        self.system = self.booted = new
+        self.run_main(200)
+        self.assertEqual((self.undo.read("booted"), self.undo.read("bad"), self.metric()), (new, "", "0"))
+
+    def test_a_system_that_was_only_tested_is_gone_after_a_restart_and_not_rejected(self):
+        self.system = "new"
+        self.run_main()
+        self.system, self.boot = "old", "2"
+        self.run_main()
+        self.assertEqual((self.undo.read("good"), self.undo.read("bad"), self.metric()), ("old", "", "0"))
+
+    def test_going_back_by_hand_is_a_change_like_any_other(self):
+        self.system = "new"
+        self.run_main()
+        self.system = "old"
+        self.run_main()
+        self.assertEqual((self.undo.read("good"), self.undo.read("bad"), self.metric()), ("old", "", "0"))
 
     def test_an_outage_later_changes_nothing(self):
         self.tunnels = lambda: False

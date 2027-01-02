@@ -4,11 +4,14 @@ It knows the last system that worked. When another one runs, after a switch or a
 it works: the firewall's real rules are loaded, the provider's router answers, office-crs309 answers, every BGP session that was
 up before is up, and a VPS answers through its tunnel. Then it is the one that works. If not, the previous one is switched back
 to, and if that does not help either, the machine restarts into it. The first boot of a system is tried in the same way, and the
-last one that passed that is kept for it. A switch never restarts this, so the one that watches is not part of the change.
+last one that passed that is kept for it. A system that does not even start gives way to an older one in systemd-boot
+(nixos/modules/boot-fallback.nix), and this records that. A switch never restarts this, so the one that watches is not part of
+the change.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -18,6 +21,7 @@ STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/gateway-undo"))
 RUN = Path(os.environ.get("RUNTIME_DIRECTORY", "/run/gateway-undo"))
 GCROOT = Path("/nix/var/nix/gcroots/gateway-undo")
 PROFILE = "/nix/var/nix/profiles/system"
+IMAGES = Path("/boot/EFI/Linux")
 SWITCH = os.environ["SWITCH_ADDRESS"]
 DEADLINE = int(os.environ["DEADLINE"])
 # Nothing is found good before this: the watch of the provider's router and the BGP sessions take a while to notice a fault.
@@ -169,6 +173,44 @@ def boot_id():
     return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
 
 
+def failed_starts():
+    """The systems that systemd-boot gave up on: those whose image has no try left, `nixos-generation-<n>-<hash>+0-3.efi`. The
+    one that runs is not one of them, although its image is named so until its last try counts as a good start. The router has
+    Secure Boot, so these are lanzaboote's images; the entries of a plain systemd-boot are not read."""
+    found = []
+    for image in sorted(IMAGES.glob("nixos-generation-*+0*.efi")):
+        name = re.fullmatch(r"nixos-generation-(\d+)-[A-Za-z0-9]+\+0(-\d+)?\.efi", image.name)
+        link = Path(f"{PROFILE}-{name[1]}-link") if name else None
+        if link and link.exists() and os.path.realpath(link) != booted():
+            found.append(os.path.realpath(link))
+    return found
+
+
+def note_failed_starts():
+    """Once for each start of this, since only a boot can add one."""
+    failed = failed_starts()
+    for system in failed:
+        if system not in read("bad").splitlines():
+            say(f"{system} did not start")
+            reject(system)
+    if read("booted") in failed:
+        # It can have passed the check here and then lacked a unit that a start needs.
+        (STATE / "booted").unlink()
+    system = running()
+    if read("good") in failed and system == booted() and system != read("good"):
+        # Whatever is missing now, the one that does not start is not what to go back to. This one's own first boot is still
+        # tried if it has not passed one.
+        (STATE / "restoring").unlink(missing_ok=True)
+        keep(system)
+
+
+def reject(bad):
+    """Never switched to again, and the alert."""
+    write("bad", "\n".join([*read("bad").splitlines()[-20:], bad]).strip())
+    write("undone", bad)
+    metric(1)
+
+
 def wait_for_health(before, seconds, system):
     """Whether all is well within that time, and for three rounds. None when another system came meanwhile."""
     start = time.monotonic()
@@ -194,9 +236,7 @@ def wait_for_health(before, seconds, system):
 
 def undo(bad, good, before, lacks):
     say(f"taking back {bad}: {', '.join(lacks)} missing after {DEADLINE} seconds")
-    write("bad", "\n".join([*read("bad").splitlines()[-20:], bad]).strip())
-    write("undone", bad)
-    metric(1)
+    reject(bad)
     # From here on `good` is the one that has to run, also for a watcher that starts again in the middle of this.
     keep(good)
     write("restoring", bad)
@@ -240,6 +280,7 @@ def restore(bad, good, before):
 
 
 def main():
+    note_failed_starts()
     metric(1 if read("undone") else 0)
     while True:
         system, good = running(), read("good")
